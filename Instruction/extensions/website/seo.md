@@ -63,6 +63,12 @@ o.Cultures.CookieRenewAfter = null;                     // renewed when the last
 o.Cultures.CookieMaxAge     = TimeSpan.FromDays(395);   // never more than 13 months after the choice; null = no limit
 ```
 
+With these defaults, a privacy policy can say: *"We keep your language choice for 6 months after
+your last visit, and at most 13 months after you made it."* The 13-month cap follows the CNIL ceiling
+for preference trackers. Past it the cookie is not renewed: it expires, and the Site falls back to its
+normal detection (`Accept-Language`, then the tenant's and the framework's default). Change the
+numbers, and the sentence, together.
+
 A browser sends a cookie back without its expiry, so the value carries its own stamps:
 `pl-pl|1765368000|1765368000` (last write, first write, Unix seconds). A response gets a
 `Set-Cookie` only when the language changed or the last write is `CookieRenewAfter` old, so pages

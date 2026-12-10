@@ -195,8 +195,10 @@ o.Appearance.CookieRenewAfter = null;                     // renewed when a writ
 o.Appearance.CookieMaxAge     = TimeSpan.FromDays(395);   // never more than 13 months after the choice
 ```
 
-The cookie value carries two stamps since 11.0, `dark|1765368000|1765368000` (last write, first
-write, Unix seconds). The script renews it in the browser, so no response carries a `Set-Cookie`
+The defaults match the language cookie, so one privacy-policy sentence covers both: *"kept for 6
+months after your last visit, and at most 13 months after you made the choice"* (the CNIL ceiling for
+preference trackers). The cookie value carries two stamps since 11.0, `dark|1765368000|1765368000`
+(last write, first write, Unix seconds). The script renews it in the browser, so no response carries a `Set-Cookie`
 for it; read the scheme as the text before the first `|` (`SlidingCookie.ReadValue` in .NET).
 
 Which scheme is the **default** is a branding decision and lives in the tenant:

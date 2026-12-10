@@ -50,7 +50,12 @@ receiving fixes there. Every package in this repository moves together.
   no limit), and the same timing on `o.Appearance`. Only renewing responses carry a `Set-Cookie`, so
   pages stay cacheable; the theme cookie is renewed by the bootstrap script in the browser. A
   renewal threshold longer than the lifetime fails the mount. The settings are code, beside the
-  cookie names, not `CultureOption`: that package has no HTTP.
+  cookie names, not `CultureOption`: that package has no HTTP. With the defaults, a privacy policy
+  can say: *"We keep your language and theme choice for 6 months after your last visit, and at most
+  13 months after you made it."* The 13-month cap follows the CNIL ceiling for preference trackers;
+  after it the cookie is not renewed, expires, and the Site falls back to its normal language
+  detection. **11.0 only**: not backported to 10.x, because the value format is breaking for client
+  JavaScript.
 - `ICookieProvider.SetSliding`/`SetSlidingAsync(name, value, lifetime, renewAfter, maxAge)` and
   `GetSlidingValue(name)` (default interface members, so own implementations still compile) write and
   read a cookie of your own the same way; `SlidingCookie.Plan` does it for a server-side
