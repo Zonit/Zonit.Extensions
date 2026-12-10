@@ -41,6 +41,11 @@ public readonly struct Description : IEquatable<Description>, IComparable<Descri
 
     private readonly string? _value;
 
+    // Precomputed grapheme count, as in Title: Length is read by validators and UI counters many
+    // times for the same instance, and a StringInfo walk per read is wasted work. default(Description)
+    // leaves it 0; Length checks _value first.
+    private readonly int _length;
+
     /// <summary>
     /// The description value. Never null - returns empty string for default/Empty.
     /// </summary>
@@ -58,7 +63,8 @@ public readonly struct Description : IEquatable<Description>, IComparable<Descri
     /// <summary>
     /// Gets the length of the description in text elements (graphemes), correctly handling Unicode.
     /// </summary>
-    public int Length => string.IsNullOrEmpty(_value) ? 0 : new StringInfo(_value).LengthInTextElements;
+    /// <remarks>Precomputed in the constructor — O(1) per call.</remarks>
+    public int Length => _value is null ? 0 : _length;
 
     /// <summary>
     /// Creates a new description with the specified value.
@@ -82,6 +88,15 @@ public readonly struct Description : IEquatable<Description>, IComparable<Descri
             throw new ArgumentException($"Description cannot exceed {MaxLength} characters. Current length: {graphemeLength}.", nameof(value));
 
         _value = normalizedValue;
+        _length = graphemeLength;
+    }
+
+    // Trusted-input ctor for TryCreate, which has already normalized the value and counted and
+    // checked its graphemes — skips the second Normalize + StringInfo walk of the public ctor.
+    private Description(string normalizedValue, int graphemeLength, bool _)
+    {
+        _value = normalizedValue;
+        _length = graphemeLength;
     }
 
     /// <summary>
@@ -189,7 +204,8 @@ public readonly struct Description : IEquatable<Description>, IComparable<Descri
             return false;
         }
 
-        description = new Description(normalizedValue);
+        // Trusted-input ctor — value is already normalized and length-checked.
+        description = new Description(normalizedValue, graphemeLength, _: false);
         return true;
     }
 

@@ -90,6 +90,8 @@ receiving fixes there. Every package in this repository moves together.
   `Zonit.Extensions.Databases`' `CurrencyConverter` and hand-written `v => new Currency(v)` converters call.
   Run `SELECT DISTINCT` on currency columns before upgrading. Fractional units (`USc`, `GBp`) from #42 are
   not part of this change.
+- `Description` caches its grapheme count like `Title`: `Length` no longer walks the string with
+  `StringInfo` on every read, and `TryCreate` no longer normalizes and counts twice. No behaviour change.
 
 ### Website
 
