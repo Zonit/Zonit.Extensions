@@ -176,13 +176,15 @@ public sealed class OrderService(IAuthenticatedProvider auth)
 `IsAuthenticated` is a *default interface member* — reachable only through the `IAuthenticatedProvider`
 type, not through a concrete implementation.
 
-Wildcard semantics come from `Permission.Implies` in `Zonit.Extensions`: a trailing `*` matches **zero
-or more** sub-tokens. Measured against a holder of `orders.*`:
+Wildcard semantics come from `Permission.Implies` in `Zonit.Extensions`: a `*` matches **exactly one**
+token, and a trailing `*` may also match zero — never more than one, so `orders.*` does not cover
+`orders.read.all` (grant `orders.*.*` for that). Measured against a holder of `orders.*`:
 
 | Check | Result |
 |---|---|
 | `HasPermission("orders.read")` | `true` |
 | `HasPermission("orders")` | `true` — trailing `*` also matches the bare prefix |
+| `HasPermission("orders.read.all")` | `false` — one `*`, two tokens |
 | `HasPermission("Orders.Read")` | `true` — the constructor lowercases |
 | `HasPermission("billing.read")` | `false` |
 | `HasPermission("")` | **`true`** — empty permission is universally allowed |

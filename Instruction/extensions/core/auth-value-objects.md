@@ -132,8 +132,8 @@ static bool IsSuperUser(Identity actor) =>
     actor.Permissions.Contains(new Permission("*"));
 ```
 
-Note this contradicts the XML doc on `Permission.Implies`, which claims "a trailing `*` matches zero or
-more sub-tokens" (AWS IAM style). The implementation matches zero or one. Trust the table.
+The XML doc on `Permission.Implies` says the same; before 10.0.0-preview.30 it claimed AWS-IAM-style
+"zero or more sub-tokens", which the implementation never did.
 
 ### Empty permission = no constraint
 
@@ -214,5 +214,5 @@ identity — it never hydrates a snapshot. Details in `.zonit/extensions/core/bi
 ## Known limitations
 
 - `Permission.Implies` does not implement the AWS IAM / Casbin "trailing wildcard matches the whole
-  subtree" semantics its own XML documentation claims. Depth beyond one token is not covered.
+  subtree" semantics. A `*` covers one token (a trailing one also zero); grant `orders.*.*` for two levels.
 - `Credential.Kind` is derived, not stored. Persist `Value` only; the kind is recomputed on load.

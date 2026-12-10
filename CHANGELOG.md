@@ -211,6 +211,11 @@ Value-object fixes in `Zonit.Extensions`.
   `CultureNotFoundException` / makes `TryCreate` return `false`. `ToCultureInfo()` still returns a new,
   writable instance. Globalization-invariant mode is covered by a test that runs in a child process
   with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`.
+- **`Permission.Implies` documented a wildcard it does not implement.** Its XML doc said a trailing `*`
+  matches "zero or more sub-tokens" (AWS IAM / Casbin style). The implementation matches exactly one
+  token per `*`, and a trailing `*` also matches none: `orders.*` covers `orders` and `orders.read` but
+  not `orders.read.all`, and `*` covers only single-token permissions. The doc now says so, with
+  examples; the matching is unchanged.
 
 ## 10.0.0-preview.29 — 2026-12-10
 
