@@ -178,6 +178,29 @@ public class SessionIdentityCacheTests
     }
 
     [Fact]
+    public async Task Source_failure_is_not_cached_and_leaves_the_cached_session_alone()
+    {
+        using var direct = Direct();
+        var (cache, services, source) = direct;
+        var alice = CountingAuthSource.User(name: "Alice");
+        source.Add("alice", alice);
+        await cache.GetAsync("alice", services, default);
+
+        // The store goes down. A circuit's refresh, which skips the cache, fails...
+        source.Failure = new TimeoutException("user store timed out");
+        await Assert.ThrowsAsync<TimeoutException>(() => cache.RefreshAsync("alice", services, default).AsTask());
+
+        // ...and the session it could not re-check is still cached for requests and reconnects.
+        Assert.Equal(alice.Id, (await cache.GetAsync("alice", services, default)).Id);
+
+        // A token that failed is not remembered as unknown: the next lookup asks again.
+        await Assert.ThrowsAsync<TimeoutException>(() => cache.GetAsync("bob", services, default).AsTask());
+        source.Failure = null;
+        source.Add("bob", CountingAuthSource.User(name: "Bob"));
+        Assert.True((await cache.GetAsync("bob", services, default)).HasValue);
+    }
+
+    [Fact]
     public void Cache_key_is_the_SHA256_of_the_token_never_the_token()
     {
         const string token = "s3cr3t-session-token";

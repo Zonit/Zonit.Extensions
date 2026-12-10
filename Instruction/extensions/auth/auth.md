@@ -62,7 +62,7 @@ public interface IAuthSource
 
 | Member | Called by the framework? |
 |---|---|
-| `GetByTokenAsync` | **Yes** — at most once per HTTP request, and only on a token-cache miss (60 s by default — see "The session token cache"), from `AuthenticationSchemeService.HandleAuthenticateAsync` in `Zonit.Extensions.Website`, with the value of the `Session` cookie. Not called for static-asset requests (`MapStaticAssets` endpoints without authorization). Return `Identity.Empty` for unknown/expired tokens; the request is then anonymous. |
+| `GetByTokenAsync` | **Yes** — at most once per HTTP request, and only on a token-cache miss (60 s by default — see "The session token cache"), from `AuthenticationSchemeService.HandleAuthenticateAsync` in `Zonit.Extensions.Website`, with the value of the `Session` cookie. Not called for static-asset requests (`MapStaticAssets` endpoints without authorization). Return `Identity.Empty` for unknown/expired tokens; the request is then anonymous. **Throw** when the store cannot answer (database down, timeout) — never return `Identity.Empty` for that: it signs open circuits out (see "A store outage is not a sign-out"). |
 | `GetByIdAsync` | **No.** Nothing in Zonit calls it. It is a required member purely so your own profile/admin pages have a named contract. |
 
 `IUserDirectory` (one member, `GetByUserNameAsync`) is optional and likewise never called by Zonit.
@@ -362,7 +362,7 @@ re-checks its session through .NET 11's own **circuit authentication refresh**:
 | the same snapshot | nothing raised |
 | nobody (revoked, expired, unknown token) | signed out — `Identity.Empty`, every `<AuthorizeView>` re-renders |
 | a **different** user | signed out (never switched to another user) |
-| fails (the source throws) | identity kept; the connection is not extended, closes when its lifetime runs out (the kernel maps the hub with `CloseOnAuthenticationExpiration`) and Blazor reconnects, authenticating afresh |
+| fails (the source throws) | identity kept — the request fails (5xx) before SignalR sees it, so the circuit is handed nothing; the connection is not extended, closes when its lifetime runs out (the kernel maps the hub with `CloseOnAuthenticationExpiration`) and Blazor reconnects, authenticating afresh |
 
 **Timing.** A change reaches an open tab at its next refresh — within half the lifetime, ≤ 5 minutes by
 default. Lower `TicketLifetime` for faster propagation; each open circuit costs one `IAuthSource` lookup
@@ -378,6 +378,29 @@ requests by up to `CacheDuration`.) To push a change into a circuit at once, cal
 An identity the app set itself inside the circuit (`Initialize` after a sign-in without a cookie on
 the connection) is not the host's to change — a reconnect that authenticates nobody leaves it alone.
 
+**A store outage is not a sign-out.** Only `Identity.Empty` from `IAuthSource` — "no such session" —
+signs a circuit out. An exception is not caught by the scheme, so it fails the request before SignalR
+sees it, and nothing is cached for it (neither as a user nor as an unknown token). What follows,
+read from the shipped 11.0.0 `blazor.web.js`:
+
+1. The browser's client sends **one** refresh per lifetime; a failed one (any non-200) is logged and
+   **not retried**. The next refresh is only scheduled from a successful one.
+2. The connection keeps working until its lifetime runs out, then the server closes it and Blazor
+   reconnects. The reconnect negotiates afresh — from the token cache while `CacheDuration` lasts,
+   otherwise from `IAuthSource`.
+3. A store that is back by then: the circuit resumes with its state, still signed in. The reconnect
+   dialog is barely visible (7 ms in the browser test below).
+4. A store still down: the negotiate fails (5xx) and Blazor keeps retrying behind its reconnect dialog
+   — 10 immediate attempts, then every 5 s ten times, then every 30 s ten times (about 6 minutes). The
+   first attempt after the store is back resumes the circuit, signed in. The server keeps a
+   disconnected circuit for `CircuitOptions.DisconnectedCircuitRetentionPeriod` (3 min by default);
+   an outage longer than that (or than the client's ~6 minutes of attempts) loses the circuit and the
+   page has to be reloaded, which signs in from the cookie as usual once the store answers. (Not
+   exercised in the browser test.)
+
+With the defaults a failed refresh (at 5 min) means a reconnect 5 minutes later, at expiry. An
+`IAuthSource` that swallows its own errors and returns `Identity.Empty` defeats all of this.
+
 **The circuit's identity comes from its own connection**, not from the prerender snapshot. When a
 circuit opens, the provider is handed the principal the connection's `Session` cookie authenticated,
 and `AuthStateBridge` then leaves the identity alone: a session revoked between prerender and connect
@@ -387,9 +410,14 @@ off.
 Verified in a browser on 11.0.0 with `TicketLifetime` 20 s (a refresh every 10 s): a role removed in
 the store re-rendered `<AuthorizeView>` at the next refresh, with no reconnect and component state
 intact; a deleted session, and a token reassigned to another user, signed the tab out at the next
-refresh; a normal user stayed signed in across repeated refreshes with no notifications; with the
-source throwing, the connection closed at expiry and Blazor reconnected without losing the circuit; a
-culture-prefixed Site refreshes through `/{culture}/_blazor/refresh`. In the shipped 11.0.0 runtime a
+refresh; a normal user stayed signed in across repeated refreshes with no notifications; a culture-
+prefixed Site refreshes through `/{culture}/_blazor/refresh`. With `CacheDuration` 5 s (so that
+reconnects reach the store) and the source throwing once: the
+refresh returned 500, no retry followed, the connection closed at expiry 11 s later and reconnected
+(dialog visible for 7 ms), same circuit, same state, `<AuthorizeView>` never left the signed-in branch.
+With the source down for 60 s (three lifetimes): refresh 500, close at expiry, 20 failed reconnect
+attempts behind the dialog, and the first one after the store came back resumed the circuit — signed
+in, state intact, no anonymous render at any point. In the shipped 11.0.0 runtime a
 refresh that authenticates nobody or someone else is **accepted** by the hub (logged as a warning) and
 handed to the circuit — it is the kernel's provider that turns it into a sign-out.
 

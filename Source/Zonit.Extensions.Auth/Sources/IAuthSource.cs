@@ -21,6 +21,12 @@ public interface IAuthSource
     /// Return <see cref="Identity.Empty"/> when the token is unknown / expired —
     /// the framework treats that as anonymous.
     /// </summary>
+    /// <remarks>
+    /// <b>Throw when the store cannot answer</b> (database down, timeout) — do not return
+    /// <see cref="Identity.Empty"/> for that. Empty is an answer, "no such session": it signs an open
+    /// Blazor circuit out at its next authentication refresh. An exception fails the request (5xx)
+    /// and leaves every circuit signed in; the browser reconnects once the store answers again.
+    /// </remarks>
     Task<Identity> GetByTokenAsync(string token, CancellationToken cancellationToken = default);
 
     /// <summary>

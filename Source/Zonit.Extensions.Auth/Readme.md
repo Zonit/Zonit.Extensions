@@ -57,6 +57,7 @@ internal sealed class MyAuthSource(MyDb db) : IAuthSource, IUserDirectory
         var s = db.Sessions.FirstOrDefault(x => x.Token == token);
         if (s is null || s.ExpiresAt < DateTime.UtcNow)
             return Task.FromResult(Identity.Empty);      // unknown / expired == anonymous
+                                                         // (a DB failure must throw, not land here)
 
         return Task.FromResult(new Identity(
             id:          s.UserId,                       // ArgumentException if Guid.Empty
@@ -174,7 +175,9 @@ granted to the signed-in user re-renders too (before 11.0 only an id change did)
 `Zonit.Extensions.Website`, open circuits also re-check their session through .NET 11's circuit
 authentication refresh — every 5 minutes by default (`Auth:Session:TicketLifetime` 10 min), straight
 from `IAuthSource`: a revoked session signs the tab out, changed roles re-render. An invalidation
-reaches open tabs at their next refresh, not at once.
+reaches open tabs at their next refresh, not at once. That is why `GetByTokenAsync` must **throw**
+when the store cannot answer: `Identity.Empty` means "no such session" and signs open tabs out, an
+exception fails the refresh and leaves them signed in until the store is back.
 
 ## Non-web hosts
 

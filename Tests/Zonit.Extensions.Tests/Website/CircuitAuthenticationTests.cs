@@ -181,9 +181,95 @@ public class CircuitAuthenticationTests
         Assert.DoesNotContain("tokenLifetimeSeconds", await response.Content.ReadAsStringAsync());
     }
 
+    // ---- A source that fails is not a sign-out ----
+    //
+    // IAuthSource throwing (store down, timeout) is not an answer about the user. The exception
+    // leaves the scheme handler unhandled, so the request fails before SignalR sees it: a refresh
+    // is a 5xx, which the browser's client logs as a failed refresh without touching the circuit
+    // (it does not retry; the connection closes at expiry and Blazor reconnects), and a reconnect's
+    // negotiate is a 5xx, which Blazor retries. Only Identity.Empty — "no such session" — signs out.
+
+    /// <summary>
+    /// The production pipeline: <c>UseExceptionHandler</c> re-executes the app's error page, which
+    /// keeps the 500 the handler set.
+    /// </summary>
+    private static Task<WebsiteTestHost> StartWithErrorPageAsync()
+        => WebsiteTestHost.StartAsync(site: o =>
+        {
+            o.Mode = WebsiteMode.Server;
+            o.ExceptionHandlerPath = "/error";
+            o.MapEndpoints(ep => ep.Map("/error/{**code}", () => Results.Text("<h1>Something went wrong</h1>", "text/html")));
+        });
+
+    [Fact]
+    public async Task Refresh_while_the_source_throws_is_a_server_error_and_the_connection_keeps_its_user()
+    {
+        await using var host = await StartWithErrorPageAsync();
+        host.Auth.Add(Token, CountingAuthSource.User());
+        var connection = await ConnectAsync(host);
+
+        host.Auth.Failure = new TimeoutException("user store timed out");
+        var before = host.Auth.Lookups;
+        using (var failed = await RefreshAsync(host, connection))
+        {
+            Assert.Equal(500, (int)failed.StatusCode);
+            Assert.DoesNotContain("tokenLifetimeSeconds", await failed.Content.ReadAsStringAsync());
+        }
+        Assert.Equal(before + 1, host.Auth.Lookups);   // the source was asked, not the cache
+
+        // The store is back. A refresh that authenticated nobody or someone else would be rejected
+        // on this connection (403, above); this one is accepted: the failed refresh changed nothing.
+        host.Auth.Failure = null;
+        using var recovered = await RefreshAsync(host, connection);
+        Assert.Equal(200, (int)recovered.StatusCode);
+        using var body = JsonDocument.Parse(await recovered.Content.ReadAsStringAsync());
+        Assert.InRange(body.RootElement.GetProperty("tokenLifetimeSeconds").GetInt32(), 590, 600);
+    }
+
+    [Fact]
+    public async Task Reconnect_while_the_source_throws_uses_the_cached_session_or_fails_never_anonymous()
+    {
+        await using var host = await StartAsync(WebsiteMode.Server);
+        host.Auth.Add(Token, CountingAuthSource.User());
+        using (await NegotiateAsync(host, Token)) { }   // the page load cached the session
+
+        host.Auth.Failure = new TimeoutException("user store timed out");
+        var before = host.Auth.Lookups;
+
+        // Within CacheDuration the reconnect is answered from the cache: signed in, source not asked.
+        using (var cached = await NegotiateAsync(host, Token))
+            Assert.True(cached.RootElement.TryGetProperty("tokenLifetimeSeconds", out _));
+        Assert.Equal(before, host.Auth.Lookups);
+
+        // Past it, the reconnect fails. It must not negotiate an anonymous connection: Blazor hands a
+        // circuit the user of the connection it reconnected on, and "nobody" signs the circuit out.
+        await host.Services.GetRequiredService<IAuthSessionCache>().InvalidateTokenAsync(Token);
+        Assert.Equal(500, await StatusAsync(host.GetAsync(NegotiatePath, Token, r => r.Method = HttpMethod.Post)));
+        Assert.Equal(before + 1, host.Auth.Lookups);
+    }
+
+    /// <summary>
+    /// The status the browser gets. Kestrel answers an exception that escaped the pipeline with 500;
+    /// TestServer hands it to the caller instead.
+    /// </summary>
+    private static async Task<int> StatusAsync(Task<HttpResponseMessage> request)
+    {
+        try
+        {
+            using var response = await request;
+            return (int)response.StatusCode;
+        }
+        catch (TimeoutException)
+        {
+            return 500;
+        }
+    }
+
+    private const string NegotiatePath = "/_blazor/negotiate?negotiateVersion=1";
+
     private static async Task<JsonDocument> NegotiateAsync(WebsiteTestHost host, string? token)
     {
-        using var response = await host.GetAsync("/_blazor/negotiate?negotiateVersion=1", token, r => r.Method = HttpMethod.Post);
+        using var response = await host.GetAsync(NegotiatePath, token, r => r.Method = HttpMethod.Post);
         response.EnsureSuccessStatusCode();
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
     }
@@ -322,6 +408,26 @@ public class CircuitAuthenticationTests
 
         Assert.False(circuit.Repository.Current.HasValue);
         Assert.Equal(1, circuit.Notifications);
+    }
+
+    [Fact]
+    public async Task Host_state_that_failed_is_not_a_sign_out()
+    {
+        // The host hands over a completed principal, and a refresh that threw never reaches it
+        // (above). A task that fails anyway says nothing about the user.
+        await using var circuit = new Circuit();
+        var alice = CountingAuthSource.User();
+        circuit.HostSays(alice);
+        circuit.ResetNotifications();
+
+        circuit.Host.SetAuthenticationState(Task.FromException<AuthenticationState>(new TimeoutException()));
+        circuit.Host.SetAuthenticationState(Task.FromCanceled<AuthenticationState>(new CancellationToken(canceled: true)));
+        var pending = new TaskCompletionSource<AuthenticationState>();
+        circuit.Host.SetAuthenticationState(pending.Task);
+        pending.SetException(new TimeoutException());
+
+        Assert.Equal(alice.Id, circuit.Repository.Current.Id);
+        Assert.Equal(0, circuit.Notifications);
     }
 
     [Fact]

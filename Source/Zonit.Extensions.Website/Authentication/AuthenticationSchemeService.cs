@@ -58,6 +58,11 @@ public sealed class AuthenticationSchemeService(
         // Cached for SessionAuthenticationOptions.CacheDuration; IAuthSource is resolved from this
         // request's scope only on a miss. A circuit's authentication refresh skips the cache: it
         // is the periodic re-check, and must see a revoked session or a removed role.
+        //
+        // An exception from IAuthSource (store down) is deliberately NOT caught. Fail or NoResult
+        // would read as "nobody": SignalR would hand that principal to the circuit on a refresh or a
+        // reconnect, and the provider signs the user out. Unhandled, it fails the request with a 5xx
+        // before SignalR sees it — the client keeps the circuit and reconnects later.
         var services = Context.RequestServices;
         var cache = services.GetRequiredService<SessionIdentityCache>();
         var identity = IsAuthenticationRefresh(Context)

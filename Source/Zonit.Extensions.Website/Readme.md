@@ -159,7 +159,8 @@ parameterless one.
   refresh: Session tickets expire after `Auth:Session:TicketLifetime` (10 min), the browser
   re-authenticates the live connection halfway through, straight from `IAuthSource`, and the kernel's
   `AuthenticationStateProvider` takes the answer — a revoked session signs the tab out, a changed role
-  re-renders `<AuthorizeView>`. Details in `.zonit/extensions/auth/auth.md`.
+  re-renders `<AuthorizeView>`; an `IAuthSource` that throws (store down) signs nobody out — the tab
+  reconnects once the store answers. Details in `.zonit/extensions/auth/auth.md`.
 - **Antiforgery under .NET 11** — unchanged with `AntiForgery = true`; the new header-based CSRF
   middleware only matters when it is off (root Site: header-only protection; sub-mounted Site: form
   posts fail as before). See `.zonit/extensions/website/hosting.md`.

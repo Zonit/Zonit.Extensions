@@ -67,7 +67,9 @@ receiving fixes there. Every package in this repository moves together.
   nobody or a different user → signed out, never switched. The circuit hub is mapped with
   `CloseOnAuthenticationExpiration`, so a connection whose refresh failed closes at expiry and
   reconnects. A change reaches open tabs at their next refresh (≤ 5 min by default) — there is no
-  push on `IAuthSessionCache` invalidation.
+  push on `IAuthSessionCache` invalidation. An `IAuthSource` that **throws** (store down) never signs
+  anyone out: the refresh or reconnect fails with a 5xx before SignalR sees it, and Blazor reconnects
+  once the store answers. Only `Identity.Empty` signs out, so a source must not return it for errors.
 - A circuit now takes its identity from its own connection, not from the prerender snapshot:
   `AuthStateBridge` defers to the host-provided principal, so a session revoked between prerender and
   connect stays revoked, and the identity reaches the circuit in trimmed/AOT apps too. Updates the
