@@ -235,8 +235,10 @@ modelBuilder.Entity<Attachment>()
 
 `AssetJsonConverter` writes a verbose object (`id`, `originalName`, `uniqueName`, `mimeType`,
 `signature`, `extension`, `sizeBytes`, `size`, `createdAt`, `sha256`, `md5`, `category`, `data`) with the
-payload base64-encoded in `data`, and reads either that object or a bare base64 string. Do not put a
-100 MB asset in a JSON response.
+payload base64-encoded in `data`, and reads either that object or a bare base64 string. Since 11.0 the
+base64 is encoded straight into the writer and decoded straight from the UTF-8 token, without a base64
+string in between (it is written unescaped: `+`, not `\u002B`). Even so, do not put a 100 MB asset in a
+JSON response.
 
 Reading the object keeps `id` and `createdAt` — parsed with the invariant culture and normalized to
 UTC, so a round-trip under `th-TH` or `fa-IR` no longer shifts the date — but **recomputes `sha256`,

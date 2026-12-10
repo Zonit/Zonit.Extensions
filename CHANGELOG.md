@@ -157,6 +157,11 @@ receiving fixes there. Every package in this repository moves together.
 - `Asset` computes its (obsolete) MD5 on first read — `Md5`, `VerifyMd5`, `ToStorageBytes`, the JSON
   writer — instead of in every constructor, so creating an asset hashes its payload once (SHA-256), not
   twice. Copies of an `Asset` share the computed value; a hash read from storage is kept as before.
+- `AssetJsonConverter` encodes `data` straight into the writer (`WriteBase64String`) and decodes plain
+  base64 straight from the UTF-8 token (`TryGetBytesFromBase64`), and `Asset.DataUrl` is built in one
+  allocation: none of them makes a base64 string (4/3 of the payload) in between any more. The JSON now
+  carries `+` unescaped where it carried `\u002B` — the same JSON value. Blank, invalid and repeated
+  `data` values fall back to the string path and decide exactly as before (an oracle test pins that).
 
 ### Website
 

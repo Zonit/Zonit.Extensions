@@ -189,8 +189,31 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// Data URL with MIME type (data:mime;base64,xxx).
     /// Ready for use in HTML, APIs, etc. Computed on demand (not stored).
     /// </summary>
+    /// <remarks>Built in one allocation: the base64 is encoded straight into the result.</remarks>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
-    public string DataUrl => _data is { Length: > 0 } ? $"data:{MediaType.Value};base64,{Base64}" : string.Empty;
+    public string DataUrl
+    {
+        get
+        {
+            if (_data is not { Length: > 0 } data)
+                return string.Empty;
+
+            const string Scheme = "data:";
+            const string Encoding = ";base64,";
+            var mediaType = MediaType.Value;
+            var base64Length = (int)(((long)data.Length + 2) / 3 * 4);
+
+            return string.Create(Scheme.Length + mediaType.Length + Encoding.Length + base64Length, (data, mediaType), static (span, state) =>
+            {
+                Scheme.CopyTo(span);
+                span = span[Scheme.Length..];
+                state.mediaType.CopyTo(span);
+                span = span[state.mediaType.Length..];
+                Encoding.CopyTo(span);
+                Convert.TryToBase64Chars(state.data, span[Encoding.Length..], out _);
+            });
+        }
+    }
 
     #endregion
 

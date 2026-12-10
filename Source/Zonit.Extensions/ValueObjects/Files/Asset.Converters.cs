@@ -78,12 +78,18 @@ public sealed class AssetJsonConverter : JsonConverter<Asset>
         // Handle simple base64 string
         if (reader.TokenType == JsonTokenType.String)
         {
-            var base64 = reader.GetString();
-            if (string.IsNullOrEmpty(base64))
-                return Asset.Empty;
-
             try
             {
+                // Decode straight from the UTF-8 token, without the intermediate base64 string (4/3
+                // of the payload). An empty, blank or invalid value takes the string path below,
+                // which decides it exactly as before.
+                if (reader.TryGetBytesFromBase64(out var decoded) && decoded.Length > 0)
+                    return new Asset(decoded, (string?)null);
+
+                var base64 = reader.GetString();
+                if (string.IsNullOrEmpty(base64))
+                    return Asset.Empty;
+
                 return Asset.FromBase64(base64);
             }
             catch (Exception ex) when (ex is FormatException or ArgumentException)
@@ -99,7 +105,8 @@ public sealed class AssetJsonConverter : JsonConverter<Asset>
         Guid? id = null;
         string? originalName = null;
         string? mimeType = null;
-        string? data = null;
+        byte[]? decodedData = null;   // set when the token decoded straight from UTF-8
+        string? data = null;          // otherwise the text, decoded (or rejected) after the loop
         DateTime? createdAt = null;
 
         while (reader.Read())
@@ -131,7 +138,21 @@ public sealed class AssetJsonConverter : JsonConverter<Asset>
                 case "data":
                 case "content":
                 case "bytes":
-                    data = reader.GetString();
+                    // As above: decode without the base64 string when the token is plain base64.
+                    // Anything else keeps its text and goes through Convert.FromBase64String after
+                    // the loop, so blank, invalid and repeated properties behave as before.
+                    if (reader.TokenType == JsonTokenType.String
+                        && reader.TryGetBytesFromBase64(out var bytesFromToken)
+                        && bytesFromToken.Length > 0)
+                    {
+                        decodedData = bytesFromToken;
+                        data = null;
+                    }
+                    else
+                    {
+                        decodedData = null;
+                        data = reader.GetString();
+                    }
                     break;
                 case "createdat":
                 case "created":
@@ -160,12 +181,12 @@ public sealed class AssetJsonConverter : JsonConverter<Asset>
             }
         }
 
-        if (string.IsNullOrEmpty(data))
+        if (decodedData is null && string.IsNullOrEmpty(data))
             return Asset.Empty;
 
         try
         {
-            var bytes = Convert.FromBase64String(data);
+            var bytes = decodedData ?? Convert.FromBase64String(data!);
             var fileName = !string.IsNullOrWhiteSpace(originalName)
                 ? new Asset.FileName(originalName)
                 : new Asset.FileName($"{Guid.NewGuid():N}.bin");
@@ -213,7 +234,8 @@ public sealed class AssetJsonConverter : JsonConverter<Asset>
         writer.WriteString("md5", value.Md5);
 #pragma warning restore ZONIT0001
         writer.WriteString("category", value.Category.ToString());
-        writer.WriteString("data", value.Base64);
+        // Encoded straight into the writer's buffer: no base64 string (4/3 of the payload) in between.
+        writer.WriteBase64String("data", value.AsSpan());
         writer.WriteEndObject();
     }
 }
