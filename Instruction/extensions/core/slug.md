@@ -102,8 +102,9 @@ Equality and ordering are ordinal (`"10"` sorts before `"9"`), with `Empty` firs
 - **Binding**: `[TypeConverter]` via `ValueObjectTypeConverter<Slug>`. `MinLength` is 1 and `MaxLength`
   120, so blank input reports `Slug is required.`, 121 characters `Slug cannot exceed 120 characters.`,
   and anything else wrong `Slug is invalid.`
-- **EF Core**: `Zonit.Extensions.Databases` maps `Slug` as `varchar(120)` (non-Unicode — a slug is ASCII)
-  with a lenient read. Without that package, map it yourself — the read side goes through a static helper
+- **EF Core**: `Zonit.Extensions.Databases` 1.1.5 (on `net10.0`) and 11.0 map `Slug` as `varchar(120)`
+  (non-Unicode — a slug is ASCII) with a lenient read. On an older version, on `net8.0`/`net9.0` or without
+  that package, map it yourself — the read side goes through a static helper
   because `HasConversion` takes an expression tree, which cannot hold `out var`:
 
 ```csharp

@@ -162,8 +162,8 @@ start or end, group separators (`"1 234,5 %"`), the Unicode minus `−` and dire
   It reads through `TryCreate` — blank reports `Percent is required.`, bad text `Percent is invalid.` —
   and writes the bare number with the culture's comma or dot (`"23,5"` in pl-PL) and `""` for `Empty`,
   so `<input @bind="Model.Vat" />` round-trips and an unset field does not come back as 0 %.
-- **EF Core**: `Zonit.Extensions.Databases` maps `Percent` as `decimal(18,4)`. Without that package,
-  map it yourself — size the column from the type's own constants, never literals:
+- **EF Core**: `Zonit.Extensions.Databases` 1.1.5 (on `net10.0`) and 11.0 map `Percent` as `decimal(18,4)`.
+  On an older version, on `net8.0`/`net9.0` or without that package, map it yourself — size the column from the type's own constants, never literals:
 
 ```csharp
 var percent = new ValueConverter<Percent, decimal>(v => v.Value, v => new Percent(v));

@@ -265,8 +265,9 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 }
 ```
 
-`IpAddress`, `Country`, `Percent`, `Slug` and `UserAgent` are mapped for you by `Zonit.Extensions.Databases`
-(`varchar(45)`, `char(2)`, `decimal(18,4)`, `varchar(120)` and `varchar(512)`); the hand-written recipes are in
+`Zonit.Extensions.Databases` maps these for you on `net10.0`: `IpAddress` and `Country` from 1.1.4
+(`varchar(45)`, `char(2)`), `Percent`, `Slug` and `UserAgent` from 1.1.5 (`decimal(18,4)`, `varchar(120)`,
+`varchar(512)`), and all five in 11.0. On `net8.0`/`net9.0` or an older version, use the hand-written recipes in
 `.zonit/extensions/core/ip-address.md`, `country.md`, `percent.md`, `slug.md` and `user-agent.md`. `UserAgent`
 reads back through `UserAgent.FromHeader`, which is lenient and has no `out` parameter, so it needs no static helper.
 

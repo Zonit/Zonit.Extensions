@@ -162,8 +162,9 @@ spelled like `OperatingSystem.IsMacOS()` and `OperatingSystem.IsIOS()` — `MacO
   `TryCreate`. Blank input reports `UserAgent is required.`, more than 512 characters
   `UserAgent cannot exceed 512 characters.`, anything else not normalized `UserAgent is invalid.` — see
   `.zonit/extensions/core/binding.md`.
-- **EF Core**: `Zonit.Extensions.Databases` maps `UserAgent` as `varchar(512)` (non-Unicode — the value is
-  ASCII), reading through `FromHeader`. Without that package, map it yourself. `FromHeader` has no `out`
+- **EF Core**: `Zonit.Extensions.Databases` 1.1.5 (on `net10.0`) and 11.0 map `UserAgent` as `varchar(512)`
+  (non-Unicode — the value is ASCII), reading through `FromHeader`. On an older version, on `net8.0`/`net9.0`
+  or without that package, map it yourself. `FromHeader` has no `out`
   parameter, so unlike `TryCreate` it can sit in the `HasConversion` expression directly:
 
 ```csharp

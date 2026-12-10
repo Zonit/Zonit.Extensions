@@ -19,15 +19,15 @@ New value objects in `Zonit.Extensions`.
   `FromBasisPoints`; `Of`/`AddTo` on `decimal`, `Price` (never builds a negative `Price` — throws) and
   `Money`; `Change`/`Share` return `Empty` instead of dividing by zero, and `Empty` is distinct from
   `Zero`. Formats with the culture's percent pattern without multiplying by 100 (`G`, `Pn`, signed
-  `Sn`); JSON is a number. Column constants `Precision`/`Scale` for `decimal(18,4)`, mapped in
-  `Zonit.Extensions.Databases`. Guide: `percent.md`.
+  `Sn`); JSON is a number. Column constants `Precision`/`Scale` for `decimal(18,4)`, mapped by
+  `Zonit.Extensions.Databases` 1.1.5 (`net10.0`) and 11.0. Guide: `percent.md`.
 - `Slug` value object (`Zonit.Extensions`): a validated slug for stored keys and references —
   `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 120 chars (`MaxLength`), checked with a character loop. It never
   transforms: `"Gold"`, `" gold"` and `"gold-"` throw in the constructor and fail `TryCreate`, where
   `UrlSlug` would rewrite them into a false match. `Slug.FromText` generates one with `UrlSlug`'s
   transliteration (cut at a hyphen past 120 chars); explicit conversions to and from `UrlSlug`.
   `UrlSlug` itself is unchanged. EF Core mapping (`varchar(120)`, non-Unicode) ships in
-  `Zonit.Extensions.Databases`. Guide: `slug.md`.
+  `Zonit.Extensions.Databases` 1.1.5 (`net10.0`) and 11.0. Guide: `slug.md`.
 - `UserAgent` value object (`Zonit.Extensions`): the `User-Agent` header as normalized text — printable
   ASCII, at most 512 chars, no surrounding spaces. `UserAgent.FromHeader(string?)` is the lenient entry
   point (trims, drops control characters, turns non-ASCII into `?`, cuts at 512, idempotent); the
@@ -36,7 +36,8 @@ New value objects in `Zonit.Extensions`.
   regex, under a microsecond and allocation-free for known agents — into `UserAgentInfo`: `Device`
   (`UserAgentDevice`), `Os` (`UserAgentOs`, family only), `Browser` (`""` when unknown) and major
   `BrowserVersion`, the in-app `App`, the self-declared `Bot`/`IsBot`, and `IsWebView`. EF Core mapping
-  (`varchar(512)`, read through `FromHeader`) ships in `Zonit.Extensions.Databases`. Guide: `user-agent.md`.
+  (`varchar(512)`, read through `FromHeader`) ships in `Zonit.Extensions.Databases` 1.1.5 (`net10.0`) and
+  11.0. Guide: `user-agent.md`.
 
 ## 10.0.0-preview.28 — unreleased
 
