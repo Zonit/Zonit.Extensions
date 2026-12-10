@@ -254,7 +254,21 @@ public class SiteOptions
     /// </summary>
     public bool Proxy { get; set; } = false;
 
-    /// <summary>Antiforgery middleware for Razor / form POSTs.</summary>
+    /// <summary>
+    /// Token-based antiforgery (<c>UseAntiforgery()</c>) for form posts: forms render a
+    /// <c>__RequestVerificationToken</c> and a post without a valid one is rejected with 400.
+    /// </summary>
+    /// <remarks>
+    /// <para>.NET 11 also injects a header-based CSRF middleware (<c>Sec-Fetch-Site</c> /
+    /// <c>Origin</c>) into every <c>WebApplication</c>. It runs before this one, and the token
+    /// result is authoritative, so with this switch on the behaviour is exactly the token check.</para>
+    ///
+    /// <para>Off, a Site mounted at <c>"/"</c> is still protected — by the header check alone, with
+    /// no tokens emitted. A Site mounted under a path is <b>not</b>: its branch is built before
+    /// .NET 11 injects the middleware, and a static SSR form post there fails with
+    /// "contains anti-forgery metadata, but a middleware was not found" — as it always has. Keep it
+    /// on for any sub-mounted Site that renders forms.</para>
+    /// </remarks>
     public bool AntiForgery { get; set; } = true;
 
     /// <summary>

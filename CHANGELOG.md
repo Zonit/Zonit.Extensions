@@ -38,6 +38,13 @@ receiving fixes there. Every package in this repository moves together.
 
 ### Website
 
+- Antiforgery checked against .NET 11's automatic, header-based CSRF middleware
+  (`Sec-Fetch-Site` / `Origin`): no code change. `AntiForgery = true` (default) behaves exactly as
+  before on every mount — the token result is authoritative, even over a cross-site header.
+  `AntiForgery = false` on the root Site now means header-only protection (cross-site posts 400, no
+  tokens rendered) instead of an exception; on a sub-mounted Site a form post still throws, because
+  the framework injects its middleware only into the top-level pipeline. Covered by
+  `AntiforgeryTests`.
 - `SiteOptions.AutoPause` (`Enabled`, default off; `HiddenDelay`, default the framework's 2 min):
   .NET 11's automatic pause of a hidden tab's Interactive Server circuit, wired as
   `WithBrowserOptions(o => o.AddAutoPause(...))` on the Site's Razor components endpoint for

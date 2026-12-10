@@ -131,7 +131,7 @@ Every toggle is per-Site. Two Sites in one host can disagree on all of them.
 | `HttpsRedirection` | `bool` | `true` | `UseHttpsRedirection()` |
 | `Compression` | `bool` | `true` | `UseResponseCompression()` — zstd, Brotli, gzip (preferred in that order on equal q) |
 | `Proxy` | `bool` | `false` | `UseForwardedHeaders()` — non-Development only |
-| `AntiForgery` | `bool` | `true` | `UseAntiforgery()` |
+| `AntiForgery` | `bool` | `true` | `UseAntiforgery()` — token check on form posts; see "Forms and CSRF" below |
 | `SecurityHeaders` | `bool` | `true` | adds `X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Referrer-Policy`, masks `Server` |
 | `ExceptionHandlerPath` | `string?` | `"/error"` | non-Development only; `null` disables |
 | `Areas` | `IReadOnlyList<IWebsiteArea>` | empty | read-only view of what `AddArea<T>()` mounted |
@@ -164,6 +164,34 @@ Read once when the Site is mapped (endpoint metadata), so it is not hot-reloadab
 `HiddenDelay` of zero or less fails at startup. `Static` and `WebAssembly` Sites ignore it — there
 is no server circuit. The package's JS initializer is loaded by every interactive page whether or
 not the switch is on; it does nothing until it reads the setting.
+
+### Forms and CSRF — `AntiForgery` under .NET 11
+
+.NET 11 adds a second, header-based CSRF defence: `WebApplication` injects a middleware that reads
+`Sec-Fetch-Site` / `Origin` and records a verdict, and the Razor components endpoint now *enforces*
+the recorded verdict instead of validating a token itself (Microsoft Learn, "Prevent Cross-Site
+Request Forgery", sections *Automatic CSRF protection* and *Blazor static server-side rendering*).
+Nothing in the kernel needed to change. Measured with static SSR form posts
+(`AntiforgeryTests`):
+
+| Site | Request | Result |
+|---|---|---|
+| `AntiForgery = true` (default), any mount | valid token | 200 — also with `Sec-Fetch-Site: cross-site`: the token result is authoritative |
+| `AntiForgery = true`, any mount | no token | 400 — also from the same origin |
+| `AntiForgery = false`, mounted at `"/"` | `Sec-Fetch-Site: same-origin`, or neither header (curl, server-to-server) | 200 |
+| `AntiForgery = false`, mounted at `"/"` | `Sec-Fetch-Site: cross-site` / `same-site` | 400 |
+| `AntiForgery = false`, mounted at `"/"` | — | forms render **no** token field |
+| `AntiForgery = false`, mounted under a path | any form post | 500 "contains anti-forgery metadata, but a middleware was not found" |
+
+- **Keep `AntiForgery` on** (the default). It is unchanged, works on every mount, and also covers
+  browsers that send neither header.
+- Turning it off on the root Site now means header-only protection rather than an exception.
+- A sub-mounted Site gets no header check: `UseWebsite("/admin", …)` builds its branch before .NET 11
+  injects the middleware, and the middleware has no public `Use…` method to add it there. That last
+  row is not new — it failed the same way on .NET 10.
+- Disabling the header check app-wide is the framework's `DisableCsrfProtection` configuration key;
+  cross-origin form posts that should be allowed need a CORS policy with `.AllowCredentials()` for
+  that origin. Neither is a `SiteOptions` concern.
 
 `ExceptionHandlerPath` drives **two** registrations: `UseExceptionHandler("/error")` and
 `UseStatusCodePagesWithReExecute("/error/{0}")`. Ship a page routed at `/error` *and* one at

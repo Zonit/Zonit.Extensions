@@ -160,6 +160,9 @@ parameterless one.
   role re-renders `<AuthorizeView>`. The .NET 11 built-in circuit authentication refresh does not apply
   to the Session scheme (no ticket lifetime, custom `AuthenticationStateProvider`) — details in
   `.zonit/extensions/auth/auth.md`.
+- **Antiforgery under .NET 11** — unchanged with `AntiForgery = true`; the new header-based CSRF
+  middleware only matters when it is off (root Site: header-only protection; sub-mounted Site: form
+  posts fail as before). See `.zonit/extensions/website/hosting.md`.
 - **`SiteOptions.AutoPause`** — opt-in .NET 11 automatic pause of a hidden tab's Interactive Server
   circuit (`o.AutoPause.Enabled = true`, `o.AutoPause.HiddenDelay`). See
   `.zonit/extensions/website/hosting.md`.
