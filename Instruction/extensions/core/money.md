@@ -162,21 +162,31 @@ x.DecimalDigits;   // 2 (the default)
 
 ### `Format`
 
-`Format(decimal amount, IFormatProvider? provider = null)` renders the amount with the currency's own
-decimal-digit count and places the symbol on the side that currency conventionally uses. The provider
-controls only the *number* formatting (group and decimal separators) and defaults to
-`CultureInfo.CurrentCulture`.
+`Format(decimal amount, IFormatProvider? provider = null)` formats the amount the way the provider
+formats money — its currency pattern (which side the symbol goes on, the space, how a negative looks)
+and its separators — but with this currency's symbol and decimal-digit count. The provider defaults to
+`CultureInfo.CurrentCulture`; its own currency symbol is never used. A symbol that is a word or a code
+(`CHF`, `kr`, `USDT` — a currency without a symbol uses its code) gets a space where the pattern has none.
 
 ```csharp
-var inv = CultureInfo.InvariantCulture;
+var us = CultureInfo.GetCultureInfo("en-US");
+var pl = CultureInfo.GetCultureInfo("pl-PL");
 
-Currency.USD.Format(19.99m, inv);    // "$19.99"          symbol before
-Currency.PLN.Format(19.99m, inv);    // "19.99 zł"        symbol after
-Currency.JPY.Format(1999m, inv);     // "¥1,999"          0 decimal digits
-Currency.BTC.Format(0.5m, inv);      // "0.50000000 ₿"    8 decimal digits
-((Currency)"XYZ").Format(5m, inv);   // "5.00 XYZ"        no symbol -> code as suffix
-Currency.Empty.Format(5m, inv);      // "5.00"            no currency at all
+Currency.USD.Format(19.99m, us);     // "$19.99"
+Currency.USD.Format(-5m, us);        // "-$5.00"
+Currency.USD.Format(19.99m, pl);     // "19,99 $"          the culture decides the side
+Currency.PLN.Format(19.99m, pl);     // "19,99 zł"
+Currency.PLN.Format(19.99m, us);     // "zł 19.99"         word symbol -> space
+Currency.CHF.Format(19.99m, us);     // "CHF 19.99"
+Currency.JPY.Format(1999.5m, us);    // "¥2,000"           0 decimal digits, rounded half away from zero
+Currency.BTC.Format(0.5m, us);       // "₿0.50000000"      8 decimal digits
+Currency.Empty.Format(5m, us);       // "5.00"             no currency at all
+```
 
+Before 11.0 the side came from the currency (a fixed list put `€`, `zł`, `kr` … after the amount
+everywhere) and a negative amount was `"$-5.00"`. Pass the reader's culture, not the currency's.
+
+```csharp
 Currency.USD.ToDisplayString();      // "USD ($)"
 Currency.USDT.ToDisplayString();     // "USDT"  — no symbol defined
 ```

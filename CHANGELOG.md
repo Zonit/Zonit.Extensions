@@ -68,6 +68,15 @@ receiving fixes there. Every package in this repository moves together.
   the field. `Url.Uri` (and `Scheme`, `Host`, `Port`, `Path`, `Query`, `IsHttps`, `IsAbsolute`, which
   read it) now parses on every access and returns a new `Uri` each time — keep it in a local when you
   read several parts. `Url` was already a struct, so `Url?`, `== null` and `is null` mean what they did.
+- **Breaking: `Currency.Format` follows the culture's currency pattern.** It used `"N"` and put the
+  symbol on a side fixed per currency (`€`, `zł`, `kr`, `CHF` … always after), so a provider changed only
+  the separators: `Currency.USD.Format(-5m)` was `"$-5.00"` and EUR in en-US was `"19.99 €"`. It now
+  formats with `"C"` and the provider's `NumberFormatInfo` (pattern, spacing, negative form, separators),
+  substituting the currency's symbol — or its code when it has none — and its decimal digits: `"-$5.00"`,
+  `"€19.99"` in en-US, `"19,99 $"` for USD in pl-PL. A symbol that is a word or a code (`CHF`, `kr`, `zł`,
+  `USDT`) is kept apart from the number by a space where the pattern has none (`"CHF 19.99"`). Strings
+  rendered for a culture whose convention differs from the old fixed side change; `Currency.Empty`
+  still formats a plain `"N2"` number.
 
 ### Website
 

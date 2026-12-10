@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Zonit.Extensions.Converters;
@@ -113,29 +114,65 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
     }
 
     /// <summary>
-    /// Returns formatted amount using this currency's symbol and decimal digits.
-    /// Falls back to <see cref="Code"/> when no symbol is defined.
+    /// Formats <paramref name="amount"/> as money in this currency the way <paramref name="formatProvider"/>
+    /// formats money: with its currency pattern (which side the symbol goes on, the space, how a negative
+    /// amount looks) and its separators, but with this currency's <see cref="Symbol"/> (or <see cref="Code"/>
+    /// when it has none) and <see cref="DecimalDigits"/>.
     /// </summary>
-    /// <param name="amount">The amount to format.</param>
-    /// <param name="formatProvider">Optional culture for number formatting. Defaults to <see cref="System.Globalization.CultureInfo.CurrentCulture"/>.</param>
-    /// <returns>Formatted string, e.g. "$19.99", "19.99 zł", "0.00012345 BTC".</returns>
+    /// <param name="amount">The amount, rounded half away from zero to <see cref="DecimalDigits"/>.</param>
+    /// <param name="formatProvider">A culture or a <see cref="NumberFormatInfo"/>; <see langword="null"/> means
+    /// <see cref="CultureInfo.CurrentCulture"/>. Its own currency symbol and digit count are not used.</param>
+    /// <returns>
+    /// <c>"$19.99"</c> (USD in en-US), <c>"19,99 zł"</c> (PLN in pl-PL), <c>"19,99 $"</c> (USD in pl-PL),
+    /// <c>"-$5.00"</c> (en-US). A symbol that is a word or a code (<c>"CHF"</c>, <c>"kr"</c>, <c>"USDT"</c>)
+    /// is kept apart from the number by a space even where the culture's pattern has none:
+    /// <c>"CHF 19.99"</c> in en-US. <see cref="Empty"/> formats a plain number with 2 decimals.
+    /// </returns>
     public string Format(decimal amount, IFormatProvider? formatProvider = null)
     {
-        var meta = GetMetadata();
-        var digits = meta.DecimalDigits;
-        var formatted = amount.ToString("N" + digits.ToString(System.Globalization.CultureInfo.InvariantCulture), formatProvider ?? System.Globalization.CultureInfo.CurrentCulture);
-
+        var culture = NumberFormatInfo.GetInstance(formatProvider);
         if (!HasValue)
-            return formatted;
+            return amount.ToString("N2", culture);
 
-        if (string.IsNullOrEmpty(meta.Symbol))
-            return $"{formatted} {Code}";
+        var meta = GetMetadata();
+        var symbol = string.IsNullOrEmpty(meta.Symbol) ? Code : meta.Symbol;
 
-        return meta.SymbolPosition switch
+        var info = (NumberFormatInfo)culture.Clone();
+        info.CurrencySymbol = symbol;
+        info.CurrencyDecimalDigits = meta.DecimalDigits;
+        SeparateWordSymbol(info, symbol);
+
+        return amount.ToString("C", info);
+    }
+
+    /// <summary>
+    /// CLDR's currency spacing: where the pattern puts the symbol right against the number and the symbol's
+    /// character on that side is not a symbol character (<c>"CHF"</c>, <c>"kr"</c>, <c>"Ξ"</c> — unlike
+    /// <c>"$"</c> or <c>"R$"</c>), switch to the same pattern with a space.
+    /// </summary>
+    private static void SeparateWordSymbol(NumberFormatInfo info, string symbol)
+    {
+        var before = !char.IsSymbol(symbol[^1]); // the symbol precedes the number
+        var after = !char.IsSymbol(symbol[0]);   // the symbol follows the number
+
+        info.CurrencyPositivePattern = info.CurrencyPositivePattern switch
         {
-            SymbolPosition.Before => $"{meta.Symbol}{formatted}",
-            SymbolPosition.After => $"{formatted} {meta.Symbol}",
-            _ => $"{meta.Symbol}{formatted}"
+            0 when before => 2,  // $n  -> $ n
+            1 when after => 3,   // n$  -> n $
+            var pattern => pattern,
+        };
+
+        info.CurrencyNegativePattern = info.CurrencyNegativePattern switch
+        {
+            0 when before => 14, // ($n) -> ($ n)
+            1 when before => 9,  // -$n  -> -$ n
+            2 when before => 12, // $-n  -> $ -n
+            3 when before => 11, // $n-  -> $ n-
+            4 when after => 15,  // (n$) -> (n $)
+            5 when after => 8,   // -n$  -> -n $
+            6 when after => 13,  // n-$  -> n- $
+            7 when after => 10,  // n$-  -> n $-
+            var pattern => pattern,
         };
     }
 
@@ -317,12 +354,10 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
         return KnownCurrencies.TryGetValue(_code!, out var meta) ? meta : CurrencyMetadata.Unknown;
     }
 
-    private enum SymbolPosition { Before, After }
-
-    private readonly record struct CurrencyMetadata(string Symbol, string Name, int DecimalDigits, bool IsCrypto, SymbolPosition SymbolPosition)
+    private readonly record struct CurrencyMetadata(string Symbol, string Name, int DecimalDigits, bool IsCrypto)
     {
-        public static readonly CurrencyMetadata Empty = new(string.Empty, string.Empty, 2, false, SymbolPosition.Before);
-        public static readonly CurrencyMetadata Unknown = new(string.Empty, string.Empty, 2, false, SymbolPosition.Before);
+        public static readonly CurrencyMetadata Empty = new(string.Empty, string.Empty, 2, false);
+        public static readonly CurrencyMetadata Unknown = new(string.Empty, string.Empty, 2, false);
     }
 
     // ===== Predefined currencies =====
@@ -417,53 +452,52 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
 
     private static readonly Dictionary<string, CurrencyMetadata> KnownCurrencies = new(StringComparer.Ordinal)
     {
-        // Fiat - symbol before amount
-        ["USD"] = new("$",   "United States Dollar", 2, false, SymbolPosition.Before),
-        ["GBP"] = new("£",   "British Pound Sterling", 2, false, SymbolPosition.Before),
-        ["JPY"] = new("¥",   "Japanese Yen", 0, false, SymbolPosition.Before),
-        ["CNY"] = new("¥",   "Chinese Yuan Renminbi", 2, false, SymbolPosition.Before),
-        ["AUD"] = new("A$",  "Australian Dollar", 2, false, SymbolPosition.Before),
-        ["CAD"] = new("C$",  "Canadian Dollar", 2, false, SymbolPosition.Before),
-        ["NZD"] = new("NZ$", "New Zealand Dollar", 2, false, SymbolPosition.Before),
-        ["HKD"] = new("HK$", "Hong Kong Dollar", 2, false, SymbolPosition.Before),
-        ["SGD"] = new("S$",  "Singapore Dollar", 2, false, SymbolPosition.Before),
-        ["MXN"] = new("$",   "Mexican Peso", 2, false, SymbolPosition.Before),
-        ["BRL"] = new("R$",  "Brazilian Real", 2, false, SymbolPosition.Before),
-        ["INR"] = new("₹",   "Indian Rupee", 2, false, SymbolPosition.Before),
-        ["KRW"] = new("₩",   "South Korean Won", 0, false, SymbolPosition.Before),
-        ["ILS"] = new("₪",   "Israeli New Shekel", 2, false, SymbolPosition.Before),
-        ["THB"] = new("฿",   "Thai Baht", 2, false, SymbolPosition.Before),
-        ["TRY"] = new("₺",   "Turkish Lira", 2, false, SymbolPosition.Before),
-        ["ZAR"] = new("R",   "South African Rand", 2, false, SymbolPosition.Before),
-        ["AED"] = new("د.إ", "United Arab Emirates Dirham", 2, false, SymbolPosition.Before),
+        // Fiat. Which side of the amount the symbol goes on is the culture's choice: see Format.
+        ["USD"] = new("$",   "United States Dollar", 2, false),
+        ["GBP"] = new("£",   "British Pound Sterling", 2, false),
+        ["JPY"] = new("¥",   "Japanese Yen", 0, false),
+        ["CNY"] = new("¥",   "Chinese Yuan Renminbi", 2, false),
+        ["AUD"] = new("A$",  "Australian Dollar", 2, false),
+        ["CAD"] = new("C$",  "Canadian Dollar", 2, false),
+        ["NZD"] = new("NZ$", "New Zealand Dollar", 2, false),
+        ["HKD"] = new("HK$", "Hong Kong Dollar", 2, false),
+        ["SGD"] = new("S$",  "Singapore Dollar", 2, false),
+        ["MXN"] = new("$",   "Mexican Peso", 2, false),
+        ["BRL"] = new("R$",  "Brazilian Real", 2, false),
+        ["INR"] = new("₹",   "Indian Rupee", 2, false),
+        ["KRW"] = new("₩",   "South Korean Won", 0, false),
+        ["ILS"] = new("₪",   "Israeli New Shekel", 2, false),
+        ["THB"] = new("฿",   "Thai Baht", 2, false),
+        ["TRY"] = new("₺",   "Turkish Lira", 2, false),
+        ["ZAR"] = new("R",   "South African Rand", 2, false),
+        ["AED"] = new("د.إ", "United Arab Emirates Dirham", 2, false),
 
-        // Fiat - symbol after amount (European convention for these)
-        ["EUR"] = new("€",   "Euro", 2, false, SymbolPosition.After),
-        ["PLN"] = new("zł",  "Polish Złoty", 2, false, SymbolPosition.After),
-        ["CHF"] = new("CHF", "Swiss Franc", 2, false, SymbolPosition.After),
-        ["CZK"] = new("Kč",  "Czech Koruna", 2, false, SymbolPosition.After),
-        ["HUF"] = new("Ft",  "Hungarian Forint", 2, false, SymbolPosition.After),
-        ["NOK"] = new("kr",  "Norwegian Krone", 2, false, SymbolPosition.After),
-        ["SEK"] = new("kr",  "Swedish Krona", 2, false, SymbolPosition.After),
-        ["DKK"] = new("kr",  "Danish Krone", 2, false, SymbolPosition.After),
-        ["RON"] = new("lei", "Romanian Leu", 2, false, SymbolPosition.After),
-        ["BGN"] = new("лв",  "Bulgarian Lev", 2, false, SymbolPosition.After),
-        ["RUB"] = new("₽",   "Russian Ruble", 2, false, SymbolPosition.After),
-        ["UAH"] = new("₴",   "Ukrainian Hryvnia", 2, false, SymbolPosition.After),
+        ["EUR"] = new("€",   "Euro", 2, false),
+        ["PLN"] = new("zł",  "Polish Złoty", 2, false),
+        ["CHF"] = new("CHF", "Swiss Franc", 2, false),
+        ["CZK"] = new("Kč",  "Czech Koruna", 2, false),
+        ["HUF"] = new("Ft",  "Hungarian Forint", 2, false),
+        ["NOK"] = new("kr",  "Norwegian Krone", 2, false),
+        ["SEK"] = new("kr",  "Swedish Krona", 2, false),
+        ["DKK"] = new("kr",  "Danish Krone", 2, false),
+        ["RON"] = new("lei", "Romanian Leu", 2, false),
+        ["BGN"] = new("лв",  "Bulgarian Lev", 2, false),
+        ["RUB"] = new("₽",   "Russian Ruble", 2, false),
+        ["UAH"] = new("₴",   "Ukrainian Hryvnia", 2, false),
 
-        // Crypto - ticker after amount, dedicated symbols when standardised
-        ["BTC"]   = new("₿",     "Bitcoin", 8, true, SymbolPosition.After),
-        ["ETH"]   = new("Ξ",     "Ethereum", 18, true, SymbolPosition.After),
-        ["LTC"]   = new("Ł",     "Litecoin", 8, true, SymbolPosition.After),
-        ["DOGE"]  = new("Ð",     "Dogecoin", 8, true, SymbolPosition.After),
-        ["USDT"]  = new(string.Empty, "Tether", 6, true, SymbolPosition.After),
-        ["USDC"]  = new(string.Empty, "USD Coin", 6, true, SymbolPosition.After),
-        ["BNB"]   = new(string.Empty, "Binance Coin", 8, true, SymbolPosition.After),
-        ["XRP"]   = new(string.Empty, "Ripple", 6, true, SymbolPosition.After),
-        ["ADA"]   = new(string.Empty, "Cardano", 6, true, SymbolPosition.After),
-        ["SOL"]   = new(string.Empty, "Solana", 9, true, SymbolPosition.After),
-        ["DOT"]   = new(string.Empty, "Polkadot", 10, true, SymbolPosition.After),
-        ["MATIC"] = new(string.Empty, "Polygon", 18, true, SymbolPosition.After),
+        // Crypto - dedicated symbols when standardised, the ticker otherwise
+        ["BTC"]   = new("₿",     "Bitcoin", 8, true),
+        ["ETH"]   = new("Ξ",     "Ethereum", 18, true),
+        ["LTC"]   = new("Ł",     "Litecoin", 8, true),
+        ["DOGE"]  = new("Ð",     "Dogecoin", 8, true),
+        ["USDT"]  = new(string.Empty, "Tether", 6, true),
+        ["USDC"]  = new(string.Empty, "USD Coin", 6, true),
+        ["BNB"]   = new(string.Empty, "Binance Coin", 8, true),
+        ["XRP"]   = new(string.Empty, "Ripple", 6, true),
+        ["ADA"]   = new(string.Empty, "Cardano", 6, true),
+        ["SOL"]   = new(string.Empty, "Solana", 9, true),
+        ["DOT"]   = new(string.Empty, "Polkadot", 10, true),
+        ["MATIC"] = new(string.Empty, "Polygon", 18, true),
     };
 }
 
