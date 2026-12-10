@@ -14,6 +14,7 @@ attributes on the types themselves.
 - **A `TypeConverter` is not a validator.** It converts, and throws `FormatException` when it cannot.
   Only a component derived from `InputBase<T>` turns that into a field-level message.
 - **`Price` and `Money` have no `TypeConverter`.** Bind them as `decimal` with `InputNumber`.
+  `Percent` does have one (below).
 - **`Asset` cannot be converted from a string at all** — use `InputFile`.
 
 ## The converter matrix
@@ -37,6 +38,7 @@ builds its error message from them.
 | `IpAddress` | — | 45 | `IpAddress is invalid.` |
 | `UrlPath` | — | 2048 | `UrlPath is invalid.` |
 | `Culture` | — | — | `Culture is invalid.` |
+| `Percent` | — | — | `Percent is invalid.` |
 | `Content` | — | — | `Content is required.` (blank only) |
 | `UrlSlug` | — | — | **never fails** |
 | `Url` | — | — | **never fails** |
@@ -45,6 +47,12 @@ The message ladder is: blank → `"X is required."`; **both** constants present 
 of range → the specific length message; otherwise → `"X is invalid."`. `Zone`, `UrlPath` and `IpAddress`
 reject bad input correctly but cannot say why, because they declare `MaxLength` without a matching
 `MinLength`.
+
+`Percent` uses `PercentTypeConverter`, a `ValueObjectTypeConverter<Percent>` with the same messages. It
+reads percent units with either decimal separator and an optional `%` (`"23,5 %"`), and its
+`ConvertTo(string)` writes the bare number with the culture's comma or dot (`"23,5"` in pl-PL) and `""`
+for `Percent.Empty` — so `<input @bind="Model.Vat" />` round-trips, and an unset field is not shown, or
+saved back, as 0 %.
 
 ### 2. Converters that can never fail
 

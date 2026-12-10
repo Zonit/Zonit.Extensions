@@ -56,6 +56,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `IpAddress` | `readonly struct` | 45 | throws `ArgumentException` | → `Empty` |
 | `Color` | `readonly struct` | — | clamps, never throws | → `Color.Transparent` |
 | `Price` / `Money` | `readonly struct` | — | `Price(-1)` throws | numeric — see `money.md` |
+| `Percent` | `readonly struct` | — (`decimal(18,4)`) | any `decimal`, rounded to 4 places | n/a (from `decimal`; no conversion) |
 | `FileSize` | `readonly struct` | — | negative throws | n/a (from `long`/`int`) |
 | `Asset` (+ nested `FileName`, `MimeType`) | `readonly struct` | 255 each | throws | see `assets.md` |
 | `Schedule` | `readonly record struct` | — | out-of-range field throws | see `schedule.md` |
@@ -64,7 +65,8 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 
 `Title`, `Description`, `Permission`, `Role`, `Credential`, `Currency`, `Zone`, `UrlPath`, `IpAddress`,
 `Country` expose a `public const int MaxLength`. `Content`, `UrlSlug`, `Url`, `Culture`, `Color` **do not** — do not write
-`UrlSlug.MaxLength`, it does not compile.
+`UrlSlug.MaxLength`, it does not compile. `Percent` has no length; it exposes `Precision` (18) and
+`Scale` (4) for its column instead.
 
 ## Empty vs HasValue vs default
 
@@ -86,6 +88,11 @@ Money.Zero.Value;   // 0m
 
 `FileSize` also uses `Zero`, but it *does* have `HasValue` (true when `Bytes > 0`). `Color`'s
 "nothing" is `Color.Transparent`, which equals `default(Color)`.
+
+`Percent` wraps a `decimal` too, but keeps "no value" apart from zero: `Percent.Empty` is
+`default(Percent)` with `HasValue` false, while `Percent.Zero` is 0 % and has a value — a 0 % VAT rate is
+not a missing one. `Percent.Change(0, x)` and `Percent.Share(x, 0)` return `Empty` rather than divide by
+zero. See `percent.md`.
 
 ## The strict path vs the safe path
 
@@ -164,6 +171,7 @@ setup, no `JsonSerializerOptions.Converters.Add`, no source-generator context of
 JsonSerializer.Serialize(new Title("Hello"));   // "Hello"
 JsonSerializer.Serialize(new Price(19.99m));    // 19.99   (a number, not a string)
 JsonSerializer.Serialize(Currency.PLN);         // "PLN"
+JsonSerializer.Serialize(new Percent(23.5m));   // 23.5    (a number; null for Percent.Empty)
 ```
 
 Reads are **lenient by design** — a payload you do not control must not throw mid-deserialization:
@@ -229,6 +237,13 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
         .HasConversion(v => v.Value, v => new Price(v))
         .HasPrecision(19, 8);
 
+    // Percent: decimal(18,4) from the type's own constants. The constructor never throws, so no
+    // lenient helper is needed; Empty is written as 0 — use Percent? for an optional rate.
+    modelBuilder.Entity<Article>()
+        .Property(a => a.Commission)
+        .HasConversion(v => v.Value, v => new Percent(v))
+        .HasPrecision(Percent.Precision, Percent.Scale);
+
     // Schedule: fixed-width binary, sized from the static field (never a literal).
     modelBuilder.Entity<Article>()
         .Property(a => a.Schedule)
@@ -237,8 +252,9 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 }
 ```
 
-`IpAddress` and `Country` are mapped for you by `Zonit.Extensions.Databases` (`varchar(45)` and `char(2)`);
-the hand-written recipes are in `.zonit/extensions/core/ip-address.md` and `country.md`.
+`IpAddress`, `Country` and `Percent` are mapped for you by `Zonit.Extensions.Databases` (`varchar(45)`,
+`char(2)` and `decimal(18,4)`); the hand-written recipes are in `.zonit/extensions/core/ip-address.md`,
+`country.md` and `percent.md`.
 
 Use the **lenient `TryCreate` form on the way back from the database**, not `new Title(v)`. A row written
 before a constraint tightened, or by another system, would otherwise throw during materialization and
@@ -255,6 +271,7 @@ explicit, opt-in call in `Zonit.Extensions.Databases`; these VOs perform no I/O 
 |---|---|
 | `Identity` / `Permission` / `Role` / `Credential` | `.zonit/extensions/core/auth-value-objects.md` |
 | `Price` / `Money` / `Currency` | `.zonit/extensions/core/money.md` |
+| `Percent` — units, `Of`/`AddTo` on `Price`/`Money`, `Change`/`Share`, culture formatting | `.zonit/extensions/core/percent.md` |
 | `IpAddress` — parsing rules, `IsPrivate`, `Anonymize`, CIDR checks | `.zonit/extensions/core/ip-address.md` |
 | `Country` — the code set, the reference data and its conventions | `.zonit/extensions/core/country.md` |
 | `Schedule` and its binary format | `.zonit/extensions/core/schedule.md` |

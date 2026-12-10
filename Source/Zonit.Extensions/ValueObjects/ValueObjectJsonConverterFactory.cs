@@ -7,7 +7,7 @@ namespace Zonit.Extensions;
 /// <summary>
 /// JSON converter factory for value objects.
 /// Automatically handles serialization/deserialization of all Zonit value objects:
-/// Title, Description, Content, Url, UrlSlug, Culture, Zone, Currency, Price, Money, FileSize, Color, Schedule, Asset, IpAddress, Country.
+/// Title, Description, Content, Url, UrlSlug, Culture, Zone, Currency, Price, Money, FileSize, Color, Schedule, Asset, IpAddress, Country, Percent.
 /// </summary>
 public sealed class ValueObjectJsonConverterFactory : JsonConverterFactory
 {
@@ -29,7 +29,8 @@ public sealed class ValueObjectJsonConverterFactory : JsonConverterFactory
                typeToConvert == typeof(Schedule) ||
                typeToConvert == typeof(Asset) ||
                typeToConvert == typeof(IpAddress) ||
-               typeToConvert == typeof(Country);
+               typeToConvert == typeof(Country) ||
+               typeToConvert == typeof(Percent);
     }
 
     /// <inheritdoc />
@@ -67,6 +68,8 @@ public sealed class ValueObjectJsonConverterFactory : JsonConverterFactory
             return new IpAddressJsonConverter();
         if (typeToConvert == typeof(Country))
             return new CountryJsonConverter();
+        if (typeToConvert == typeof(Percent))
+            return new PercentJsonConverter();
 
         throw new NotSupportedException($"Cannot create converter for {typeToConvert}");
     }

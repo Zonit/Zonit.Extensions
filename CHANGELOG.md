@@ -8,6 +8,20 @@ Every package in this repository versions together — there is no partial upgra
 
 ---
 
+## 10.0.0-preview.29 — unreleased
+
+New value objects in `Zonit.Extensions`. Nothing else changes.
+
+### Added
+
+- `Percent` value object (`Zonit.Extensions`): a percentage in percent units (`23.5` = 23.5 %, no range
+  check), rounded to 4 decimals; `Ratio`/`PerMille`/`BasisPoints` and `FromRatio`/`FromPerMille`/
+  `FromBasisPoints`; `Of`/`AddTo` on `decimal`, `Price` (never builds a negative `Price` — throws) and
+  `Money`; `Change`/`Share` return `Empty` instead of dividing by zero, and `Empty` is distinct from
+  `Zero`. Formats with the culture's percent pattern without multiplying by 100 (`G`, `Pn`, signed
+  `Sn`); JSON is a number. Column constants `Precision`/`Scale` for `decimal(18,4)`, mapped in
+  `Zonit.Extensions.Databases`. Guide: `percent.md`.
+
 ## 10.0.0-preview.28 — unreleased
 
 New value objects in `Zonit.Extensions`, backported from the 11.x line. Nothing else changes.

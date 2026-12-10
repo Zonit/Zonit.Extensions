@@ -11,6 +11,7 @@ text is what a consumer's AI assistant reads.
 | The creation contract: strict ctors vs `TryCreate`, `Empty`/`HasValue`, JSON, EF Core | [`Instruction/extensions/core/value-objects.md`](../../../Instruction/extensions/core/value-objects.md) | `.zonit/extensions/core/value-objects.md` |
 | `Identity`, `Permission`, `Role`, `Credential` | [`.../auth-value-objects.md`](../../../Instruction/extensions/core/auth-value-objects.md) | `.zonit/extensions/core/auth-value-objects.md` |
 | `Price`, `Money`, `Currency` | [`.../money.md`](../../../Instruction/extensions/core/money.md) | `.zonit/extensions/core/money.md` |
+| `Percent` | [`.../percent.md`](../../../Instruction/extensions/core/percent.md) | `.zonit/extensions/core/percent.md` |
 | `IpAddress` | [`.../ip-address.md`](../../../Instruction/extensions/core/ip-address.md) | `.zonit/extensions/core/ip-address.md` |
 | `Country` | [`.../country.md`](../../../Instruction/extensions/core/country.md) | `.zonit/extensions/core/country.md` |
 | `Schedule` and its 20-byte binary format | [`.../schedule.md`](../../../Instruction/extensions/core/schedule.md) | `.zonit/extensions/core/schedule.md` |
@@ -26,6 +27,7 @@ ValueObjects/
   Localization/  Culture, Country
   Money/         Price, Money, Currency, NumericInputNormalizer (internal)
   Network/       IpAddress
+  Numeric/       Percent
   Tenancy/       Organization, Project
   Text/          Title, Description, Content, Url, UrlPath, UrlSlug
   Time/          Schedule, Zone

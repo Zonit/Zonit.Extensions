@@ -31,6 +31,11 @@
       <Summary>Price vs Money vs Currency: non-negative intent, culture-agnostic parsing where both separators are accepted, formatting, and the length gate on user input.</Summary>
       <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\money.md</SourceFile>
     </ZonitExtDoc>
+    <ZonitExtDoc Include="percent">
+      <Area>core</Area>
+      <Summary>Percent: a value in percent units (23.5 = 23.5 %), Ratio/PerMille/BasisPoints, Of/AddTo on decimal, Price and Money, Change/Share that return Empty instead of dividing by zero, and culture-aware formatting that never multiplies by 100.</Summary>
+      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\percent.md</SourceFile>
+    </ZonitExtDoc>
     <ZonitExtDoc Include="ip-address">
       <Area>core</Area>
       <Summary>IpAddress: parsing stricter than IPAddress.TryParse (no octal, no ports), IPv4-mapped normalization, value ordering, IsPrivate/IsLoopback, Anonymize, and CIDR checks with IPNetwork.</Summary>

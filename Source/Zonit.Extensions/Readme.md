@@ -27,6 +27,7 @@ Everything below is in namespace `Zonit.Extensions`.
 | **Tenancy** | `Organization`, `Project` |
 | **Localization / time** | `Culture`, `Country`, `Zone` |
 | **Money** | `Price`, `Money`, `Currency` |
+| **Numbers** | `Percent` |
 | **Network** | `IpAddress` |
 | **Text** | `Title`, `Description`, `Content`, `UrlSlug`, `Url`, `UrlPath` |
 | **Files / visual** | `Asset` (+ nested `FileName`, `MimeType`, `SignatureType`), `FileSize`, `Color` |
@@ -50,7 +51,7 @@ Sole third-party dependency: [`Diacritics`](https://www.nuget.org/packages/Diacr
 - `readonly struct` (`Url` is a plain `struct` so it can cache its parsed `Uri`; `Schedule` is a
   `readonly record struct`)
 - `Empty` static — which *is* `default(T)` — plus a `HasValue` flag. `Price`, `Money` and `FileSize` use
-  `Zero` instead; `Color` uses `Transparent`.
+  `Zero` instead; `Color` uses `Transparent`. `Percent` has both: `Empty` is no value, `Zero` is 0 %.
 - A hand-written `JsonConverter` attached with `[JsonConverter]`: **no registration, no reflection, no
   source-generator context needed on your side.**
 - A `TypeConverter` for ASP.NET Core model binding and `IConfiguration` — except `Price` and `Money`,
@@ -181,6 +182,7 @@ those editors are detected) at build time:
 | `value-objects.md` | the creation contract, `Empty`/`HasValue`, JSON, the EF Core recipes |
 | `auth-value-objects.md` | `Identity`, `Permission`, `Role`, `Credential` |
 | `money.md` | `Price`, `Money`, `Currency` |
+| `percent.md` | `Percent`: percent units, `Of`/`AddTo` on `Price`/`Money`, `Change`/`Share`, culture-aware formatting |
 | `ip-address.md` | `IpAddress`: strict parsing, `IsPrivate`, `Anonymize`, CIDR checks |
 | `country.md` | `Country`: the ISO 3166-1 code set and its reference data (alpha-3, numeric, name, currency, calling code, EU) |
 | `schedule.md` | `Schedule`, the 20-byte binary format, cron parsing |
