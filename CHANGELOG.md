@@ -145,6 +145,9 @@ receiving fixes there. Every package in this repository moves together.
 - The static lookup tables are frozen: `Currency`'s code table is a `FrozenDictionary` (with a separate
   array keeping `GetKnownCurrencies()` in table order), and `Asset.FileName`'s reserved device names a
   case-insensitive `FrozenSet`, which also drops the upper-cased copy made per check. Same results.
+- `Asset`'s payload members (`_data`, `Data`, `Base64`, `DataUrl`) are `[DebuggerBrowsable(Never)]`:
+  expanding an `Asset` in a debugger no longer lists up to 100 MB of bytes or evaluates a full copy and two
+  base64 strings on every step. Read them in a watch when you need them.
 
 ### Website
 

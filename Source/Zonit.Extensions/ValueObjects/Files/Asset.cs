@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
@@ -66,6 +67,10 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// </summary>
     public static readonly Asset Empty = default;
 
+    // The payload members are hidden from debugger windows: expanding an Asset would otherwise list up
+    // to MaxSize bytes and evaluate Data (a full copy), Base64 and DataUrl (strings 4/3 its size) on
+    // every step. Read them explicitly in a watch when you need them.
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly byte[]? _data;
     private readonly string? _sha256;
     private readonly string? _md5;
@@ -159,6 +164,7 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// File content as bytes. Never null - returns an empty array for <c>default(Asset)</c>.
     /// </summary>
     /// <remarks>Alias for <see cref="ToArray"/>; see there for why this copies.</remarks>
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public byte[] Data => ToArray();
 
     /// <summary>
@@ -170,12 +176,14 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// Base64 encoded file content. Computed on demand (not stored).
     /// Fast operation, uses a bit of CPU but saves memory.
     /// </summary>
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public string Base64 => _data is { Length: > 0 } ? Convert.ToBase64String(_data) : string.Empty;
 
     /// <summary>
     /// Data URL with MIME type (data:mime;base64,xxx).
     /// Ready for use in HTML, APIs, etc. Computed on demand (not stored).
     /// </summary>
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public string DataUrl => _data is { Length: > 0 } ? $"data:{MediaType.Value};base64,{Base64}" : string.Empty;
 
     #endregion
