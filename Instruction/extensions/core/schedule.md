@@ -135,8 +135,9 @@ DateTimeOffset? next = Schedule.EveryDay(15, 30)
   `EveryDay(2, 30)` runs at 03:30 that day. In the hour repeated by a fall-back change a rule with a
   fixed `Hour` fires once, at the first pass; a rule whose `Hour` is a wildcard (`EveryMinute()`,
   `EveryHour(10)`) keeps firing through the second pass, as cron does.
-- Calendar mode scans forward second by second and gives up after 4 years, returning `null`. A rule that
-  can never match (e.g. `Month = 2, DayOfMonth = 30`) therefore returns `null` rather than hanging.
+- Calendar mode searches forward field by field (month, day, hour, minute, second — since 11.0; it used to
+  step one second or one minute at a time) and gives up after 4 years, returning `null`. A rule that can
+  never match (e.g. `Month = 2, DayOfMonth = 30`) therefore returns `null` rather than hanging.
 - `HasValue == false` returns `null`.
 
 ## Binary format: fixed 20 bytes
@@ -276,8 +277,8 @@ rules when alignment to the clock matters.
   `Schedule.Empty` silently, with no exception and no log. Audit any persisted column before upgrading.
 - `Schedule.GetHashCode()` folds in `MaxExecutions` and the flags byte, so hash values differ from
   earlier releases. Fine for in-memory dictionaries; never persist a `Schedule` hash code.
-- Calendar evaluation advances one second at a time in the general case, so `GetNextOccurrence` on a rule
-  that only matches once a year does real work (bounded at 4 years of candidates). Cache the result
-  rather than recomputing it in a tight loop.
+- Calendar evaluation jumps field by field, so even a yearly rule takes a few dozen steps (before 11.0 it
+  stepped a minute at a time, about half a million steps per year searched). A rule that never matches
+  still walks 4 years of days (~1,500 steps) before returning `null`.
 - `TryParse`'s signature is `TryParse(string?, out Schedule)` — two parameters, no `IFormatProvider`.
   `Schedule` does not implement `IParsable<Schedule>`.

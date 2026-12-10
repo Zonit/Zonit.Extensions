@@ -549,8 +549,7 @@ public readonly record struct Schedule : IEquatable<Schedule>
                 break;
             }
 
-            // Advance to next potential match
-            candidate = AdvanceToNextPotentialMatch(candidate);
+            candidate = AdvanceToNextPotentialMatch(candidate, maxDate);
         }
 
         // In the first pass through a repeated (fall-back) hour, the second pass through the wall
@@ -646,7 +645,7 @@ public readonly record struct Schedule : IEquatable<Schedule>
                     return instant;
             }
 
-            candidate = AdvanceToNextPotentialMatch(candidate);
+            candidate = AdvanceToNextPotentialMatch(candidate, wallAfter.AddSeconds(1));
         }
 
         return null;
@@ -694,29 +693,78 @@ public readonly record struct Schedule : IEquatable<Schedule>
         return true;
     }
 
-    private DateTime AdvanceToNextPotentialMatch(DateTime dt)
+    /// <summary>
+    /// The first wall-clock second after <paramref name="dt"/> that <see cref="MatchesCalendar"/>
+    /// accepts, or <paramref name="limit"/> when there is none before it.
+    /// </summary>
+    /// <remarks>
+    /// Jumps field by field, as cron does: a month that does not match skips to the first day of the
+    /// next matching month, a day to the next midnight, an hour to the target hour or the next day,
+    /// a minute and a second likewise. Every jump skips only seconds that cannot match, so the search
+    /// visits exactly the matching seconds the old one-second (or one-minute) stepping did, in the same
+    /// order — and the DST handling in <see cref="Resolve"/> sees the same candidates — in a few
+    /// steps per field instead of up to millions of iterations for a yearly rule.
+    /// </remarks>
+    private DateTime AdvanceToNextPotentialMatch(DateTime dt, DateTime limit)
     {
-        // Smart advancement based on which fields are set
-        // This is a simplified version - for production, more optimization can be added
+        var t = dt.AddSeconds(1);
 
-        if (Second.HasValue && dt.Second != Second.Value)
+        while (t < limit)
         {
-            // Advance to the target second in the current or next minute
-            var targetSecond = Second.Value;
-            if (dt.Second < targetSecond)
+            if (Month is { } month && t.Month != month)
             {
-                return new DateTime(dt.Year, dt.Month, dt.Day, dt.Hour, dt.Minute, targetSecond);
+                if (t.Year >= DateTime.MaxValue.Year)
+                    return limit;
+
+                t = month > t.Month ? new DateTime(t.Year, month, 1) : new DateTime(t.Year + 1, month, 1);
+                continue;
             }
-            else
+
+            if (!DayMatches(t))
             {
-                // Need next minute
-                return new DateTime(dt.Year, dt.Month, dt.Day, dt.Hour, dt.Minute, 0).AddMinutes(1)
-                    .AddSeconds(targetSecond);
+                t = NextDay(t);
+                continue;
             }
+
+            if (Hour is { } hour && t.Hour != hour)
+            {
+                t = t.Hour < hour ? t.Date.AddHours(hour) : NextDay(t);
+                continue;
+            }
+
+            if (Minute is { } minute && t.Minute != minute)
+            {
+                var hourStart = t.Date.AddHours(t.Hour);
+                t = t.Minute < minute ? hourStart.AddMinutes(minute) : hourStart.AddHours(1);
+                continue;
+            }
+
+            if (Second is { } second && t.Second != second)
+            {
+                var minuteStart = t.Date.AddHours(t.Hour).AddMinutes(t.Minute);
+                t = t.Second < second ? minuteStart.AddSeconds(second) : minuteStart.AddMinutes(1);
+                continue;
+            }
+
+            return t;
         }
 
-        // Advance by one second as fallback
-        return dt.AddSeconds(1);
+        return limit;
+
+        static DateTime NextDay(DateTime t) => t.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : t.Date.AddDays(1);
+    }
+
+    /// <summary>The day-of-month and day-of-week parts of <see cref="MatchesCalendar"/>.</summary>
+    private bool DayMatches(DateTime dt)
+    {
+        if (DayOfMonth is { } day)
+        {
+            var target = day == -1 ? DateTime.DaysInMonth(dt.Year, dt.Month) : day;
+            if (dt.Day != target)
+                return false;
+        }
+
+        return DayOfWeek is not { } dayOfWeek || dt.DayOfWeek == dayOfWeek;
     }
 
     #endregion

@@ -148,6 +148,12 @@ receiving fixes there. Every package in this repository moves together.
 - `Asset`'s payload members (`_data`, `Data`, `Base64`, `DataUrl`) are `[DebuggerBrowsable(Never)]`:
   expanding an `Asset` in a debugger no longer lists up to 100 MB of bytes or evaluates a full copy and two
   base64 strings on every step. Read them in a watch when you need them.
+- `Schedule.GetNextOccurrence` finds the next calendar match by jumping field by field (month → day →
+  hour → minute → second) instead of stepping one second, or one minute when `Second` is set, at a time:
+  a yearly rule took ~0.5M iterations per year searched and a rule without `Second` up to 31M. The jump
+  skips only seconds that cannot match, so the same candidates reach the DST resolution in the same
+  order; an oracle test runs the preview.30 search side by side on 21 rules × 5 zones (Warsaw, New York,
+  Lord Howe, UTC, Kathmandu) around their 2026 changes, and the preview.30 DST tests still pass.
 
 ### Website
 
