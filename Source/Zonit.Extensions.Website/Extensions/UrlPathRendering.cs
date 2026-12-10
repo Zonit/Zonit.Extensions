@@ -48,12 +48,26 @@ public static class UrlPathRendering
     /// which resolves to the base itself: <c>/pl/</c> under a culture prefix, <c>/admin/</c>
     /// under a mount. An <em>empty</em> <see cref="UrlPath"/> still renders <c>href=""</c>,
     /// because a breadcrumb or nav entry with no destination genuinely should not navigate.</para>
+    ///
+    /// <para><b>A colon in the first segment is kept a path.</b> <c>"/javascript:alert(1)"</c> is
+    /// a legitimate rooted path, but with its slash stripped it would be a scheme — and an
+    /// <c>href</c> that runs script. Such a path renders behind <c>"./"</c>
+    /// (<c>"./javascript:alert(1)"</c>), which resolves to the same place.</para>
     /// </remarks>
     public static string ToHref(this UrlPath path)
     {
         var raw = path.Value;
         if (string.IsNullOrEmpty(raw)) return string.Empty;
         if (raw == "/") return "./";
-        return raw[0] == '/' ? raw[1..] : raw;
+
+        var relative = raw[0] == '/' ? raw[1..] : raw;
+        return FirstSegmentHasColon(relative) ? "./" + relative : relative;
+    }
+
+    private static bool FirstSegmentHasColon(string relative)
+    {
+        var end = relative.AsSpan().IndexOfAny('/', '?', '#');
+        var firstSegment = end < 0 ? relative.AsSpan() : relative.AsSpan(0, end);
+        return firstSegment.Contains(':');
     }
 }

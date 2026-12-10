@@ -157,13 +157,19 @@ Use `Culture.Default` (`en-US`) or `ValueOrDefault` when you need a guaranteed-u
 `Culture.Country` returns the region subtag as a `Country` (`"pl-PL"` → `PL`), or `Country.Empty` when
 there is none (`"en"`, `"es-419"`) — see `country.md`.
 
-`UrlPath` inverts the usual `TryCreate` convention: **blank input returns `true`** with `UrlPath.Empty`,
-because "no path" is a legitimate value. Only a malformed path (too long, or an absolute URL) returns
-`false`.
+`UrlPath.TryCreate` follows the usual convention: blank input returns `false` (before 10.0.0-preview.30
+it returned `true`). The constructor and the implicit conversion still map blank to `UrlPath.Empty`,
+because "no path" is a legitimate value. Anything a browser would leave the site for is rejected — a
+scheme with or without `//` (`javascript:alert(1)`, `mailto:x`, `v1:foo`), a protocol-relative start
+with either slash written as a backslash (`/\evil.com`), a leading backslash, and control characters
+(browsers delete them, so `java\tscript:` is `javascript:`). Write `./v1:foo` for a relative path whose
+first segment needs a colon.
 
 ```csharp
-UrlPath.TryCreate(null, out var p);                      // true,  p == UrlPath.Empty
+UrlPath.TryCreate(null, out var p);                      // false, p == UrlPath.Empty
 UrlPath.TryCreate("https://cdn.example/x", out var p2);  // false — use Url for absolute addresses
+UrlPath.TryCreate("javascript:alert(1)", out var p3);    // false
+UrlPath.TryCreate("/\\evil.com", out var p4);            // false
 ```
 
 `UserAgent` splits the two paths across two methods and has **no implicit conversion from `string`**.
