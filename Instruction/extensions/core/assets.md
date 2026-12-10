@@ -17,7 +17,6 @@ The general creation/`Empty`/JSON contract these follow is in
   `.docx` (a ZIP) reports `application/zip` and `.zip`.
 - **`asset.Data` allocates a full copy on every call.** Use `AsSpan()` / `AsMemory()` / `ToStream()` for
   reads.
-- **`Color` does not survive its own string round-trip** — see Known limitations.
 
 ## Asset
 
@@ -326,16 +325,19 @@ blue.Complementary; blue.Grayscale;
 blue.Mix(Color.FromHex("#e74c3c"), 0.5);
 ```
 
-`ToString(format, provider)` accepts `"hex"`/`"x"`, `"rgb"`, `"hsl"`, `"oklch"` (default). Equality is
-approximate (tolerance 1e-4 on L/C/Alpha, 1e-2 on H).
+`ToString(format, provider)` accepts `"hex"`/`"x"`, `"rgb"`, `"hsl"`, `"oklch"` (default).
+
+`CssOklch` — also `ToString()`, the JSON form and the `TypeConverter` output — round-trips:
+`Color.Parse(c.CssOklch, null) == c`. `oklch()` lightness is read as a percentage when it carries `%`
+(`oklch(65.31% …)`, what `CssOklch` writes) and as a 0-1 number otherwise (`oklch(0.6531 …)`).
+
+Equality compares the components quantized to the precision `CssOklch` writes — L, C and Alpha to 1e-4,
+H to 0.01° — and `GetHashCode` uses the same quantization, so equal colours always hash alike. Hue wraps
+around (`359.999°` equals `0°`) and is ignored when chroma is 0, where it means nothing:
+`Color.White == Color.FromHex("#FFFFFF")`.
 
 ## Known limitations
 
-- **`Color` round-trips lossily through `CssOklch`, `ToString()` and JSON.** The writer emits percentage
-  lightness (`oklch(65.31% …)`) but `Color.TryParse`'s regex captures the number *outside* the `%`, so
-  `65.31` is read as a 0-1 lightness and clamps to 1. `#3498DB` → serialize → deserialize gives
-  `#AAFFFF`. Persist `Color.Hex`, or the raw `L`/`C`/`H`/`Alpha` doubles, and only use `CssOklch` for
-  rendering into CSS. Unit-form input (`oklch(0.6531 0.1347 242.69)`) parses correctly.
 - `AssetTypeConverter` cannot convert **from a string** — only from `byte[]`, `Stream` and `MemoryStream`.
   An `Asset` cannot be bound from a form field or a query-string value.
 - `Asset.Equals` compares `Id`, then `Size`, then the full payload. Comparing two large assets is an

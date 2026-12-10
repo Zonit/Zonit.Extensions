@@ -120,7 +120,24 @@ receiving fixes there. Every package in this repository moves together.
   lookup for `MapStaticAssets` endpoints that carry no authorization metadata and are not covered by
   a fallback policy. Every page, API and hook-served file still authenticates.
 
-## 10.0.0-preview.29 — unreleased
+## 10.0.0-preview.30 — unreleased
+
+Value-object fixes in `Zonit.Extensions`.
+
+### Fixed
+
+- **`Color` read every CSS `oklch()` with a percentage lightness as near-white.** The parser's `%`
+  sat outside the captured number, so `oklch(65.31% 0.1347 242.69)` was read as lightness 65.31 and
+  clamped to 1 — and that is the form `CssOklch`, `ToString()`, the JSON converter and the
+  `TypeConverter` write, so `#3498DB` came back from JSON as `#AAFFFF`. Percentage lightness is now
+  read as a percentage, and `CssOklch` writes alpha to 4 decimals instead of 2, so every one of those
+  round-trips. Equality compared within a tolerance while `GetHashCode` rounded, so equal colors could
+  hash differently: both now use the same quantization (L, C, alpha to 1e-4, hue to 0.01°), hue wraps
+  around (`359.999°` equals `0°`) and is ignored when chroma is 0 (`Color.White ==
+  Color.FromHex("#FFFFFF")`, which was false). Two colors closer than the old tolerance but on either
+  side of a quantization step are no longer equal.
+
+## 10.0.0-preview.29 — 2026-12-10
 
 New value objects in `Zonit.Extensions`, and a security fix in `Zonit.Extensions.Website.MudBlazor`.
 
