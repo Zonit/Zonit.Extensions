@@ -33,6 +33,18 @@ receiving fixes there. Every package in this repository moves together.
 - `AuthenticationSchemeService` no longer takes `IAuthSource` in its constructor; it resolves it from
   the request scope when a lookup is needed. Only code that constructs the handler by hand notices.
 
+### Known gap — a revoked session reaches open tabs at their next refresh
+
+With the standard .NET 11 circuit authentication refresh, a revoked session (signed out elsewhere, a
+role or permission removed) reaches an **open interactive tab only at its next refresh** — at most
+`Auth:Session:TicketLifetime` / 2, about 5 minutes by default — not immediately. Calling
+`IAuthSessionCache.InvalidateUserAsync`/`InvalidateTokenAsync` makes the next ordinary request see
+the change at once on that node (within `CacheDuration`, 60 s, on the others), but nothing pushes it
+into a circuit that is already open. Until that exists: lower `TicketLifetime` where revocation must
+be faster (each open circuit costs one `IAuthSource` lookup per half-lifetime), or call
+`IAuthenticatedRepository.Initialize` from code running in the circuit. See
+`.zonit/extensions/auth/auth.md`, "Circuits re-check their session".
+
 ### Website
 
 - **Breaking for client JavaScript: the `lang` and `theme` cookie values carry two stamps**,
