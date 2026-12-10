@@ -158,6 +158,16 @@ Value-object fixes in `Zonit.Extensions`.
   `Zero`. An object or array used to be left half-read (`Price`/`Money`) or skipped as `Zero`
   (`Percent`); a negative, fractional or unparsable `FileSize` threw `ArgumentOutOfRangeException` or
   `FormatException` (a 500). Oversized strings are rejected before they are unescaped.
+- **Invalid auth values in JSON were a 500, not a 400.** The `Permission`, `Role` and `Credential`
+  readers called the validating constructor, so a malformed or over-long string threw
+  `ArgumentException` out of `JsonSerializer.Deserialize`; `Identity`, `Organization` and `Project`
+  threw `FormatException` for a bad Guid string and `ArgumentException` for a `name` over
+  `Title.MaxLength`. ASP.NET Core answers those with a 500. They now throw `JsonException` (the
+  original exception as `InnerException`), which it answers with a 400 naming the property; a
+  non-string token is a `JsonException` too. `null` and blank text still read as `Empty`; a blank
+  `name` in the object form now reads as no name instead of throwing. Inside an `Identity` object a
+  nested object or array where a role, permission or the role/permission list belongs is now stepped
+  over whole.
 
 ## 10.0.0-preview.29 — 2026-12-10
 

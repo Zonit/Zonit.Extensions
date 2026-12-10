@@ -253,11 +253,29 @@ public enum CredentialKind
 /// <summary>JSON converter for <see cref="Credential"/> – serializes as plain string.</summary>
 public sealed class CredentialJsonConverter : JsonConverter<Credential>
 {
+    /// <summary>
+    /// Reads a string through the validating constructor. <c>null</c> and blank text are
+    /// <see cref="Credential.Empty"/>; an invalid value or a non-string token throws
+    /// <see cref="JsonException"/> (a 400 in ASP.NET Core, where the constructor's
+    /// <see cref="ArgumentException"/> surfaced as a 500).
+    /// </summary>
     public override Credential Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null) return Credential.Empty;
+        if (reader.TokenType != JsonTokenType.String)
+            throw new JsonException($"Cannot read Credential from a JSON {reader.TokenType}; expected a string.");
+
         var s = reader.GetString();
-        return string.IsNullOrWhiteSpace(s) ? Credential.Empty : new Credential(s);
+        if (string.IsNullOrWhiteSpace(s)) return Credential.Empty;
+
+        try
+        {
+            return new Credential(s);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new JsonException($"Invalid Credential: {ex.Message}", ex);
+        }
     }
 
     public override void Write(Utf8JsonWriter writer, Credential value, JsonSerializerOptions options)

@@ -91,6 +91,11 @@ public readonly struct Organization : IEquatable<Organization>, IParsable<Organi
 }
 
 /// <summary>JSON converter: Guid-string (Id-only) or object <c>{ id, name, slug }</c> (hydrated).</summary>
+/// <remarks>
+/// An id that is not a Guid string, or a name that is not a valid <see cref="Title"/>, throws
+/// <see cref="JsonException"/> (a 400 in ASP.NET Core) instead of the <see cref="FormatException"/> or
+/// <see cref="ArgumentException"/> it used to throw (a 500). A slug that is not valid reads as no slug.
+/// </remarks>
 public sealed class OrganizationJsonConverter : JsonConverter<Organization>
 {
     public override Organization Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -102,8 +107,8 @@ public sealed class OrganizationJsonConverter : JsonConverter<Organization>
 
             case JsonTokenType.String:
             {
-                var s = reader.GetString();
-                return string.IsNullOrWhiteSpace(s) ? Organization.Empty : Organization.Create(s);
+                var id = SnapshotJsonReader.ReadIdString(reader.GetString(), nameof(Organization));
+                return id == Guid.Empty ? Organization.Empty : new Organization(id);
             }
 
             case JsonTokenType.StartObject:
@@ -121,11 +126,11 @@ public sealed class OrganizationJsonConverter : JsonConverter<Organization>
                     reader.Read();
 
                     if (string.Equals(prop, "id", StringComparison.OrdinalIgnoreCase))
-                        id = reader.GetGuid();
+                        id = SnapshotJsonReader.ReadIdProperty(ref reader, nameof(Organization));
                     else if (string.Equals(prop, "name", StringComparison.OrdinalIgnoreCase))
-                        name = reader.TokenType == JsonTokenType.Null ? null : reader.GetString();
+                        name = SnapshotJsonReader.ReadOptionalString(ref reader, nameof(Organization), "name");
                     else if (string.Equals(prop, "slug", StringComparison.OrdinalIgnoreCase))
-                        slug = reader.TokenType == JsonTokenType.Null ? null : reader.GetString();
+                        slug = SnapshotJsonReader.ReadOptionalString(ref reader, nameof(Organization), "slug");
                     else
                         reader.Skip();
                 }
@@ -133,7 +138,7 @@ public sealed class OrganizationJsonConverter : JsonConverter<Organization>
                 if (id == Guid.Empty) return Organization.Empty;
                 return new Organization(
                     id,
-                    name is null ? Title.Empty : new Title(name),
+                    SnapshotJsonReader.CreateName(name, nameof(Organization)),
                     UrlSlug.TryCreate(slug, out var s) ? s : UrlSlug.Empty);
             }
 

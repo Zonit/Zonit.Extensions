@@ -167,6 +167,13 @@ public readonly struct Identity : IEquatable<Identity>, IParsable<Identity>
 /// (Id-only) or as an object <c>{ id, name, roles, permissions }</c> (hydrated).
 /// Reads support both shapes.
 /// </summary>
+/// <remarks>
+/// An id that is not a Guid string, or a name that is not a valid <see cref="Title"/>, throws
+/// <see cref="JsonException"/> — a 400 in ASP.NET Core, where the <see cref="FormatException"/> and
+/// <see cref="ArgumentException"/> they used to throw surfaced as a 500. Role and permission entries
+/// that are not valid are skipped, as before; a nested object or array where a role, permission or
+/// the role/permission list belongs is stepped over whole rather than read token by token.
+/// </remarks>
 public sealed class IdentityJsonConverter : JsonConverter<Identity>
 {
     public override Identity Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -178,8 +185,8 @@ public sealed class IdentityJsonConverter : JsonConverter<Identity>
 
             case JsonTokenType.String:
             {
-                var s = reader.GetString();
-                return string.IsNullOrWhiteSpace(s) ? Identity.Empty : Identity.Create(s);
+                var id = SnapshotJsonReader.ReadIdString(reader.GetString(), nameof(Identity));
+                return id == Guid.Empty ? Identity.Empty : new Identity(id);
             }
 
             case JsonTokenType.StartObject:
@@ -198,9 +205,9 @@ public sealed class IdentityJsonConverter : JsonConverter<Identity>
                     reader.Read();
 
                     if (string.Equals(prop, "id", StringComparison.OrdinalIgnoreCase))
-                        id = reader.GetGuid();
+                        id = SnapshotJsonReader.ReadIdProperty(ref reader, nameof(Identity));
                     else if (string.Equals(prop, "name", StringComparison.OrdinalIgnoreCase))
-                        name = reader.TokenType == JsonTokenType.Null ? null : reader.GetString();
+                        name = SnapshotJsonReader.ReadOptionalString(ref reader, nameof(Identity), "name");
                     else if (string.Equals(prop, "roles", StringComparison.OrdinalIgnoreCase))
                     {
                         roles = [];
@@ -213,7 +220,15 @@ public sealed class IdentityJsonConverter : JsonConverter<Identity>
                                     var r = reader.GetString();
                                     if (Role.TryCreate(r, out var role)) roles.Add(role);
                                 }
+                                else
+                                {
+                                    reader.Skip();
+                                }
                             }
+                        }
+                        else
+                        {
+                            reader.Skip();
                         }
                     }
                     else if (string.Equals(prop, "permissions", StringComparison.OrdinalIgnoreCase))
@@ -229,7 +244,15 @@ public sealed class IdentityJsonConverter : JsonConverter<Identity>
                                     if (Permission.TryCreate(p, out var perm))
                                         permissions.Add(perm);
                                 }
+                                else
+                                {
+                                    reader.Skip();
+                                }
                             }
+                        }
+                        else
+                        {
+                            reader.Skip();
                         }
                     }
                     else
@@ -241,7 +264,7 @@ public sealed class IdentityJsonConverter : JsonConverter<Identity>
                 if (id == Guid.Empty) return Identity.Empty;
                 return new Identity(
                     id,
-                    name is null ? Title.Empty : new Title(name),
+                    SnapshotJsonReader.CreateName(name, nameof(Identity)),
                     roles,
                     permissions);
             }
