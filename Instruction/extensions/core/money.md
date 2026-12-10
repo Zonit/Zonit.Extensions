@@ -162,13 +162,23 @@ Currency x = "KWD";
 x.Symbol;          // "" — fall back to Code
 x.Name;            // "Kuwaiti Dinar"
 x.DecimalDigits;   // 3
-x.IsKnown;         // true — always, for a non-empty Currency
+x.IsKnown;         // true — every Currency created from input is listed
 ```
 
-**Reading stored codes.** Before 11.0 any 2–10 letters and digits were accepted, so a column may hold a
-code that is not listed. `TryCreate`, the implicit conversion and JSON read it as `Currency.Empty`; the
-constructor — and an EF Core converter built on it, such as `v => new Currency(v)` — throws. Check with
-`SELECT DISTINCT` before upgrading, or read through `TryCreate` as in the Storage section below.
+**Reading stored codes: `Currency.FromStorage`.** Before 11.0 any 2–10 letters and digits were
+accepted, so a column may hold a code that is no longer listed, and a stored record must always read
+back. `Currency.FromStorage(code)` never throws: blank gives `Currency.Empty`, a listed code the listed
+currency, and any other code a `Currency` that keeps it as stored — empty `Name` and `Symbol`,
+`DecimalDigits` 2, `IsKnown == false` — and writes it back unchanged through `Code`, so loading and
+saving a row does not rewrite it. `Zonit.Extensions.Databases`' converter reads through it; use it in
+your own EF Core converters and repositories. It is for stored data only: the constructor, `TryCreate`,
+`Parse`, the implicit conversion, model binding and **JSON stay strict**, so an unlisted code in a
+request or a JSON document is rejected (JSON reads it as `Currency.Empty`).
+
+```csharp
+var legacy = Currency.FromStorage("GBX");   // not listed: kept, IsKnown == false, Code == "GBX"
+new Currency("GBX");                         // ArgumentException — input stays strict
+```
 
 ### `Format`
 
@@ -215,13 +225,13 @@ modelBuilder.Entity<Product>()
 
 modelBuilder.Entity<Product>()
     .Property(p => p.Currency)
-    .HasConversion(v => v.Code, v => VoRead.Currency(v))
+    .HasConversion(v => v.Code, v => Currency.FromStorage(v))
     .HasMaxLength(Currency.MaxLength);
 ```
 
-`VoRead.Currency` is a static helper wrapping `Currency.TryCreate` — `HasConversion` takes an
-`Expression`, and an expression tree cannot contain `out var` (CS8198). See the EF Core section of
-`.zonit/extensions/core/value-objects.md`.
+`Currency.FromStorage` is a plain static call, so it works inside the `HasConversion` expression
+tree, and it reads every code an earlier version stored (see "Reading stored codes" above). Do not use
+`new Currency(v)` there: it throws on a code that is no longer listed.
 
 `decimal(19,8)` matches the internal precision exactly; a narrower column silently rounds on write.
 Use `Money` (and drop the constructor's non-negative check) for any column that can hold a debit.

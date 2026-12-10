@@ -70,6 +70,78 @@ public class CurrencyTests
         }
     }
 
+    // ===== FromStorage =====
+
+    // Codes 10.x accepted (any 2-10 letters and digits) that are not listed now.
+    [Theory]
+    [InlineData("ABC1")]
+    [InlineData("XYZ")]
+    [InlineData("GBX")]       // pence sterling in some market feeds
+    [InlineData("XTS")]
+    [InlineData("TOKEN12345")]
+    public void An_unlisted_stored_code_reads_back_unchanged(string stored)
+    {
+        var currency = Currency.FromStorage(stored);
+
+        Assert.Equal(stored, currency.Code);
+        Assert.True(currency.HasValue);
+        Assert.False(currency.IsKnown);
+        Assert.Equal(string.Empty, currency.Name);
+        Assert.Equal(string.Empty, currency.Symbol);
+        Assert.Equal(2, currency.DecimalDigits);
+        Assert.False(currency.IsCrypto);
+        Assert.Equal(stored, (string)currency);   // writes back the same code
+        Assert.Equal(currency, Currency.FromStorage(stored));
+    }
+
+    [Theory]
+    [InlineData("ABC1")]
+    [InlineData("GBX")]
+    public void An_unlisted_code_is_still_rejected_as_input(string code)
+    {
+        Assert.Throws<ArgumentException>(() => new Currency(code));
+        Assert.False(Currency.TryCreate(code, out _));
+        Assert.False(Currency.IsValid(code));
+        Assert.False(Currency.TryParse(code, null, out _));
+        Assert.Throws<FormatException>(() => Currency.Parse(code, null));
+        Assert.Equal(Currency.Empty, (Currency)code);
+        Assert.Equal(Currency.Empty, JsonSerializer.Deserialize<Currency>($"\"{code}\""));
+    }
+
+    [Fact]
+    public void A_stored_code_from_storage_serializes_to_JSON_as_its_code()
+    {
+        Assert.Equal("\"ABC1\"", JsonSerializer.Serialize(Currency.FromStorage("ABC1")));
+    }
+
+    [Theory]
+    [InlineData("PLN")]
+    [InlineData(" usd ")]
+    [InlineData("btc")]
+    public void A_listed_stored_code_equals_the_strict_currency(string stored)
+    {
+        var fromStorage = Currency.FromStorage(stored);
+
+        Assert.Equal(new Currency(stored), fromStorage);
+        Assert.True(fromStorage.IsKnown);
+        Assert.Equal(new Currency(stored).Name, fromStorage.Name);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void A_blank_stored_code_is_Empty(string? stored)
+    {
+        Assert.Equal(Currency.Empty, Currency.FromStorage(stored));
+    }
+
+    [Fact]
+    public void An_unlisted_stored_code_formats_with_its_code()
+    {
+        Assert.Equal("ABC1 5.00", Currency.FromStorage("ABC1").Format(5m, EnUs));
+    }
+
     // ===== Format =====
 
     // Amounts stay under 1 000 where the culture's group separator differs between ICU versions

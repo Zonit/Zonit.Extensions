@@ -84,12 +84,9 @@ receiving fixes there. Every package in this repository moves together.
   10.x plus `POL BCH XLM DASH TRX TON AVAX LINK XMR ETC ATOM XTZ SHIB DAI WBTC`); every entry has a
   `Name` and its ISO minor unit as `DecimalDigits` (`KWD` 3, `CLF` 4). Any other code makes the
   constructor throw `ArgumentException`; `TryCreate`, `IsValid` and `TryParse` return false; the implicit
-  conversion, JSON and model binding give `Currency.Empty`; `IsKnown` is now true for every non-empty
-  value. **Stored rows:** a code an earlier version accepted but the list lacks reads as `Currency.Empty`
-  through `TryCreate`/JSON, and **throws** through the constructor — which is what
-  `Zonit.Extensions.Databases`' `CurrencyConverter` and hand-written `v => new Currency(v)` converters call.
-  Run `SELECT DISTINCT` on currency columns before upgrading. Fractional units (`USc`, `GBp`) from #42 are
-  not part of this change.
+  conversion, JSON and model binding give `Currency.Empty`. **Stored rows:** read them through
+  `Currency.FromStorage` (below); a hand-written `v => new Currency(v)` converter throws on a code that is
+  no longer listed. Fractional units (`USc`, `GBp`) from #42 are not part of this change.
 - `Description` caches its grapheme count like `Title`: `Length` no longer walks the string with
   `StringInfo` on every read, and `TryCreate` no longer normalizes and counts twice. No behaviour change.
 - **Breaking: `Title.MaxLength` (60) and `Description.MaxLength` (160) count UTF-16 chars, not
@@ -105,6 +102,15 @@ receiving fixes there. Every package in this repository moves together.
   `Organization` / `Project` JSON converters (`JsonException`). The non-throwing name projections in
   `Zonit.Extensions.Organizations` and `Zonit.Extensions.Projects` now cut at the last grapheme boundary
   within 60 chars.
+- `Currency.FromStorage(string?)` reads a code a persistence layer stored, and never throws: blank →
+  `Currency.Empty`, a listed code → the listed currency, any other code → a `Currency` that keeps it as
+  stored (trimmed and upper-cased, as 10.x wrote it) with no name or symbol, `DecimalDigits` 2 and
+  `IsKnown == false`. Stored records are an archive: every code 10.x accepted reads back, and `Code`
+  writes it back unchanged, so loading and re-saving a row neither throws nor rewrites it.
+  `Zonit.Extensions.Databases`' `CurrencyConverter` reads through it. Only new input is strict: the
+  constructor, `TryCreate`, `IsValid`, `Parse`, the implicit conversion, model binding and JSON still
+  reject unlisted codes (JSON reads them as `Currency.Empty`). `IsKnown` is false only for such a stored
+  code.
 
 ### Website
 

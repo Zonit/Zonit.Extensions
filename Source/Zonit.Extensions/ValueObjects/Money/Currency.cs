@@ -27,6 +27,8 @@ namespace Zonit.Extensions;
 /// the offshore yuan <c>CNH</c> and the major cryptocurrency tickers. Any other code is rejected:
 /// the constructor throws <see cref="ArgumentException"/>, <see cref="TryCreate"/> returns
 /// <see langword="false"/>, and the implicit conversion and JSON give <see cref="Empty"/>.
+/// The one exception is <see cref="FromStorage"/>, which reads back a code an earlier version stored
+/// even when it is not listed.
 /// Every currency exposes <see cref="Name"/>, <see cref="DecimalDigits"/> (the ISO minor unit) and
 /// <see cref="IsCrypto"/>; <see cref="Symbol"/> is empty where there is no unambiguous sign.
 /// </para>
@@ -100,7 +102,8 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
 
     /// <summary>
     /// True if the code matches a predefined fiat or crypto currency (see <see cref="GetKnownCurrencies"/>).
-    /// Since 11.0 only listed codes can be created, so this equals <see cref="HasValue"/>.
+    /// Every <see cref="Currency"/> created from input is listed; only one read back by
+    /// <see cref="FromStorage"/> can have a value and still be unknown (no name, no symbol, 2 digits).
     /// </summary>
     public bool IsKnown => HasValue && KnownCurrencies.ContainsKey(_code!);
 
@@ -307,6 +310,34 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
         => TryCreate(s.ToString(), out result);
 
     /// <summary>
+    /// Reads a currency code that a persistence layer stored — an EF Core value converter, a
+    /// repository mapping a column. Never throws, and never rejects what an earlier version wrote.
+    /// </summary>
+    /// <param name="code">The stored code.</param>
+    /// <returns>
+    /// <see cref="Empty"/> for <see langword="null"/> or blank; the listed currency for a listed code;
+    /// for any other code, a <see cref="Currency"/> that keeps it as stored, with an empty
+    /// <see cref="Name"/> and <see cref="Symbol"/>, 2 <see cref="DecimalDigits"/> and
+    /// <see cref="IsKnown"/> <see langword="false"/> — what 10.x, which accepted any code, read.
+    /// </returns>
+    /// <remarks>
+    /// <para>Stored records are an archive: a code that was valid when it was written (10.x took any
+    /// 2–10 letters and digits) must read back even after it left the list. The code is trimmed and
+    /// upper-cased, as 10.x did before writing it, so anything 10.x wrote reads back unchanged, and
+    /// <see cref="Code"/> writes it back the same way, so loading and saving a row does not change it.</para>
+    /// <para>Use it only for reading what was stored, <b>never for user input</b>: forms, APIs, JSON and
+    /// configuration go through the constructor, <see cref="TryCreate"/> or the implicit conversion,
+    /// which accept only listed codes.</para>
+    /// </remarks>
+    public static Currency FromStorage(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+            return Empty;
+
+        return new Currency(skipValidation: true, Normalize(code));
+    }
+
+    /// <summary>
     /// Returns the list of all predefined (known) currencies.
     /// </summary>
     public static IReadOnlyCollection<Currency> GetKnownCurrencies()
@@ -366,12 +397,15 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
     private CurrencyMetadata GetMetadata()
     {
         if (!HasValue) return CurrencyMetadata.Empty;
-        return KnownCurrencies[_code!];
+        return KnownCurrencies.TryGetValue(_code!, out var meta) ? meta : CurrencyMetadata.Unlisted;
     }
 
     private readonly record struct CurrencyMetadata(string Symbol, string Name, int DecimalDigits, bool IsCrypto)
     {
         public static readonly CurrencyMetadata Empty = new(string.Empty, string.Empty, 2, false);
+
+        /// <summary>A code read back by <see cref="FromStorage"/> that is not listed: 10.x's defaults.</summary>
+        public static readonly CurrencyMetadata Unlisted = new(string.Empty, string.Empty, 2, false);
     }
 
     // ===== Predefined currencies =====

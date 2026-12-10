@@ -257,9 +257,11 @@ public static class VoRead
     public static Title    Title(string? v)    => Zonit.Extensions.Title.TryCreate(v, out var x)    ? x : Zonit.Extensions.Title.Empty;
     public static Description Description(string? v) => Zonit.Extensions.Description.TryCreate(v, out var x) ? x : Zonit.Extensions.Description.Empty;
     public static UrlSlug  Slug(string? v)     => UrlSlug.TryCreate(v, out var x)  ? x : UrlSlug.Empty;
-    public static Currency Currency(string? v) => Zonit.Extensions.Currency.TryCreate(v, out var x) ? x : Zonit.Extensions.Currency.Empty;
 }
 ```
+
+`Currency` needs no helper: `v => Currency.FromStorage(v)` (since 11.0) never throws and, unlike
+`TryCreate`, keeps a stored code that is no longer listed (see `money.md`).
 
 ```csharp
 protected override void OnModelCreating(ModelBuilder modelBuilder)
