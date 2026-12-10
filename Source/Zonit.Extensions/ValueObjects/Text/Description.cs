@@ -98,7 +98,8 @@ public readonly struct Description : IEquatable<Description>, IComparable<Descri
     }
 
     // Trusted-input ctor for TryCreate, which has already normalized the value, checked its length
-    // and counted its graphemes — skips the second Normalize + StringInfo walk of the public ctor.
+    // and counted its graphemes — skips the second Normalize + StringInfo walk of the public ctor —
+    // and for FromStorage, which keeps stored text past MaxLength.
     private Description(string normalizedValue, int graphemeLength, bool _)
     {
         _value = normalizedValue;
@@ -186,6 +187,34 @@ public readonly struct Description : IEquatable<Description>, IComparable<Descri
     /// <returns>A new Description instance.</returns>
     /// <exception cref="ArgumentException">Thrown when value is invalid.</exception>
     public static Description Create(string value) => new(value);
+
+    /// <summary>
+    /// Reads a description that a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws, and never rejects what an earlier version wrote.
+    /// </summary>
+    /// <param name="value">The stored text.</param>
+    /// <returns>
+    /// <see cref="Empty"/> for <see langword="null"/> or blank; otherwise the text, normalized as the constructor
+    /// normalizes it, without the <see cref="MaxLength"/> check.
+    /// </returns>
+    /// <remarks>
+    /// <para>Stored records are an archive: a value that was valid when it was written must read back even after a
+    /// later rule rejects it. Up to 10.x <see cref="MaxLength"/> (160) counted graphemes, so a column wider than
+    /// the default or a JSON column can hold text that is longer in UTF-16 chars. It reads back unchanged, and
+    /// <see cref="Value"/> writes it back unchanged, so loading and re-saving a row neither throws nor rewrites it.
+    /// A row of the default <c>nvarchar(160)</c> column always fits either way.</para>
+    /// <para>Use it only for reading what was stored, <b>never for user input</b>: forms, APIs, JSON and configuration
+    /// go through the constructor, <see cref="TryCreate"/> or the implicit conversion, which enforce
+    /// <see cref="MaxLength"/>.</para>
+    /// </remarks>
+    public static Description FromStorage(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return Empty;
+
+        var normalizedValue = Normalize(value);
+        return new Description(normalizedValue, new StringInfo(normalizedValue).LengthInTextElements, _: false);
+    }
 
     /// <summary>
     /// Tries to create a description from the specified value without throwing exceptions.

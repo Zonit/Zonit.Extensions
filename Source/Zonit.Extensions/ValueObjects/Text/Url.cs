@@ -163,6 +163,9 @@ public readonly struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, 
 
     private static string Form(Uri uri) => uri.IsAbsoluteUri ? uri.AbsoluteUri : uri.OriginalString;
 
+    /// <summary>For <see cref="FromStorage"/>: the stored form of <paramref name="uri"/>, past <see cref="MaxLength"/> too.</summary>
+    private Url(Uri uri, bool _) => _value = Form(uri);
+
     /// <summary>
     /// The single place a string becomes a <see cref="System.Uri"/>: the constructors throw on
     /// <see langword="false"/>, <see cref="TryCreate(string?, bool, out Url)"/> returns it.
@@ -473,6 +476,33 @@ public readonly struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, 
 
         url = new Url(uri);
         return true;
+    }
+
+    /// <summary>
+    /// Reads a URL that a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws, and never rejects what an earlier version wrote.
+    /// </summary>
+    /// <param name="value">The stored URL, absolute or relative.</param>
+    /// <returns>
+    /// <see cref="Empty"/> for <see langword="null"/>, blank or text that is not a URL at all; otherwise the URL in
+    /// its stored form, without the <see cref="MaxLength"/> check.
+    /// </returns>
+    /// <remarks>
+    /// <para>Stored records are an archive: a URL that was valid when it was written must read back even after a
+    /// later rule rejects it. Up to 10.x a URL had no length limit, so a column wider than the default 2048 or a
+    /// JSON column can hold a longer one (a long <c>data:</c> URL, a signed link). It reads back unchanged, and
+    /// <see cref="Value"/> writes it back unchanged, so loading and re-saving a row neither throws nor rewrites it.
+    /// Relative URLs are accepted, as the <c>Zonit.Extensions.Databases</c> converter always did.</para>
+    /// <para>Use it only for reading what was stored, <b>never for user input</b>: forms, APIs, JSON and configuration
+    /// go through the constructors, <see cref="TryCreate(string?, bool, out Url)"/> or the implicit conversion, which
+    /// enforce <see cref="MaxLength"/>.</para>
+    /// </remarks>
+    public static Url FromStorage(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !TryParseUri(value.Trim(), allowRelative: true, out var uri))
+            return Empty;
+
+        return new Url(uri, _: true);
     }
 
     /// <summary>

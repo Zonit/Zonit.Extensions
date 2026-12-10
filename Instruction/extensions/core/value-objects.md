@@ -249,20 +249,20 @@ Nothing in this package touches EF Core; you write the conversion.
 
 **`HasConversion` takes an `Expression`, and an expression tree cannot contain an `out var`
 declaration — `v => Title.TryCreate(v, out var t) ? t : Title.Empty` does not compile (CS8198).**
-Put the lenient read in a static method and call that instead:
+Read stored values through `FromStorage` where the type has it (since 11.0: `Title`, `Description`,
+`Url`, `Currency`). It is a plain static call, so it works inside the expression; it never throws, and
+unlike `TryCreate` it keeps a value an earlier version stored that a later rule rejects — a title that
+fit by graphemes but not by UTF-16 chars, a URL longer than 2048, a currency code that left the list.
+Stored records are an archive: they must read back, and write back, unchanged. For the other types put
+the lenient read in a static method and call that instead:
 
 ```csharp
 /// Lenient read-side conversions for EF Core value converters.
 public static class VoRead
 {
-    public static Title    Title(string? v)    => Zonit.Extensions.Title.TryCreate(v, out var x)    ? x : Zonit.Extensions.Title.Empty;
-    public static Description Description(string? v) => Zonit.Extensions.Description.TryCreate(v, out var x) ? x : Zonit.Extensions.Description.Empty;
-    public static UrlSlug  Slug(string? v)     => UrlSlug.TryCreate(v, out var x)  ? x : UrlSlug.Empty;
+    public static UrlSlug Slug(string? v) => UrlSlug.TryCreate(v, out var x) ? x : UrlSlug.Empty;
 }
 ```
-
-`Currency` needs no helper: `v => Currency.FromStorage(v)` (since 11.0) never throws and, unlike
-`TryCreate`, keeps a stored code that is no longer listed (see `money.md`).
 
 ```csharp
 protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -270,12 +270,12 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
     // String-backed VOs: convert to string, size the column from the VO's own constant.
     modelBuilder.Entity<Article>()
         .Property(a => a.Title)
-        .HasConversion(v => v.Value, v => VoRead.Title(v))
+        .HasConversion(v => v.Value, v => Title.FromStorage(v))
         .HasMaxLength(Title.MaxLength);
 
     modelBuilder.Entity<Article>()
         .Property(a => a.Description)
-        .HasConversion(v => v.Value, v => VoRead.Description(v))
+        .HasConversion(v => v.Value, v => Description.FromStorage(v))
         .HasMaxLength(Description.MaxLength);
 
     // UrlSlug cuts generated text to UrlSlug.MaxLength (200, the width Zonit.Extensions.Databases uses)

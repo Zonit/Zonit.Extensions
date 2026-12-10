@@ -51,9 +51,10 @@ receiving fixes there. Every package in this repository moves together.
   constructors, `Url(Uri)`, the implicit conversion from `Uri`, `Combine` and `WithQueryParameter`
   throw `UriFormatException` for a longer URL; `TryCreate` returns `false`, so the implicit conversion
   from `string`, JSON and model binding give `Url.Empty`. Before, such a URL was accepted and failed at
-  `SaveChanges`. A row read from a `Url` column always fits; a longer URL that an earlier version wrote
-  somewhere else (a JSON document, a wider column you configured) now reads as `Url.Empty` — a long
-  `data:` URL, for example.
+  `SaveChanges`. A row of the default `Url` column always fits. A longer URL that an earlier version
+  wrote into a wider column you configured or a JSON column reads back unchanged through
+  `Url.FromStorage` (below), which `Zonit.Extensions.Databases`' converter uses; through `TryCreate` or
+  JSON it reads as `Url.Empty` — a long `data:` URL, for example.
 - **Breaking: `Url` equality is case-sensitive outside the scheme and host.** `Equals`, `==`,
   `GetHashCode` and `CompareTo` compared the whole URL with `OrdinalIgnoreCase`, so
   `https://example.com/Reports` and `/reports` were one URL, though most servers answer them as two
@@ -96,9 +97,10 @@ receiving fixes there. Every package in this repository moves together.
   unit every other layer already uses: the database, HTML `maxlength`, the MudBlazor counter and the
   `TypeConverter` error message. Text of letters (Polish diacritics included), digits and punctuation is
   unaffected; only emoji and decomposed combining marks count more. `Length` still reports graphemes.
-  **Stored values:** every row of those columns still reads. A value stored elsewhere (JSON, a cache, a
-  cookie) that was ≤ the limit in graphemes but over it in chars now reads as `Empty` through
-  `TryCreate`/JSON and throws through the constructor, the implicit conversion and the `Identity` /
+  **Stored values:** every row of those columns still reads, and a wider or JSON column read through
+  `Title.FromStorage` / `Description.FromStorage` (below; `Zonit.Extensions.Databases`' converters use
+  them) keeps text that was ≤ the limit in graphemes but is over it in chars. Read any other way (JSON, a
+  cache, a cookie), such text reads as `Empty` through `TryCreate`/JSON and throws through the constructor, the implicit conversion and the `Identity` /
   `Organization` / `Project` JSON converters (`JsonException`). The non-throwing name projections in
   `Zonit.Extensions.Organizations` and `Zonit.Extensions.Projects` now cut at the last grapheme boundary
   within 60 chars.
@@ -111,6 +113,11 @@ receiving fixes there. Every package in this repository moves together.
   constructor, `TryCreate`, `IsValid`, `Parse`, the implicit conversion, model binding and JSON still
   reject unlisted codes (JSON reads them as `Currency.Empty`). `IsKnown` is false only for such a stored
   code.
+- `Title.FromStorage`, `Description.FromStorage` and `Url.FromStorage` do the same for the 11.0 limits:
+  they never throw, give `Empty` for blank (and `Url` for text that is no URL at all), and keep a stored
+  value past `MaxLength` — a title or description that fit by graphemes, a URL longer than 2048 — so it
+  reads back and writes back unchanged. Within the limits they equal the strict result (`Url` accepts
+  relative URLs, as the Databases converter always did). Persistence code only; input stays strict.
 - **Breaking: `ValueObjectTypeConverter<T>` requires `T : IParsable<T>`.** It found `TryCreate(string?, out T)`
   and `Value` by reflection and called them through `MethodInfo.Invoke` with an `object[]` on every model
   bind, rooting all public methods, properties and fields of `T` for the trimmer. It now calls
