@@ -187,10 +187,11 @@ public static class WebsiteServiceCollectionExtensions
         services.AddCascadingAuthenticationState();
         services.TryAddScoped<AuthenticationStateProvider, SessionAuthenticationService>();
 
-        // Periodic re-check of an interactive server circuit's Session token (revoked sessions,
-        // changed roles). The .NET 11 built-in circuit authentication refresh does not apply to
-        // this scheme — see SessionRevalidationCircuitHandler.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, SessionRevalidationCircuitHandler>());
+        // Circuits re-check their session through .NET 11's circuit authentication refresh: the
+        // ticket carries SessionAuthenticationOptions.TicketLifetime, the client re-authenticates
+        // before it runs out, and the provider (an IHostEnvironmentAuthenticationStateProvider)
+        // takes the new principal — on the circuit's dispatcher, captured here.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, CircuitDispatcherCapture>());
 
         // ─── Middleware-paired services. Always wired (cheap, idempotent). Each Site
         // picks per-branch whether to actually USE the matching middleware via SiteOptions.
@@ -748,8 +749,14 @@ public static class WebsiteServiceCollectionExtensions
                 // services layer). WebAssembly bits require the consumer to reference
                 // "Microsoft.AspNetCore.Components.WebAssembly.Server" and call
                 // AddInteractiveWebAssemblyRenderMode() themselves via SiteOptions.MapEndpoints.
+                // CloseOnAuthenticationExpiration: a connection whose authentication refresh did
+                // not go through (the source threw, the request failed, a stricter refresh policy
+                // rejected it) closes when the ticket lifetime runs out, and Blazor reconnects,
+                // authenticating afresh. Without it the connection would keep its last principal
+                // for as long as the tab stays open. No effect while TicketLifetime is off.
                 if (site.Mode is WebsiteMode.Server or WebsiteMode.Auto)
-                    razor.AddInteractiveServerRenderMode();
+                    razor.AddInteractiveServerRenderMode(server =>
+                        server.ConfigureConnection = connection => connection.CloseOnAuthenticationExpiration = true);
 
                 if (assemblies.Length > 0)
                     razor.AddAdditionalAssemblies(assemblies);

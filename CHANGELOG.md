@@ -58,12 +58,20 @@ receiving fixes there. Every package in this repository moves together.
   `AuthorizeRouteView`, MVC and SignalR also honour `IAuthorizationRequirementData`: the synthetic
   `zonit:permission:` / `zonit:role:` policy names **stay**, because code that reads only
   `IAuthorizeData` would otherwise see a bare `[Authorize]` (any signed-in user) — fail-open.
-- Interactive server circuits revalidate their `Session` token every `Auth:Session:RevalidationInterval`
-  (default 5 min, `00:00:00` off), bypassing the token cache, and immediately when
-  `IAuthSessionCache` invalidates their user or token: unknown token or a different user → signed
-  out; changed roles/permissions → re-rendered; source error → logged, identity kept. The .NET 11
-  built-in circuit authentication refresh cannot serve this scheme (no ticket `ExpiresUtc`, and the
-  provider is not an `IHostEnvironmentAuthenticationStateProvider`).
+- Interactive server circuits re-check their session through .NET 11's circuit authentication
+  refresh. Session tickets now carry `ExpiresUtc` = now + `Auth:Session:TicketLifetime` (default
+  10 min, `00:00:00` = no expiry, hot-reloaded); the browser re-authenticates the live connection
+  halfway through, and that request asks `IAuthSource` directly instead of the token cache. The
+  Blazor `AuthenticationStateProvider` is now an `IHostEnvironmentAuthenticationStateProvider` and
+  applies what the host hands it: same user → roles/permissions updated (notified only on a change);
+  nobody or a different user → signed out, never switched. The circuit hub is mapped with
+  `CloseOnAuthenticationExpiration`, so a connection whose refresh failed closes at expiry and
+  reconnects. A change reaches open tabs at their next refresh (≤ 5 min by default) — there is no
+  push on `IAuthSessionCache` invalidation.
+- A circuit now takes its identity from its own connection, not from the prerender snapshot:
+  `AuthStateBridge` defers to the host-provided principal, so a session revoked between prerender and
+  connect stays revoked, and the identity reaches the circuit in trimmed/AOT apps too. Updates the
+  host pushes in (reconnect, refresh) are applied on the circuit's dispatcher.
 - Session tokens are cached: the `"Zonit"` scheme keeps what a token resolves to in memory for
   60 s, configurable under `Auth:Session` (`CacheDuration`, `UnknownTokenCacheDuration` — unknown
   tokens 10 s; `00:00:00` turns either off; hot-reloaded). Key = SHA-256 of the token; the cache is

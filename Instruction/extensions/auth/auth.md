@@ -290,11 +290,12 @@ a no-op, so plug-in code can call it unconditionally.
 | per user | every positive entry is linked to its user id — what `InvalidateUserAsync` expires, all of that user's sessions at once |
 | `CacheDuration` | default **60 s**; `00:00:00` turns the cache off (one lookup per request, the pre-11.0 behaviour) |
 | `UnknownTokenCacheDuration` | default **10 s**; `00:00:00` turns negative caching off |
+| `TicketLifetime` | not a cache setting — the issued ticket's lifetime, default **10 min**, which drives the circuit re-check (see "Circuits re-check their session" below) |
 | configuration | section `Auth:Session`, re-read on every lookup (hot reload); code: `services.Configure<SessionAuthenticationOptions>(…)` |
 | storage | the kernel's own `MemoryCache`, bounded at 100 000 tokens (past that, answers are returned but not cached) — **not** the app's `IMemoryCache`, so a `SizeLimit` or a `Compact()` there does not touch sessions |
 
 ```json
-"Auth": { "Session": { "CacheDuration": "00:01:00", "UnknownTokenCacheDuration": "00:00:10" } }
+"Auth": { "Session": { "CacheDuration": "00:01:00", "UnknownTokenCacheDuration": "00:00:10", "TicketLifetime": "00:10:00" } }
 ```
 
 Why unknown tokens are cached: a browser holding an expired cookie keeps sending it on every request
@@ -341,37 +342,56 @@ roles/permissions (order-insensitive). Re-initializing with an identical snapsho
 Before 11.0 it compared `Identity.Id` only, so a permission granted mid-circuit never reached
 `<AuthorizeView>`.
 
-### Circuits re-check their session — `RevalidationInterval`
+### Circuits re-check their session — `TicketLifetime`
 
-An interactive server circuit takes its identity once and keeps it while the tab is open. Since 11.0
-every circuit re-runs `IAuthSource.GetByTokenAsync` with the `Session` cookie its connection carried,
-every `Auth:Session:RevalidationInterval` (default **5 minutes**, `00:00:00` turns it off, hot-reloaded),
-**bypassing the token cache** and writing the fresh answer back into it:
+An interactive server circuit keeps one connection open for as long as the tab is open. Since 11.0 it
+re-checks its session through .NET 11's own **circuit authentication refresh**:
 
-| Source answers | Circuit |
+1. Every ticket the `"Zonit"` scheme issues expires after `Auth:Session:TicketLifetime` (default
+   **10 minutes**, hot-reloaded). SignalR reports that lifetime when the circuit's connection opens.
+   A connection opened anonymously gets none, and is never refreshed.
+2. Halfway through (every 5 minutes by default) the browser re-authenticates the live connection —
+   `POST _blazor/refresh` with the `Session` cookie. That request runs the scheme like any other,
+   except that it **asks `IAuthSource` directly**, never the token cache, and stores the fresh answer.
+3. The kernel's `AuthenticationStateProvider` is an `IHostEnvironmentAuthenticationStateProvider`, so
+   the circuit is handed the principal the refresh authenticated:
+
+| The refresh authenticates | Circuit |
 |---|---|
-| `Identity.Empty` (revoked/expired) | signed out — `Initialize(Identity.Empty)`, every `<AuthorizeView>` re-renders |
+| the same user, changed name/roles/permissions | updated and notified — `<AuthorizeView>` re-renders |
+| the same snapshot | nothing raised |
+| nobody (revoked, expired, unknown token) | signed out — `Identity.Empty`, every `<AuthorizeView>` re-renders |
 | a **different** user | signed out (never switched to another user) |
-| same user, changed name/roles/permissions | updated and notified |
-| same snapshot | nothing raised |
-| throws | logged as a warning, identity kept (a user-store outage must not sign every tab out) |
+| fails (the source throws) | identity kept; the connection is not extended, closes when its lifetime runs out (the kernel maps the hub with `CloseOnAuthenticationExpiration`) and Blazor reconnects, authenticating afresh |
 
-`IAuthSessionCache.InvalidateUserAsync(id)` / `InvalidateTokenAsync(token)` also re-check the matching
-circuits **on the same node immediately**, without waiting for the interval — so "revoke + invalidate"
-in your auth plug-in signs open tabs out at once. Other nodes catch up on their next interval.
+**Timing.** A change reaches an open tab at its next refresh — within half the lifetime, ≤ 5 minutes by
+default. Lower `TicketLifetime` for faster propagation; each open circuit costs one `IAuthSource` lookup
+per half-lifetime. `00:00:00` issues tickets without an expiry, which turns the refresh off.
 
-Not re-checked: anonymous circuits, and circuits whose connection carried no `Session` cookie (an
-identity pushed in with `IAuthenticatedRepository.Initialize` after a sign-in inside the circuit —
-the next page load picks the cookie up).
+**No immediate push.** `IAuthSessionCache.InvalidateUserAsync` / `InvalidateTokenAsync` clear the cache
+so the next request sees the change, but an open tab learns of it only at its next refresh. (The
+refresh skips the cache, so a forgotten invalidation does not delay circuits — it does delay ordinary
+requests by up to `CacheDuration`.) To push a change into a circuit at once, call
+`IAuthenticatedRepository.Initialize` from code running in that circuit.
 
-**Why not the .NET 11 built-in.** .NET 11 adds SignalR authentication refresh and enables it for
-`MapBlazorHub` (`HttpConnectionDispatcherOptions.EnableAuthenticationRefresh`): the client
-re-authenticates the connection and `ComponentHub.OnAuthenticationRefreshedAsync` hands the new user
-to the circuit. Verified against the 11.0.0 sources, it cannot reach this scheme: the client schedules
-a refresh only when the server reports a token lifetime (the ticket's `ExpiresUtc` or
-`MaximumAuthenticationExpiration`) and the Session ticket has none; and `CircuitHost.SetCircuitUser`
-applies the new user only to an `IHostEnvironmentAuthenticationStateProvider`, which the Zonit
-provider is not (its state comes from `IAuthenticatedProvider`). Hence the explicit revalidation.
+**Reconnects** follow the same rules: the circuit is handed whoever the new connection authenticated.
+An identity the app set itself inside the circuit (`Initialize` after a sign-in without a cookie on
+the connection) is not the host's to change — a reconnect that authenticates nobody leaves it alone.
+
+**The circuit's identity comes from its own connection**, not from the prerender snapshot. When a
+circuit opens, the provider is handed the principal the connection's `Session` cookie authenticated,
+and `AuthStateBridge` then leaves the identity alone: a session revoked between prerender and connect
+does not come back, and the identity reaches the circuit even in a trimmed app, where the bridge is
+off.
+
+Verified in a browser on 11.0.0 with `TicketLifetime` 20 s (a refresh every 10 s): a role removed in
+the store re-rendered `<AuthorizeView>` at the next refresh, with no reconnect and component state
+intact; a deleted session, and a token reassigned to another user, signed the tab out at the next
+refresh; a normal user stayed signed in across repeated refreshes with no notifications; with the
+source throwing, the connection closed at expiry and Blazor reconnected without losing the circuit; a
+culture-prefixed Site refreshes through `/{culture}/_blazor/refresh`. In the shipped 11.0.0 runtime a
+refresh that authenticates nobody or someone else is **accepted** by the hub (logged as a warning) and
+handed to the circuit — it is the kernel's provider that turns it into a sign-out.
 
 ## Non-web hosts
 
@@ -428,13 +448,14 @@ Installed automatically by `AddWebsite()` / `UseWebsite<TApp>()`:
 
 ## Known limitations
 
-- **Identity does not survive prerender → circuit in a trimmed app.** `AuthStateBridge` (in
+- **The prerender identity snapshot is off in a trimmed app.** `AuthStateBridge` (in
   `Zonit.Extensions.Website`) round-trips the `Identity` through `PersistentComponentState`, but both its
   `Restore` and its persist callback return early when `JsonSerializer.IsReflectionEnabledByDefault` is
   `false` — and the SDK turns that switch off for **any** `PublishTrimmed` publish, not only
-  `PublishAot`. The interactive render then starts anonymous and **nothing is logged**. There is no
-  opt-out knob. The same holds for culture, workspace, catalog and cookie state. See
-  `.zonit/extensions/website/hydration.md`.
+  `PublishAot`. Since 11.0 that no longer costs the circuit its identity: the kernel's provider takes
+  it from the circuit's own connection. It still does when the app replaces the
+  `AuthenticationStateProvider`, and it still costs culture, workspace, catalog and cookie state — with
+  **nothing logged**. See `.zonit/extensions/website/hydration.md`.
 - **`Zonit.Extensions.Auth` itself is trim/AOT clean** — no reflection, no dynamic code, ILC reports
   nothing against it. The limitation above lives entirely in the Website bridge.
 - **`GetByIdAsync`, `IUserDirectory` and `UserModel` are framework-dead.** You must implement

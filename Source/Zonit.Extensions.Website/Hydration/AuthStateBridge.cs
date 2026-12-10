@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Zonit.Extensions.Auth.Repositories;
+using Zonit.Extensions.Website.Authentication;
 
 namespace Zonit.Extensions.Website.Hydration;
 
@@ -16,6 +18,12 @@ namespace Zonit.Extensions.Website.Hydration;
 /// <see cref="IAuthenticatedRepository.Initialize"/> with the persisted value
 /// makes the Blazor circuit see exactly the same identity SSR rendered against.</para>
 ///
+/// <para><b>The connection comes first.</b> With the kernel's <see cref="SessionAuthenticationService"/>,
+/// a circuit is handed the principal its own connection authenticated before any state is
+/// restored. Restore then leaves the identity alone — including "nobody": a session revoked
+/// between prerender and connect must not come back from the snapshot. The bridge still fills
+/// the identity when the app has replaced the <see cref="AuthenticationStateProvider"/>.</para>
+///
 /// <para><b>Trimming.</b> <see cref="Identity"/> carries
 /// <c>[JsonConverter(typeof(IdentityJsonConverter))]</c>; STJ resolves that converter
 /// instead of reflecting over properties, so the trimmer doesn't need extra
@@ -26,7 +34,8 @@ namespace Zonit.Extensions.Website.Hydration;
 /// <see cref="HydrationSerialization.IsAvailable"/>, and <see cref="WebsiteHydrator"/> reports the
 /// resulting loss instead of letting it pass unnoticed.</para>
 /// </remarks>
-internal sealed class AuthStateBridge(IAuthenticatedRepository repository) : IPersistentStateProvider
+internal sealed class AuthStateBridge(IAuthenticatedRepository repository, AuthenticationStateProvider provider)
+    : IPersistentStateProvider
 {
     private const string Key = "ZonitIdentityExtension";
 
@@ -35,6 +44,9 @@ internal sealed class AuthStateBridge(IAuthenticatedRepository repository) : IPe
     public void Restore(PersistentComponentState state)
     {
         if (!HydrationSerialization.IsAvailable)
+            return;
+
+        if (provider is SessionAuthenticationService { HasHostState: true })
             return;
 
         if (state.TryTakeFromJson<Identity>(Key, out var restored) && restored.HasValue)

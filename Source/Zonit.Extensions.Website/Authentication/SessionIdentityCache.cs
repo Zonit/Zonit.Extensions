@@ -67,10 +67,6 @@ internal sealed class SessionIdentityCache : IAuthSessionCache, IDisposable
         _cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = maxEntries });
     }
 
-    /// <summary>Raised after an invalidation, so live circuits on this node can re-check at once.</summary>
-    /// <remarks>Arguments: the user id (or <see langword="null"/>) and the token key (or <see langword="null"/>).</remarks>
-    public event Action<Guid?, string?>? Invalidated;
-
     /// <summary>
     /// Resolves <paramref name="token"/>, from the cache when possible. <paramref name="services"/>
     /// is the caller's scope; <see cref="IAuthSource"/> is resolved from it only on a miss.
@@ -89,8 +85,8 @@ internal sealed class SessionIdentityCache : IAuthSessionCache, IDisposable
     }
 
     /// <summary>
-    /// Asks the source again, bypassing the cache, and stores the fresh answer — for a re-check
-    /// that must not be told what the cache believed a minute ago.
+    /// Asks the source again, bypassing the cache, and stores the fresh answer — for a circuit's
+    /// authentication refresh, which must not be told what the cache believed a minute ago.
     /// </summary>
     public ValueTask<Identity> RefreshAsync(string token, IServiceProvider services, CancellationToken cancellationToken)
     {
@@ -105,14 +101,12 @@ internal sealed class SessionIdentityCache : IAuthSessionCache, IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(token);
 
-        var key = Key(token);
         lock (_gate)
         {
             _generation++;
-            _cache.Remove(key);
+            _cache.Remove(Key(token));
         }
 
-        Invalidated?.Invoke(null, key);
         return ValueTask.CompletedTask;
     }
 
@@ -132,7 +126,6 @@ internal sealed class SessionIdentityCache : IAuthSessionCache, IDisposable
             }
         }
 
-        Invalidated?.Invoke(userId, null);
         return ValueTask.CompletedTask;
     }
 

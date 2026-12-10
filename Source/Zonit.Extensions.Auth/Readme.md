@@ -171,8 +171,10 @@ Inside a live Blazor circuit the cookie write is not observed by the middleware 
 `IAuthenticatedRepository.Initialize(identity)` to refresh `<AuthorizeView>`. `Initialize` raises
 `OnChange` whenever the snapshot changes — id, name, or the set of roles/permissions — so a permission
 granted to the signed-in user re-renders too (before 11.0 only an id change did). With
-`Zonit.Extensions.Website`, open circuits also re-check their session every 5 minutes and immediately
-after `IAuthSessionCache.InvalidateUserAsync` / `InvalidateTokenAsync`.
+`Zonit.Extensions.Website`, open circuits also re-check their session through .NET 11's circuit
+authentication refresh — every 5 minutes by default (`Auth:Session:TicketLifetime` 10 min), straight
+from `IAuthSource`: a revoked session signs the tab out, changed roles re-render. An invalidation
+reaches open tabs at their next refresh, not at once.
 
 ## Non-web hosts
 

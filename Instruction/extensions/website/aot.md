@@ -121,7 +121,7 @@ Affected surface:
 
 | Site | Behaviour with the switch off |
 | --- | --- |
-| `AuthStateBridge` | identity does not cross into the circuit; **no log** |
+| `AuthStateBridge` | with the kernel's provider, nothing lost — the circuit takes the identity from its own connection (11.0); with an app-provided `AuthenticationStateProvider`, identity does not cross into the circuit; **no log** |
 | `CultureStateBridge` | culture resets to default; **no log** |
 | `WorkspaceStateBridge` | organization/workspace empty; **no log** |
 | `CatalogStateBridge` | project/catalog empty; **no log** |

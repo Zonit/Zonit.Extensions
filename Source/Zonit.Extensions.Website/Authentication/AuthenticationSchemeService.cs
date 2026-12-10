@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,6 +26,13 @@ namespace Zonit.Extensions.Website.Authentication;
 /// <para>The answer is cached per token (hashed) for
 /// <see cref="SessionAuthenticationOptions.CacheDuration"/> — see <see cref="SessionIdentityCache"/>
 /// and <see cref="IAuthSessionCache"/> for invalidation.</para>
+///
+/// <para><b>Ticket lifetime.</b> A successful ticket expires after
+/// <see cref="SessionAuthenticationOptions.TicketLifetime"/>. That is what lets .NET 11's circuit
+/// authentication refresh work for this scheme: SignalR reports the lifetime to the client, which
+/// re-authenticates the live connection before it runs out. The refresh request (the endpoint
+/// carrying <see cref="AuthenticationRefreshMetadata"/>) asks <see cref="IAuthSource"/> directly,
+/// so a circuit's periodic re-check is never answered by the cache.</para>
 /// </remarks>
 public sealed class AuthenticationSchemeService(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -47,15 +56,30 @@ public sealed class AuthenticationSchemeService(
             return AuthenticateResult.NoResult();
 
         // Cached for SessionAuthenticationOptions.CacheDuration; IAuthSource is resolved from this
-        // request's scope only on a miss.
-        var identity = await Context.RequestServices.GetRequiredService<SessionIdentityCache>()
-            .GetAsync(sessionValue, Context.RequestServices, Context.RequestAborted);
+        // request's scope only on a miss. A circuit's authentication refresh skips the cache: it
+        // is the periodic re-check, and must see a revoked session or a removed role.
+        var services = Context.RequestServices;
+        var cache = services.GetRequiredService<SessionIdentityCache>();
+        var identity = IsAuthenticationRefresh(Context)
+            ? await cache.RefreshAsync(sessionValue, services, Context.RequestAborted)
+            : await cache.GetAsync(sessionValue, services, Context.RequestAborted);
         if (!identity.HasValue)
             return AuthenticateResult.Fail("Unauthorized");
 
         var principal = IdentityClaimsBuilder.BuildPrincipal(identity);
-        var ticket = new AuthenticationTicket(principal, SchemeName);
+        var ticket = new AuthenticationTicket(principal, CreateProperties(services), SchemeName);
 
         return AuthenticateResult.Success(ticket);
     }
+
+    private AuthenticationProperties CreateProperties(IServiceProvider services)
+    {
+        var lifetime = services.GetRequiredService<IOptionsMonitor<SessionAuthenticationOptions>>().CurrentValue.TicketLifetime;
+        return lifetime > TimeSpan.Zero
+            ? new AuthenticationProperties { ExpiresUtc = TimeProvider.GetUtcNow() + lifetime }
+            : new AuthenticationProperties();
+    }
+
+    private static bool IsAuthenticationRefresh(HttpContext context)
+        => context.GetEndpoint()?.Metadata.GetMetadata<AuthenticationRefreshMetadata>() is not null;
 }

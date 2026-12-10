@@ -96,6 +96,12 @@ All six are registered by `AddWebsite()` via
 | `CookieStateBridge` | `ZonitCookiesExtension` | `List<CookieModel>` | `ICookiesRepository.Initialize` | at least one cookie |
 | `TenantStateBridge` | `ZonitTenantsExtension` | `TenantSnapshot` | `ITenantRepository.Initialize` | tenant resolved |
 
+`AuthStateBridge` restores only when the circuit's `AuthenticationStateProvider` has not been handed
+a principal by the host. With the kernel's provider it always has — the circuit takes the identity
+its own connection authenticated, before any state is restored — so the snapshot is skipped, and a
+session revoked between prerender and connect stays revoked. It still fills the identity when the app
+has replaced the provider.
+
 The keys are the names of the ComponentBase bridges that used to do this job
 (`<ZonitIdentityExtension />` and friends). Those components were **deleted** in commit `1cfc6d8`
 — the keys were kept only so an SSR blob already in flight during a deploy still deserialises. If

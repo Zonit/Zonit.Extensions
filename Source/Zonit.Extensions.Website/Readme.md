@@ -155,11 +155,11 @@ parameterless one.
   (configurable under `Auth:Session`, `00:00:00` turns it off), keyed by the token's SHA-256 and
   linked to the user id. Sign-out and role changes must call `IAuthSessionCache.InvalidateTokenAsync` /
   `InvalidateUserAsync`. See "The session token cache" in `.zonit/extensions/auth/auth.md`.
-- **Interactive server circuits re-check their session** every 5 minutes (`Auth:Session:RevalidationInterval`)
-  and right after an `IAuthSessionCache` invalidation: a revoked session signs the tab out, a changed
-  role re-renders `<AuthorizeView>`. The .NET 11 built-in circuit authentication refresh does not apply
-  to the Session scheme (no ticket lifetime, custom `AuthenticationStateProvider`) — details in
-  `.zonit/extensions/auth/auth.md`.
+- **Interactive server circuits re-check their session** through .NET 11's circuit authentication
+  refresh: Session tickets expire after `Auth:Session:TicketLifetime` (10 min), the browser
+  re-authenticates the live connection halfway through, straight from `IAuthSource`, and the kernel's
+  `AuthenticationStateProvider` takes the answer — a revoked session signs the tab out, a changed role
+  re-renders `<AuthorizeView>`. Details in `.zonit/extensions/auth/auth.md`.
 - **Antiforgery under .NET 11** — unchanged with `AntiForgery = true`; the new header-based CSRF
   middleware only matters when it is off (root Site: header-only protection; sub-mounted Site: form
   posts fail as before). See `.zonit/extensions/website/hosting.md`.

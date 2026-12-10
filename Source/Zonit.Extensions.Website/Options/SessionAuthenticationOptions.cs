@@ -1,7 +1,8 @@
 namespace Zonit.Extensions.Website;
 
 /// <summary>
-/// How the <c>"Zonit"</c> cookie scheme caches what a <c>Session</c> token resolves to.
+/// How the <c>"Zonit"</c> cookie scheme caches what a <c>Session</c> token resolves to, and how long
+/// an authentication it issues is good for.
 /// </summary>
 /// <remarks>
 /// <para>Bound from the <c>Auth:Session</c> configuration section and re-read on every lookup, so
@@ -13,7 +14,7 @@ namespace Zonit.Extensions.Website;
 ///   "Session": {
 ///     "CacheDuration": "00:01:00",
 ///     "UnknownTokenCacheDuration": "00:00:10",
-///     "RevalidationInterval": "00:05:00"
+///     "TicketLifetime": "00:10:00"
 ///   }
 /// }
 /// </code>
@@ -36,8 +37,7 @@ public sealed class SessionAuthenticationOptions
 
     /// <summary>
     /// How long an <b>unknown</b> token (the source returned <c>Identity.Empty</c>) is remembered.
-    /// Default 10 seconds, kept in local memory only (never written to a distributed cache).
-    /// <see cref="TimeSpan.Zero"/> (or negative) turns negative caching off. Ignored while
+    /// Default 10 seconds. <see cref="TimeSpan.Zero"/> (or negative) turns negative caching off. Ignored while
     /// <see cref="CacheDuration"/> is off.
     /// </summary>
     /// <remarks>
@@ -50,15 +50,26 @@ public sealed class SessionAuthenticationOptions
     public TimeSpan UnknownTokenCacheDuration { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// How often an interactive server circuit re-checks its <c>Session</c> token against
-    /// <c>IAuthSource</c> (bypassing the cache). Default 5 minutes; <see cref="TimeSpan.Zero"/>
-    /// (or negative) turns revalidation off. A revoked session signs the circuit out, changed
-    /// roles or permissions re-render <c>&lt;AuthorizeView&gt;</c>.
+    /// How long an authentication issued by the scheme is valid: its ticket's
+    /// <c>AuthenticationProperties.ExpiresUtc</c> is set to now + this. Default 10 minutes;
+    /// <see cref="TimeSpan.Zero"/> (or negative) issues tickets without an expiry.
     /// </summary>
     /// <remarks>
-    /// <see cref="Auth.IAuthSessionCache.InvalidateUserAsync"/> and
-    /// <see cref="Auth.IAuthSessionCache.InvalidateTokenAsync"/> also re-check the matching circuits
-    /// on the same node right away, without waiting for the interval.
+    /// <para>The Session cookie itself is not affected — every request is authenticated afresh. What
+    /// reads the lifetime is .NET 11's <b>circuit authentication refresh</b>: an interactive server
+    /// circuit learns it when its connection opens and re-authenticates through the scheme halfway
+    /// through (for 10 minutes: every 5). Changed roles or permissions re-render
+    /// <c>&lt;AuthorizeView&gt;</c>; a revoked or unknown session, or a token that now belongs to
+    /// someone else, signs the circuit out. A refresh that fails outright (the source throws) does
+    /// not extend the connection, and the kernel maps the circuit hub with
+    /// <c>CloseOnAuthenticationExpiration</c>: the connection closes when the lifetime runs out and
+    /// Blazor reconnects, authenticating afresh.</para>
+    /// <para>The refresh asks <c>IAuthSource</c> directly, never the token cache. Shorter means
+    /// changes reach open tabs sooner, at one <c>IAuthSource</c> lookup per open circuit per
+    /// half-lifetime. With no expiry, a circuit keeps the identity its connection opened with until
+    /// it reconnects or the app pushes a change through <c>IAuthenticatedRepository.Initialize</c>.</para>
+    /// <para>Read on every authentication (hot reload); a circuit picks up a new value at its next
+    /// refresh or reconnect.</para>
     /// </remarks>
-    public TimeSpan RevalidationInterval { get; set; } = TimeSpan.FromMinutes(5);
+    public TimeSpan TicketLifetime { get; set; } = TimeSpan.FromMinutes(10);
 }

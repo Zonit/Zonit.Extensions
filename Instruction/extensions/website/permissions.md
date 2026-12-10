@@ -254,10 +254,12 @@ The rest of the flow per request:
 3. `SessionAuthenticationService` (the Blazor `AuthenticationStateProvider`) builds the cascading
    `AuthenticationState` from `IAuthenticatedProvider.Current` and re-raises it on
    `IAuthenticatedProvider.OnChange`, so a sign-in inside a live circuit updates `<AuthorizeView>`
-   without a page reload. A circuit re-checks its token every `Auth:Session:RevalidationInterval`
-   (5 min) and right after `IAuthSessionCache` invalidations: a revoked session signs it out, changed
-   roles re-render — see "Circuits re-check their session" in `.zonit/extensions/auth/auth.md`.
-4. `AuthStateBridge` carries the identity across the prerender → circuit boundary. See
+   without a page reload. It is also an `IHostEnvironmentAuthenticationStateProvider`: a circuit takes
+   its identity from its own connection, and .NET 11's circuit authentication refresh re-checks it
+   every half `Auth:Session:TicketLifetime` (5 min) — a revoked session signs it out, changed roles
+   re-render. See "Circuits re-check their session" in `.zonit/extensions/auth/auth.md`.
+4. `AuthStateBridge` carries the identity across the prerender → circuit boundary when the app has
+   replaced the provider; with the kernel's own it defers to the connection. See
    `.zonit/extensions/website/hydration.md`.
 
 Static assets, `/_framework/`, `/_content/` and `/lib/` skip steps 2–3 entirely; `MapStaticAssets`
@@ -321,9 +323,11 @@ public void MapEndpoints(IEndpointRouteBuilder endpoints)
   grammar, including ones registered through `AddAuthorization(o => o.AddPolicy(...))`. The
   registered policy is never evaluated and there is no warning.
 - **`SiteOptions.Permission` does not reach area/site minimal-API endpoints.**
-- **Identity does not survive the prerender→circuit boundary under `PublishTrimmed`.**
-  `AuthStateBridge` is gated on `JsonSerializer.IsReflectionEnabledByDefault`, which the SDK turns
-  off for any trimmed publish — not only `PublishAot` — and it logs nothing when it skips. The
-  interactive render then starts anonymous. See `.zonit/extensions/website/hydration.md`.
+- **The prerender identity snapshot is off under `PublishTrimmed`.** `AuthStateBridge` is gated on
+  `JsonSerializer.IsReflectionEnabledByDefault`, which the SDK turns off for any trimmed publish — not
+  only `PublishAot` — and it logs nothing when it skips. With the kernel's provider the circuit still
+  gets its identity, from its own connection (11.0); an app that replaces the
+  `AuthenticationStateProvider` starts the interactive render anonymous. See
+  `.zonit/extensions/website/hydration.md`.
 - **`RequirePermissionAttribute`'s XML doc names `FormatException`** for an invalid token; the
   constructor actually throws `ArgumentException` via `Permission.Create`.
