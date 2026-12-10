@@ -226,7 +226,11 @@ public class SiteOptions
     /// </summary>
     public bool HttpsRedirection { get; set; } = true;
 
-    /// <summary>Response compression middleware (gzip + brotli).</summary>
+    /// <summary>
+    /// Response compression middleware: Zstandard, brotli and gzip, preferred in that order when the
+    /// client accepts several with the same q (all at their fastest level — responses are
+    /// compressed per request).
+    /// </summary>
     public bool Compression { get; set; } = true;
 
     /// <summary>

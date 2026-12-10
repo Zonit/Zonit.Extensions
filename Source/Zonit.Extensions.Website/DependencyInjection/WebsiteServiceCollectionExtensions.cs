@@ -218,6 +218,11 @@ public static class WebsiteServiceCollectionExtensions
         services.AddResponseCompression(o =>
         {
             o.EnableForHttps = true;
+            // Same set and order as the .NET 11 defaults (which apply only when Providers is left
+            // empty — it is not, so they are listed here). Order breaks ties between encodings the
+            // client accepts with equal q: zstd first (Chrome/Edge/Firefox send it; better ratio
+            // than gzip at a fraction of brotli's cost), then brotli (Safari), gzip as the floor.
+            o.Providers.Add<ZstandardCompressionProvider>();
             o.Providers.Add<BrotliCompressionProvider>();
             o.Providers.Add<GzipCompressionProvider>();
             o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[]
@@ -227,6 +232,9 @@ public static class WebsiteServiceCollectionExtensions
                 "image/svg+xml",
             });
         });
+        // Quality 1 is what CompressionLevel.Fastest maps to for zstd — the same speed-first
+        // choice as the two below, because these responses are compressed per request.
+        services.Configure<ZstandardCompressionProviderOptions>(o => o.CompressionOptions = new ZstandardCompressionOptions { Quality = 1 });
         services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
         services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 

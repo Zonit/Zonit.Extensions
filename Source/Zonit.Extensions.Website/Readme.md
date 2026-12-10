@@ -160,6 +160,9 @@ parameterless one.
   role re-renders `<AuthorizeView>`. The .NET 11 built-in circuit authentication refresh does not apply
   to the Session scheme (no ticket lifetime, custom `AuthenticationStateProvider`) — details in
   `.zonit/extensions/auth/auth.md`.
+- **Zstandard response compression.** `SiteOptions.Compression` now offers zstd ahead of brotli and
+  gzip (the .NET 11 default order; quality 1, like the others at their fastest level). Chromium and
+  Firefox get zstd, Safari keeps brotli.
 - **`[RequireRole]` works as an attribute** — `PermissionPolicyProvider` now resolves its
   `zonit:role:` policy name (it used to throw "policy not found"). Both attributes keep their
   synthetic policy names under .NET 11's `IAuthorizationRequirementData` support, so code that reads

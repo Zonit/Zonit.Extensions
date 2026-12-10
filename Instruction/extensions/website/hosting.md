@@ -128,7 +128,7 @@ Every toggle is per-Site. Two Sites in one host can disagree on all of them.
 | `Mode` | `WebsiteMode` | `Server` | `Server`/`Auto` ⇒ `AddInteractiveServerRenderMode()`; `WebAssembly` ⇒ nothing |
 | `Hsts` | `bool` | `true` | `UseHsts()` — non-Development only |
 | `HttpsRedirection` | `bool` | `true` | `UseHttpsRedirection()` |
-| `Compression` | `bool` | `true` | `UseResponseCompression()` (Brotli + gzip) |
+| `Compression` | `bool` | `true` | `UseResponseCompression()` — zstd, Brotli, gzip (preferred in that order on equal q) |
 | `Proxy` | `bool` | `false` | `UseForwardedHeaders()` — non-Development only |
 | `AntiForgery` | `bool` | `true` | `UseAntiforgery()` |
 | `SecurityHeaders` | `bool` | `true` | adds `X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Referrer-Policy`, masks `Server` |
@@ -183,7 +183,7 @@ Calling any of these again after `AddWebsite` is a double-registration bug, not 
 - the five domain cores: `AddCulturesExtension()`, `AddAuthExtension()`, `AddOrganizationsExtension()`, `AddProjectsExtension()`, `AddTenantsExtension()`
 - the UI providers: `AddNavigationsExtension()`, `AddBreadcrumbsExtension()`, `AddToastsExtension()`, `AddCookiesExtension()`, `AddLayoutsExtension()`
 - `AddAuthorization()`, the permission/role authorization handlers, `PermissionPolicyProvider` (installed with `Replace`), `AddCascadingAuthenticationState()`, the scoped `AuthenticationStateProvider`
-- `AddAntiforgery()`, `AddProblemDetails()`, `AddHsts(...)`, `AddResponseCompression(...)`, `Configure<ForwardedHeadersOptions>`, `Configure<WebEncoderOptions>(UnicodeRanges.All)`
+- `AddAntiforgery()`, `AddProblemDetails()`, `AddHsts(...)`, `AddResponseCompression(...)` (zstd → Brotli → gzip, each at its fastest level), `Configure<ForwardedHeadersOptions>`, `Configure<WebEncoderOptions>(UnicodeRanges.All)`
 - `AddHttpContextAccessor()`, the five prerender→circuit state bridges, `WebsiteMountRegistry`, `ICurrentSite`
 - the `"Zonit"` authentication scheme — **only if the app has no `IAuthenticationSchemeProvider` yet**
 - the session token cache: `SessionAuthenticationOptions` (section `Auth:Session`), `IAuthSessionCache`,

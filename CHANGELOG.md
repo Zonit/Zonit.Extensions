@@ -35,6 +35,10 @@ receiving fixes there. Every package in this repository moves together.
 
 ### Website
 
+- Response compression adds Zstandard (`ZstandardCompressionProvider`, quality 1 = what
+  `CompressionLevel.Fastest` maps to) ahead of brotli and gzip — the .NET 11 default order, which the
+  kernel has to restate because it lists its providers explicitly. A client accepting several
+  encodings with equal q gets zstd; explicit q values still win.
 - `[RequireRole]` works as an attribute: `PermissionPolicyProvider` resolves `zonit:role:<role>`
   (it threw "AuthorizationPolicy named 'zonit:role:…' was not found" before), and
   `<AuthorizeView Policy="zonit:role:admin">` works too. Re-checked under .NET 11, where
