@@ -26,6 +26,8 @@
   
   <ItemGroup>
     <PackageReference Include="MudBlazor" />
+    <!-- Security floor (GHSA-rqwp-67g9-2w53): see Directory.Packages.props. -->
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
   </ItemGroup>
   
   <ItemGroup>
