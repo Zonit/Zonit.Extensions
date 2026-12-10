@@ -168,7 +168,8 @@ public class SlugTests
         Assert.Equal(Slug.Empty, (Slug)new UrlSlug("!!!"));
         Assert.Equal(UrlSlug.Empty, (UrlSlug)Slug.Empty);
 
-        Assert.Throws<ArgumentException>(() => (Slug)new UrlSlug(new string('x', 200)));
+        // UrlSlug is capped at the same 120 characters, so the conversion cannot fail.
+        Assert.Equal(Slug.MaxLength, ((Slug)new UrlSlug(new string('x', 200))).Value.Length);
     }
 
     [Fact]

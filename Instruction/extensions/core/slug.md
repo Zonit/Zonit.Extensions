@@ -28,15 +28,26 @@ var created = Slug.FromText("Brent Crude Oil");       // "brent-crude-oil" — g
 
 ## Slug or UrlSlug
 
+- **`Slug` validates an exact stored key and never transforms its input.** What you pass is what is
+  stored and compared; anything that is not already a slug is an error.
+- **`UrlSlug` generates an address from a title.** It transforms whatever it is given (folds accents,
+  lower-cases, drops punctuation, cuts to 120 characters) and does not make the result unique — that
+  is the caller's job (its `UrlSlug(string, Func<string, List<string>>)` constructor appends `-1`, `-2`
+  against the slugs you pass it; keep a unique index as the final guard).
+
 | | `Slug` | `UrlSlug` |
 |---|---|---|
 | Input | must already be a slug | any text |
-| Bad input | constructor throws, `TryCreate` returns false | rewritten; never fails |
+| Bad input | constructor throws, `TryCreate` returns false | rewritten; `TryCreate` returns false only when nothing survives (`"!!!"`), the constructor never throws |
 | `"Gold"` | rejected | `"gold"` |
-| `MaxLength` | 120 | none |
+| `MaxLength` | 120 — longer input is rejected | 120 — longer text is cut at the last hyphen that fits |
+| Uniqueness | yours (it is a key) | yours (two titles can give one slug) |
 | Use for | stored keys, references to them, route values you look up | generating an address from a title |
 
 The rule: **generate** with `Slug.FromText` (or `UrlSlug`), then **store and compare** as `Slug`.
+`UrlSlug.MaxLength` and the cut at a hyphen arrived in 10.0.0-preview.30, as did `TryCreate` returning
+`false` for `"!!!"`; before that a `UrlSlug` had no length limit and `TryCreate` was `true` for any
+non-blank text.
 
 ## Creating one
 
@@ -83,7 +94,7 @@ the very rewrite the constructor refuses.
 Both directions are **explicit**:
 
 ```csharp
-var slug = (Slug)urlSlug;     // a UrlSlug's value is always in slug form; throws only past 120 chars
+var slug = (Slug)urlSlug;     // never throws: a UrlSlug is always in slug form and at most 120 chars
 var url  = (UrlSlug)slug;     // unchanged — a valid slug is already what UrlSlug produces
 ```
 

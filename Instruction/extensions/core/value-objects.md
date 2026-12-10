@@ -46,7 +46,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Title` | `readonly struct` | 60 | throws `ArgumentException` | **throws** |
 | `Description` | `readonly struct` | 160 | throws `ArgumentException` | **throws** |
 | `Content` | `readonly struct` | — (unbounded) | throws only on null/whitespace | `Empty` on blank |
-| `UrlSlug` | `readonly struct` | — | never fails | never fails |
+| `UrlSlug` | `readonly struct` | 120 (output is cut to it) | never fails — `Empty` when nothing survives | never fails |
 | `Slug` | `readonly struct` | 120 (min 1) | throws `ArgumentException` | n/a (no conversion from `string`) |
 | `Url` | `struct` (not readonly) | — | throws `UriFormatException` | → `Empty` only when blank |
 | `UrlPath` | `readonly struct` | 2048 | throws `ArgumentException` | → `Empty` |
@@ -66,8 +66,8 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Organization`, `Project` | `readonly struct` | — | `Guid.Empty` throws | n/a (from `Guid`) |
 
 `Title`, `Description`, `Permission`, `Role`, `Credential`, `Currency`, `Zone`, `UrlPath`, `IpAddress`,
-`Country`, `Slug`, `UserAgent` expose a `public const int MaxLength`. `Content`, `UrlSlug`, `Url`, `Culture`, `Color` **do not** — do not write
-`UrlSlug.MaxLength`, it does not compile. `Percent` has no length; it exposes `Precision` (18) and
+`Country`, `Slug`, `UrlSlug` (since 10.0.0-preview.30), `UserAgent` expose a `public const int MaxLength`.
+`Content`, `Url`, `Culture`, `Color` **do not**. `Percent` has no length; it exposes `Precision` (18) and
 `Scale` (4) for its column instead.
 
 ## Empty vs HasValue vs default
@@ -120,12 +120,13 @@ not UTF-16 chars — `new Title("ábc").Length` is 3 even when the accent is a c
 
 ### The VOs that never fail (and why that bites)
 
-`UrlSlug` and `Content` cannot reject non-blank input, so `TryCreate` returning `true` proves nothing
-about the result:
+`Content` cannot reject non-blank input, so `TryCreate` returning `true` proves only that the text was
+not blank. `UrlSlug` rewrites its input instead of rejecting it, so its `TryCreate` proves only that a
+letter or digit survived:
 
 ```csharp
-UrlSlug.TryCreate("!!!", out var slug);   // returns TRUE
-slug.HasValue;                            // false — every character was stripped
+UrlSlug.TryCreate("!!!", out var slug);   // false (true before 10.0.0-preview.30), slug is Empty
+new UrlSlug("!!!");                       // UrlSlug.Empty — the constructor still never throws
 ```
 
 `UrlSlug` also rewrites what it does accept (`"Gold"` → `"gold"`), which makes it the wrong type for a
@@ -257,11 +258,12 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
         .HasConversion(v => v.Value, v => VoRead.Description(v))
         .HasMaxLength(Description.MaxLength);
 
-    // No MaxLength constant -> pick your own ceiling; the VO will not enforce one.
+    // UrlSlug cuts generated text to UrlSlug.MaxLength (120) since 10.0.0-preview.30. A longer slug
+    // stored by an earlier version reads back cut at a hyphen: check max(length) before shrinking a column.
     modelBuilder.Entity<Article>()
         .Property(a => a.Slug)
         .HasConversion(v => v.Value, v => VoRead.Slug(v))
-        .HasMaxLength(200);
+        .HasMaxLength(UrlSlug.MaxLength);
 
     // Guid-backed snapshot VOs: persist the Id only. A ternary is fine in an expression tree.
     modelBuilder.Entity<Article>()
