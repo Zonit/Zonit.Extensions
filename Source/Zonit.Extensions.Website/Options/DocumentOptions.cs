@@ -40,6 +40,21 @@ public readonly record struct DocumentMeta(string Name, string Content, bool IsP
 /// <param name="CrossOrigin">Emits <c>crossorigin</c> — required for font origins, harmful elsewhere.</param>
 public readonly record struct DocumentPreconnect(string Origin, bool CrossOrigin = false);
 
+/// <param name="Rel">Value for the <c>rel</c> attribute, for example <c>alternate</c>, <c>me</c> or <c>manifest</c>.</param>
+/// <param name="Href">
+/// Absolute URL, host-absolute path (<c>/feed.xml</c>), or a relative path, which is rooted at the Site's mount so it
+/// has one address in every language.
+/// </param>
+/// <param name="Type">Value for the <c>type</c> attribute, for example <c>application/rss+xml</c>.</param>
+/// <param name="Title">Value for the <c>title</c> attribute, for example the name of a feed.</param>
+/// <param name="Sizes">Value for the <c>sizes</c> attribute, for example <c>180x180</c> on an <c>apple-touch-icon</c>.</param>
+public readonly record struct DocumentLink(
+    string Rel,
+    string Href,
+    string? Type = null,
+    string? Title = null,
+    string? Sizes = null);
+
 /// <summary>
 /// Declarative contents of a Site's document shell — the fonts, stylesheets, scripts, meta tags
 /// and components that <c>AppBase</c> renders around the routed page.
@@ -136,6 +151,9 @@ public sealed class DocumentOptions : IDocumentAssets
     /// <summary>Origins to preconnect to.</summary>
     public List<DocumentPreconnect> Preconnects { get; set; } = [];
 
+    /// <summary>Additional <c>&lt;link&gt;</c> tags, in registration order.</summary>
+    public List<DocumentLink> Links { get; set; } = [];
+
     /// <summary>Components rendered at the end of the head, in registration order.</summary>
     /// <remarks>
     /// Stored as fragments rather than <see cref="Type"/> values. A registered generic
@@ -179,14 +197,41 @@ public sealed class DocumentOptions : IDocumentAssets
 
     /// <summary>Adds a <c>&lt;meta name="…" content="…"&gt;</c> tag.</summary>
     /// <remarks>
-    /// For fixed, Site-wide values — <c>theme-color</c>, a verification token. Per-page metadata
-    /// (title, description, canonical, Open Graph) belongs to <see cref="PageMeta"/> and is
-    /// emitted by the page, not here.
+    /// <para>For fixed, Site-wide values — <c>theme-color</c>, <c>apple-mobile-web-app-capable</c>, a
+    /// verification token. Per-page metadata (title, description, canonical, Open Graph) belongs to
+    /// <see cref="PageMeta"/> and is emitted by the page, not here.</para>
+    /// <para>A second call with the same name (and the same <paramref name="isProperty"/>, case-insensitive) replaces
+    /// the first, so a Site and an area cannot emit two contradicting <c>theme-color</c> tags; the last call wins.</para>
     /// </remarks>
     public DocumentOptions AddMeta(string name, string content, bool isProperty = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Metas.RemoveAll(m => m.IsProperty == isProperty && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
         Metas.Add(new DocumentMeta(name, content, isProperty));
+        return this;
+    }
+
+    /// <summary>Adds a <c>&lt;link rel="…" href="…"&gt;</c> tag to the head.</summary>
+    /// <remarks>
+    /// For Site-wide links: a feed (<c>AddLink("alternate", "feed.xml", type: "application/rss+xml")</c>), an identity
+    /// link (<c>AddLink("me", "https://mastodon.social/@acme")</c>), a web app manifest. Stylesheets, preconnects and
+    /// the favicon have their own methods, and per-page links (canonical, <c>hreflang</c> alternates) are emitted by
+    /// the page. The same <paramref name="rel"/> and <paramref name="href"/> twice is one tag.
+    /// </remarks>
+    /// <param name="rel">The <c>rel</c> attribute.</param>
+    /// <param name="href">
+    /// Absolute URL, host-absolute path, or a relative path, which is rooted at the Site's mount (as stylesheets are), so
+    /// it is the same address in every language.
+    /// </param>
+    /// <param name="type">The <c>type</c> attribute, or <see langword="null"/>.</param>
+    /// <param name="title">The <c>title</c> attribute, or <see langword="null"/>.</param>
+    /// <param name="sizes">The <c>sizes</c> attribute, or <see langword="null"/>.</param>
+    public DocumentOptions AddLink(string rel, string href, string? type = null, string? title = null, string? sizes = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rel);
+        ArgumentException.ThrowIfNullOrWhiteSpace(href);
+        Links.RemoveAll(l => string.Equals(l.Rel, rel, StringComparison.OrdinalIgnoreCase) && string.Equals(l.Href, href, StringComparison.Ordinal));
+        Links.Add(new DocumentLink(rel, href, type, title, sizes));
         return this;
     }
 
@@ -267,6 +312,9 @@ public sealed class DocumentOptions : IDocumentAssets
     IDocumentAssets IDocumentAssets.AddPreconnect(string origin, bool crossOrigin)
         => AddPreconnect(origin, crossOrigin);
 
+    IDocumentAssets IDocumentAssets.AddLink(string rel, string href, string? type, string? title, string? sizes)
+        => AddLink(rel, href, type, title, sizes);
+
     IDocumentAssets IDocumentAssets.AddHeadComponent<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>()
         => AddHeadComponent<T>();
@@ -311,6 +359,7 @@ public sealed class DocumentOptions : IDocumentAssets
             Assets = [.. Assets],
             Metas = [.. Metas],
             Preconnects = [.. Preconnects],
+            Links = [.. Links],
         };
 
         clone._headComponents.AddRange(_headComponents);

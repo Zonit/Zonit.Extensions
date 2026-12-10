@@ -409,6 +409,7 @@ public abstract class AppBase : ComponentBase
 
         BuildPreconnects(builder, document);
         BuildMetas(builder, document);
+        BuildLinks(builder, document);
         BuildStylesheets(builder, document);
         BuildFavicon(builder, document);
 
@@ -539,6 +540,26 @@ public abstract class AppBase : ComponentBase
             builder.OpenElement(0, "meta");
             builder.AddAttribute(1, meta.IsProperty ? "property" : "name", meta.Name);
             builder.AddAttribute(2, "content", meta.Content);
+            builder.CloseElement();
+            builder.CloseRegion();
+        }
+    }
+
+    private void BuildLinks(RenderTreeBuilder builder, DocumentOptions document)
+    {
+        var index = 1500;
+        foreach (var link in document.Links)
+        {
+            builder.OpenRegion(index++);
+            builder.OpenElement(0, "link");
+            builder.AddAttribute(1, "rel", link.Rel);
+            builder.AddAttribute(2, "href", Root(link.Href));
+            if (!string.IsNullOrEmpty(link.Type))
+                builder.AddAttribute(3, "type", link.Type);
+            if (!string.IsNullOrEmpty(link.Title))
+                builder.AddAttribute(4, "title", link.Title);
+            if (!string.IsNullOrEmpty(link.Sizes))
+                builder.AddAttribute(5, "sizes", link.Sizes);
             builder.CloseElement();
             builder.CloseRegion();
         }

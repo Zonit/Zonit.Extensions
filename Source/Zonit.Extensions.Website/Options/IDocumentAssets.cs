@@ -36,6 +36,9 @@ public interface IDocumentAssets
     /// <inheritdoc cref="DocumentOptions.AddPreconnect"/>
     IDocumentAssets AddPreconnect(string origin, bool crossOrigin = false);
 
+    /// <inheritdoc cref="DocumentOptions.AddLink"/>
+    IDocumentAssets AddLink(string rel, string href, string? type = null, string? title = null, string? sizes = null);
+
     /// <inheritdoc cref="DocumentOptions.AddHeadComponent{T}"/>
     IDocumentAssets AddHeadComponent<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>() where T : IComponent;

@@ -47,7 +47,8 @@ app.UseWebsite("/", o =>          // no type argument, no App.razor, no subclass
         .AddPreconnect("https://fonts.gstatic.com", crossOrigin: true)
         .AddStylesheet("_content/Acme.Web/app.css")
         .AddScript("js/analytics.js", defer: true)
-        .AddMeta("theme-color", "#0b0b0b")
+        .AddMeta("theme-color", "#0b0b0b")             // same name again replaces it
+        .AddLink("alternate", "feed.xml", type: "application/rss+xml", title: "News")
         .SetFavicon("favicon.svg", "image/svg+xml")
         .AddHeadComponent<StructuredData>()
         .AddBodyEndComponent<ConsentBanner>();
@@ -61,7 +62,7 @@ payload. The right mode for content pages; `@onclick` and the state bridges do n
 
 `AppBase` emits, in order: `<html lang>` from the active culture, `charset`, `viewport`,
 `<base href>` from `Request.PathBase` (mount **and** culture segment, trailing slash mandatory),
-the blocking appearance script, preconnects, metas, stylesheets, the scoped-CSS bundle, favicon,
+the blocking appearance script, preconnects, metas, links, stylesheets, the scoped-CSS bundle, favicon,
 `ImportMap`, head components, `HeadOutlet`; then the state bridge (only when there is an
 interactive pass), the router, `blazor.web.js`, declared scripts, body-end components.
 
@@ -71,8 +72,8 @@ interactive pass), the router, `blazor.web.js`, declared scripts, body-end compo
 `_content/acme/app.css` under `<base href="/pl/">` becomes `/pl/_content/acme/app.css`, so one file
 acquires one URL per language — separate cache entries, separately indexable images.
 
-Everything the shell emits — stylesheets, scripts, scoped-CSS bundle, favicon, `blazor.web.js`, the
-import map — is therefore rooted at `AppBase.AssetBase`: the Site's **mount**, culture excluded.
+Everything the shell emits — stylesheets, scripts, `AddLink` hrefs, scoped-CSS bundle, favicon,
+`blazor.web.js`, the import map — is therefore rooted at `AppBase.AssetBase`: the Site's **mount**, culture excluded.
 
 ```
 Site at "/",      request /pl/          →  /_content/acme/app.css

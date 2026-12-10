@@ -42,6 +42,12 @@ receiving fixes there. Every package in this repository moves together.
   tokens rendered) instead of an exception; on a sub-mounted Site a form post still throws, because
   the framework injects its middleware only into the top-level pipeline. Covered by
   `AntiforgeryTests`.
+- `Document.AddLink(rel, href, type, title, sizes)` (also on `IDocumentAssets` for areas) writes a
+  Site-wide `<link>`: a feed, `rel="me"`, a manifest, an `apple-touch-icon` (#32). A relative href is
+  rooted at the Site's mount like stylesheets; the same rel and href twice is one tag.
+  `AddMeta` with a name already added now replaces that tag instead of emitting a second one, so a
+  Site and an area cannot produce two contradicting `theme-color`s (last call wins).
+  `IDocumentAssets` gains a member: an own implementation of it no longer compiles.
 - Fixed (#36): a relative share image or logo on a Site mounted under a path lost the mount.
   `SocialImageUrl = "img/share.png"` on a Site at `/docs` produced
   `og:image`/`twitter:image`/JSON-LD `image` = `https://example.com/img/share.png` (404); it is now

@@ -141,7 +141,7 @@ Everything with a sensible default already falls back, page → tenant:
 | --- | --- |
 | `Title` | tenant `Site.Title` alone (no separator with nothing on one side) |
 | `Description` | tenant `Site.MetaDescription` |
-| `Image` | tenant `Site.SocialImageUrl` — one 1200×630 banner gives every page a correct social preview |
+| `Image` | tenant `Site.SocialImageUrl` — one 1200×630 banner gives every page a correct social preview. A relative path (`img/share.png`) is rooted at the Site's mount, a leading `/` is host-absolute |
 | canonical | the page's own address |
 | `theme-color` | derived from tenant `Theme.PrimaryColor`; `Document.AddMeta("theme-color", …)` overrides |
 | `og:locale`, `og:site_name` | the active culture and the tenant title |
