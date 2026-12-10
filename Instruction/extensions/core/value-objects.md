@@ -151,6 +151,12 @@ var link = new Url(input);                                   // UriFormatExcepti
 Url.TryCreate(input, allowRelative: false, out var link2);   // the non-throwing form
 ```
 
+A value that starts with `/` or `\` (`/payments`, `//cdn.example.com/x`, `\\server\share`) or with a
+drive (`C:\x`) is a relative reference on every OS, kept as written. `System.Uri` alone makes
+`/payments` the absolute `file:///payments` on Linux and macOS, and `C:\x` a `file:` URL on Windows;
+`Url` does neither (since 11.0), so such a value never passes `allowRelative: false`. Write
+`file:///C:/x` when you mean a file URL.
+
 `Culture` resolves a name through the runtime's cached list of predefined cultures
 (`CultureInfo.GetCultureInfo(name, predefinedOnly: true)`), so `"pl-PL"`, `"pl-pl"` and `"zh-Hans-CN"`
 are accepted and canonicalised without building a `CultureInfo`. A name the runtime does not list is

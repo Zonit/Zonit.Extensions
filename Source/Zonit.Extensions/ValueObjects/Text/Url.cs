@@ -56,8 +56,8 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// Gets the <see cref="System.Uri"/> representation of this URL. Lazily parsed on first
     /// access and cached on the instance — subsequent calls return the same reference.
     /// </summary>
-    public Uri? Uri => _uri ??= HasValue
-        ? new Uri(_value!, _value!.Contains("://", StringComparison.Ordinal) ? UriKind.Absolute : UriKind.RelativeOrAbsolute)
+    public Uri? Uri => _uri ??= HasValue && TryParseUri(_value!, allowRelative: true, out var uri)
+        ? uri
         : null;
 
     /// <summary>
@@ -143,8 +143,32 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// The single place a string becomes a <see cref="System.Uri"/>: the constructors throw on
     /// <see langword="false"/>, <see cref="TryCreate(string?, bool, out Url)"/> returns it.
     /// </summary>
+    /// <remarks>
+    /// <see cref="System.Uri"/> reads some strings as an implicit file path, and which ones depends on the
+    /// operating system: on Linux and macOS <c>"/payments"</c> is <c>file:///payments</c>, on Windows
+    /// <c>"C:\x"</c> is <c>file:///C:/x</c> and <c>"\\host\share"</c> a UNC path. None of them is a web
+    /// address, so here they are relative references on every OS — accepted only when relative URLs are,
+    /// and never given a <c>file</c> scheme. <c>file:///…</c> written out is still an absolute URL.
+    /// </remarks>
     private static bool TryParseUri(string trimmedValue, bool allowRelative, [NotNullWhen(true)] out Uri? uri)
-        => Uri.TryCreate(trimmedValue, allowRelative ? UriKind.RelativeOrAbsolute : UriKind.Absolute, out uri);
+    {
+        if (IsImplicitFilePath(trimmedValue))
+        {
+            uri = null;
+            return allowRelative && Uri.TryCreate(trimmedValue, UriKind.Relative, out uri);
+        }
+
+        return Uri.TryCreate(trimmedValue, allowRelative ? UriKind.RelativeOrAbsolute : UriKind.Absolute, out uri);
+    }
+
+    /// <summary>
+    /// A leading <c>/</c> or <c>\</c> (a rooted path, <c>//host</c>, <c>\\host</c>) or a DOS drive
+    /// (<c>C:\</c>, <c>C:/</c>): what <see cref="System.Uri"/> may turn into a <c>file</c> URI on some OS.
+    /// </summary>
+    private static bool IsImplicitFilePath(ReadOnlySpan<char> value)
+        => value.Length > 0
+           && (value[0] is '/' or '\\'
+               || (value.Length >= 3 && char.IsAsciiLetter(value[0]) && value[1] is ':' or '|' && value[2] is '/' or '\\'));
 
     /// <summary>Builds a <see cref="Url"/> from a <see cref="System.Uri"/> that <see cref="TryParseUri"/> produced.</summary>
     private Url(Uri parsed, bool _)
@@ -168,15 +192,23 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// <summary>
     /// Combines the current URL with a relative path.
     /// </summary>
-    /// <param name="relativePath">Relative path to combine.</param>
+    /// <param name="relativePath">Relative path to combine. A leading <c>/</c> resolves against the host,
+    /// on every OS (see <see cref="TryCreate(string?, bool, out Url)"/>).</param>
     /// <returns>New URL that is the combination.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the URL has no value.</exception>
+    /// <exception cref="UriFormatException">Thrown when <paramref name="relativePath"/> is not a valid URL.</exception>
     public Url Combine(string relativePath)
     {
+        ArgumentNullException.ThrowIfNull(relativePath);
+
         if (Uri is null)
             throw new InvalidOperationException("Cannot combine paths on an empty URL.");
-        
-        var combinedUri = new Uri(Uri, relativePath);
+
+        // Parsed here rather than by new Uri(Uri, string), which may read "/x" as a file path on Linux.
+        if (!TryParseUri(relativePath.Trim(), allowRelative: true, out var relative))
+            throw new UriFormatException($"'{relativePath}' is not a valid URL.");
+
+        var combinedUri = new Uri(Uri, relative);
         return new Url(combinedUri);
     }
 

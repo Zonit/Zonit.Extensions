@@ -37,6 +37,15 @@ receiving fixes there. Every package in this repository moves together.
 
 - `Url.TryCreate` no longer creates and catches a `UriFormatException` for every value it rejects: the
   constructors and both `TryCreate` overloads share one `Uri.TryCreate` call. Same results.
+- **Breaking: `Url` reads a leading `/` the same on every OS.** `System.Uri` treats `/payments` as the
+  absolute file path `file:///payments` on Linux and macOS, so there `Url.TryCreate("/payments")`, the
+  implicit conversion, JSON and the lenient EF read turned a navigation link into a `file:` URL, and
+  `new Url("/payments")` (absolute only) succeeded. A value starting with `/` or `\`
+  (`//cdn.example.com/x`, `\\server\share`) or with a drive (`C:\x`, `C:/x`) is now a relative
+  reference on every OS, kept as written, and fails `allowRelative: false`. On Windows this changes
+  `C:\x` and `\\server\share`, which used to become `file:///C:/x` and `file://server/share`; write the
+  `file:` URL out when you mean one — rows stored that way read back unchanged. `Url.Uri` and
+  `Combine` follow the same rule.
 
 ### Website
 
