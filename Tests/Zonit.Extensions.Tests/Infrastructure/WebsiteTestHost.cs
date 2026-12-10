@@ -21,6 +21,11 @@ internal sealed class WebsiteTestHost : IAsyncDisposable
     public const string AssetPath = "/css/app.css";
     public const string AssetBody = "body{color:#123456}";
 
+    /// <summary>A fingerprinted JS initializer, the way an RCL's <c>*.lib.module.js</c> is published.</summary>
+    public const string InitializerPath = "_content/Lib/Lib.fp0123abcd.lib.module.js";
+    public const string InitializerLabel = "_content/Lib/Lib.lib.module.js";
+    public const string InitializerBody = "export function afterWebStarted() { }";
+
     private readonly string _root;
     private readonly string _manifest;
 
@@ -57,6 +62,8 @@ internal sealed class WebsiteTestHost : IAsyncDisposable
         var webRoot = Path.Combine(root, "wwwroot");
         Directory.CreateDirectory(Path.Combine(webRoot, "css"));
         await File.WriteAllTextAsync(Path.Combine(webRoot, "css", "app.css"), AssetBody);
+        Directory.CreateDirectory(Path.Combine(webRoot, "_content", "Lib"));
+        await File.WriteAllTextAsync(Path.Combine(webRoot, InitializerPath), InitializerBody);
 
         var manifest = Path.Combine(AppContext.BaseDirectory, name + ".staticwebassets.endpoints.json");
         await File.WriteAllTextAsync(manifest, BuildManifest());
@@ -118,27 +125,37 @@ internal sealed class WebsiteTestHost : IAsyncDisposable
         try { delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    // The same shape the SDK writes for a Build manifest; one uncompressed CSS file.
+    // The same shape the SDK writes for a Build manifest: one uncompressed CSS file and one
+    // fingerprinted JS initializer carrying the label/fingerprint/integrity properties.
     private static string BuildManifest() => JsonSerializer.Serialize(new
     {
         Version = 1,
         ManifestType = "Build",
         Endpoints = new[]
         {
-            new
-            {
-                Route = "css/app.css",
-                AssetFile = "css/app.css",
-                Selectors = Array.Empty<object>(),
-                ResponseHeaders = new[]
-                {
-                    new { Name = "Content-Length", Value = AssetBody.Length.ToString() },
-                    new { Name = "Content-Type", Value = "text/css" },
-                    new { Name = "ETag", Value = "\"zonit-tests\"" },
-                    new { Name = "Last-Modified", Value = "Thu, 01 Jan 2026 00:00:00 GMT" },
-                },
-                EndpointProperties = Array.Empty<object>(),
-            },
+            Endpoint("css/app.css", "css/app.css", "text/css", AssetBody, []),
+            Endpoint(InitializerPath, InitializerPath, "text/javascript", InitializerBody,
+            [
+                new { Name = "fingerprint", Value = "fp0123abcd" },
+                new { Name = "integrity", Value = "sha256-zonit-tests" },
+                new { Name = "label", Value = InitializerLabel },
+                new { Name = "dependency-group", Value = "js-initializer" },
+            ]),
         },
     });
+
+    private static object Endpoint(string route, string file, string contentType, string body, object[] properties) => new
+    {
+        Route = route,
+        AssetFile = file,
+        Selectors = Array.Empty<object>(),
+        ResponseHeaders = new[]
+        {
+            new { Name = "Content-Length", Value = body.Length.ToString() },
+            new { Name = "Content-Type", Value = contentType },
+            new { Name = "ETag", Value = "\"zonit-tests\"" },
+            new { Name = "Last-Modified", Value = "Thu, 01 Jan 2026 00:00:00 GMT" },
+        },
+        EndpointProperties = properties,
+    };
 }

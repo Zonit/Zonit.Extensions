@@ -160,6 +160,10 @@ parameterless one.
   role re-renders `<AuthorizeView>`. The .NET 11 built-in circuit authentication refresh does not apply
   to the Session scheme (no ticket lifetime, custom `AuthenticationStateProvider`) — details in
   `.zonit/extensions/auth/auth.md`.
+- **JS initializers load on prefixed Sites.** `blazor.web.js` imports an RCL's `*.lib.module.js` by
+  its fingerprinted path relative to `<base href="/pl/">`, which 404s and stopped Blazor from
+  starting; the rooted import map now maps that path to the mount. See
+  `.zonit/extensions/website/document.md`.
 - **Zstandard response compression.** `SiteOptions.Compression` now offers zstd ahead of brotli and
   gzip (the .NET 11 default order; quality 1, like the others at their fastest level). Chromium and
   Firefox get zstd, Safari keeps brotli.

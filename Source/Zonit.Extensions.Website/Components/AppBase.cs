@@ -160,9 +160,11 @@ public abstract class AppBase : ComponentBase
         return RootedImportMaps.GetOrAdd(AssetBase, static (@base, assets) =>
         {
             var map = ImportMapDefinition.FromResourceCollection(assets);
+            var imports = RewriteImports(map.Imports, @base);
+            AddInitializerImports(imports, assets, @base);
 
             return new ImportMapDefinition(
-                RewriteImports(map.Imports, @base),
+                imports,
                 map.Scopes?.ToDictionary(
                     scope => RootSpecifier(scope.Key, @base),
                     scope => (IReadOnlyDictionary<string, string>)Rewrite(scope.Value, @base)!,
@@ -203,6 +205,37 @@ public abstract class AppBase : ComponentBase
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Maps every JS initializer (<c>*.lib.module.js</c>) under the exact path
+    /// <c>blazor.web.js</c> imports it by, rooted at the mount.
+    /// </summary>
+    /// <remarks>
+    /// <para>Initializers are not imported by label. The framework lists them in the page's
+    /// <c>Blazor-Web-Initializers</c> comment by their <em>fingerprinted</em> base-relative path
+    /// (<c>_content/Lib/Lib.4o4n94wqqq.lib.module.js</c>) and imports each one with
+    /// <c>new URL(path, document.baseURI)</c> — <c>/pl/_content/…</c> on a prefixed Site, which
+    /// <see cref="Middlewares.CultureMiddleware"/> answers with 404 because a file has no language.
+    /// The label keys written by <see cref="RewriteImports"/> do not match a fingerprinted path, and
+    /// the import has no error handling: one initializer that fails to load stops Blazor from
+    /// starting, so the page stays static and nothing interactive ever connects.</para>
+    ///
+    /// <para>A <c>./</c> key is resolved against the document base exactly like the import is, so
+    /// <c>./_content/Lib/Lib.4o4n94wqqq.lib.module.js</c> under <c>&lt;base href="/pl/"&gt;</c> is
+    /// the very URL being imported, and the browser substitutes the rooted one. On an unprefixed
+    /// Site the entry maps a URL to itself, which costs nothing.</para>
+    /// </remarks>
+    private static void AddInitializerImports(Dictionary<string, string> imports, ResourceAssetCollection assets, string @base)
+    {
+        foreach (var asset in assets)
+        {
+            if (!asset.Url.EndsWith(".lib.module.js", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var relative = "./" + asset.Url.TrimStart('/');
+            imports.TryAdd(relative, RootSpecifier(relative, @base));
+        }
     }
 
     private static Dictionary<string, string>? Rewrite(IReadOnlyDictionary<string, string>? entries, string @base)

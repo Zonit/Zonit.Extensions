@@ -35,6 +35,11 @@ receiving fixes there. Every package in this repository moves together.
 
 ### Website
 
+- Fixed: on a culture-prefixed Site a JS initializer (`*.lib.module.js` from any RCL) was imported
+  from `/pl/_content/…`, which 404s, and Blazor stopped starting — the page stayed static. The
+  framework imports initializers by their fingerprinted path relative to `document.baseURI`, a
+  spelling the label keys of the rooted import map did not match; the map now carries each
+  initializer under that exact path too. Verified in a browser on a prefixed Site.
 - Response compression adds Zstandard (`ZstandardCompressionProvider`, quality 1 = what
   `CompressionLevel.Fastest` maps to) ahead of brotli and gzip — the .NET 11 default order, which the
   kernel has to restate because it lists its providers explicitly. A client accepting several

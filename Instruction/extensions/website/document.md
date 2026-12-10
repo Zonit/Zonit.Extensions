@@ -83,6 +83,15 @@ The mount stays because `MapStaticAssets` is registered inside the Site's branch
 `/_content/…` 404s wherever no root Site exists. Override `AssetBase` (or `RootedImportMap()`) to
 change it.
 
+**JS initializers** (an RCL's `*.lib.module.js`) are the one import the shell does not write:
+`blazor.web.js` imports each one itself, by its *fingerprinted* path, relative to
+`document.baseURI` — `/pl/_content/Lib/Lib.4o4n94wqqq.lib.module.js` on a prefixed Site, which 404s.
+The import has no error handling, so a single initializer that fails to load stops Blazor from
+starting: the page stays static and no circuit connects. The rooted import map therefore also maps
+every initializer under that exact `./_content/…/X.<fingerprint>.lib.module.js` spelling. On a
+prefixed Site keep `Document.ImportMap` on and keep a shell that derives from `AppBase` — a
+hand-written shell with the stock `<ImportMap />` does not get this entry.
+
 `@Assets["…"]` in markup is rooted too — `ExtensionsBase` hides `ComponentBase.Assets`, so any
 component deriving from it (`PageBase`, `PageViewBase`, `PageEditBase`, `@inherits
 ExtensionsBase`) needs no change:

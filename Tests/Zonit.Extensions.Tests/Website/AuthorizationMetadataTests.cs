@@ -24,8 +24,8 @@ public class AuthorizationMetadataTests
     // ── Route level, through the whole kernel (endpoint metadata → AuthorizationMiddleware) ──
 
     private static Task<WebsiteTestHost> StartWithPagesAsync() => WebsiteTestHost.StartAsync(
-        website: w => w.AddArea<AuthorizationTestArea>(),
-        site: o => o.AddArea<AuthorizationTestArea>());
+        website: w => w.AddArea<TestPagesArea>(),
+        site: o => o.AddArea<TestPagesArea>());
 
     [Theory]
     [InlineData("orders.read", HttpStatusCode.OK)]
@@ -206,12 +206,6 @@ public class AuthorizationMetadataTests
     {
         public TestNavigationManager() => Initialize("http://localhost/", "http://localhost/");
     }
-}
-
-/// <summary>Mounts the test pages below on a Site.</summary>
-public sealed class AuthorizationTestArea : IWebsiteArea
-{
-    public string Key => "authorization-tests";
 }
 
 [Route(Path)]
