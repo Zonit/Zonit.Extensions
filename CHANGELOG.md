@@ -56,6 +56,19 @@ Value-object fixes in `Zonit.Extensions`.
   `name` in the object form now reads as no name instead of throwing. Inside an `Identity` object a
   nested object or array where a role, permission or the role/permission list belongs is now stepped
   over whole.
+- **`Asset` storage and JSON reads.** `FromStorageBytes` tested the V4 version byte before the legacy
+  header, so a legacy (V1-V3) blob whose header is 260, 516, … bytes long — first byte 4 — was misread
+  as V4; the legacy `{` header is now tested first (and confirmed by parsing, since a V4 Id byte can be
+  `{` too). `AssetJsonConverter` parsed `createdAt` with the current culture, which misreads the ISO
+  date it writes under cultures such as `th-TH` (Buddhist calendar); it now uses the invariant culture
+  and normalizes to UTC. It also kept the `sha256`/`md5` sent with the payload, so a client could pair
+  any bytes with someone else's hash; both are now recomputed from `data`, as they are for V1/V2
+  storage and for a V3 header with no hash. The internal deserialization constructors did not enforce
+  `Asset.MaxSize`: a stored or posted payload over 100 MB now throws (`ArgumentException` from
+  `FromStorageBytes`, `JsonException` from JSON, where invalid base64 or an invalid name now also
+  throw `JsonException` instead of `FormatException`/`ArgumentException`). The `byte[]` constructors,
+  the implicit conversion, `TryCreate` and `AssetTypeConverter` now document that they keep the
+  caller's array rather than copying it (a copy would double peak memory on every upload).
 
 ## 10.0.0-preview.29 — 2026-12-10
 

@@ -9,6 +9,10 @@ namespace Zonit.Extensions;
 /// Type converter for Asset (for model binding, Blazor, etc.).
 /// Supports conversion from byte[], Stream, MemoryStream.
 /// </summary>
+/// <remarks>
+/// A <c>byte[]</c> is kept, not copied, like <see cref="Asset(byte[], Asset.MimeType?)"/>: do not modify
+/// or reuse it after converting.
+/// </remarks>
 public sealed class AssetTypeConverter : TypeConverter
 {
     /// <inheritdoc />
@@ -56,6 +60,13 @@ public sealed class AssetTypeConverter : TypeConverter
 /// JSON converter for Asset value object.
 /// Supports both simple Base64 string and full object format.
 /// </summary>
+/// <remarks>
+/// <para>The object form keeps <c>id</c> and <c>createdAt</c> (read with the invariant culture,
+/// normalized to UTC); <c>sha256</c>, <c>md5</c> and the signature are always recomputed from
+/// <c>data</c> — a hash that arrives with the payload is a claim, not a fact.</para>
+/// <para>Invalid base64, an invalid file name or MIME type and a payload over
+/// <see cref="Asset.MaxSize"/> throw <see cref="JsonException"/> (a 400 in ASP.NET Core).</para>
+/// </remarks>
 public sealed class AssetJsonConverter : JsonConverter<Asset>
 {
     /// <inheritdoc />
@@ -71,7 +82,14 @@ public sealed class AssetJsonConverter : JsonConverter<Asset>
             if (string.IsNullOrEmpty(base64))
                 return Asset.Empty;
 
-            return Asset.FromBase64(base64);
+            try
+            {
+                return Asset.FromBase64(base64);
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException)
+            {
+                throw new JsonException($"Invalid Asset: {ex.Message}", ex);
+            }
         }
 
         // Handle object format
@@ -83,8 +101,6 @@ public sealed class AssetJsonConverter : JsonConverter<Asset>
         string? mimeType = null;
         string? data = null;
         DateTime? createdAt = null;
-        string? sha256 = null;
-        string? md5 = null;
 
         while (reader.Read())
         {
@@ -119,15 +135,24 @@ public sealed class AssetJsonConverter : JsonConverter<Asset>
                     break;
                 case "createdat":
                 case "created":
-                    if (reader.TokenType == JsonTokenType.String && DateTime.TryParse(reader.GetString(), out var parsedDate))
-                        createdAt = parsedDate;
+                    // Invariant culture: the writer emits ISO 8601 ("O"), which a culture-sensitive
+                    // parse misreads or rejects under cultures with other date orders or calendars.
+                    if (reader.TokenType == JsonTokenType.String
+                        && DateTime.TryParse(reader.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedDate))
+                    {
+                        createdAt = parsedDate.Kind switch
+                        {
+                            DateTimeKind.Local => parsedDate.ToUniversalTime(),
+                            DateTimeKind.Unspecified => DateTime.SpecifyKind(parsedDate, DateTimeKind.Utc),
+                            _ => parsedDate,
+                        };
+                    }
                     break;
                 case "sha256":
                 case "hash":
-                    sha256 = reader.GetString();
-                    break;
                 case "md5":
-                    md5 = reader.GetString();
+                    // Not trusted: the hashes are recomputed from the payload.
+                    reader.Skip();
                     break;
                 default:
                     reader.Skip();
@@ -138,23 +163,30 @@ public sealed class AssetJsonConverter : JsonConverter<Asset>
         if (string.IsNullOrEmpty(data))
             return Asset.Empty;
 
-        var bytes = Convert.FromBase64String(data);
-        var fileName = !string.IsNullOrWhiteSpace(originalName)
-            ? new Asset.FileName(originalName)
-            : new Asset.FileName($"{Guid.NewGuid():N}.bin");
-
-        var mime = !string.IsNullOrWhiteSpace(mimeType)
-            ? new Asset.MimeType(mimeType)
-            : Asset.MimeType.OctetStream;
-
-        // If we have all metadata, use internal constructor (legacy format)
-        if (id.HasValue && createdAt.HasValue)
+        try
         {
-            return new Asset(bytes, fileName, mime, id.Value, createdAt.Value, sha256, md5);
-        }
+            var bytes = Convert.FromBase64String(data);
+            var fileName = !string.IsNullOrWhiteSpace(originalName)
+                ? new Asset.FileName(originalName)
+                : new Asset.FileName($"{Guid.NewGuid():N}.bin");
 
-        // Otherwise create new Asset (generates new Id/CreatedAt, detects MimeType from signature)
-        return new Asset(bytes, fileName, mime);
+            var mime = !string.IsNullOrWhiteSpace(mimeType)
+                ? new Asset.MimeType(mimeType)
+                : Asset.MimeType.OctetStream;
+
+            // If we have all metadata, keep Id and CreatedAt (hashes and signature are recomputed)
+            if (id.HasValue && createdAt.HasValue)
+            {
+                return new Asset(id.Value, createdAt.Value, bytes, fileName, mime);
+            }
+
+            // Otherwise create new Asset (generates new Id/CreatedAt, detects MimeType from signature)
+            return new Asset(bytes, fileName, mime);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            throw new JsonException($"Invalid Asset: {ex.Message}", ex);
+        }
     }
 
     /// <inheritdoc />
