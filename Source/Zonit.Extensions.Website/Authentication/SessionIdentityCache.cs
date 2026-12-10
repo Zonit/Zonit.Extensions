@@ -49,8 +49,13 @@ namespace Zonit.Extensions.Website.Authentication;
 ///
 /// <para><b>Time.</b> Entries expire on the app's <see cref="TimeProvider"/> when one is
 /// registered — the same clock the scheme stamps its tickets with.</para>
+///
+/// <para><b>Settings.</b> <see cref="Settings"/> holds the last valid <c>Auth:Session</c> options and
+/// follows every reload. A reload that fails validation never reaches it, so a bad edit cannot take
+/// authentication down: <see cref="IOptionsMonitor{TOptions}.CurrentValue"/> would throw on every
+/// request until the edit was fixed.</para>
 /// </remarks>
-/// <param name="options">The <c>Auth:Session</c> options, read on every lookup (hot reload).</param>
+/// <param name="options">The <c>Auth:Session</c> options; followed through reloads.</param>
 /// <param name="timeProvider">The app's clock, if it registered one.</param>
 /// <param name="maxEntries">Upper bound on cached tokens; smaller in tests.</param>
 internal sealed class SessionIdentityCache(
@@ -76,10 +81,14 @@ internal sealed class SessionIdentityCache(
         Clock = timeProvider is null || timeProvider == TimeProvider.System ? null : new TimeProviderClock(timeProvider),
     });
 
+    private readonly LastValid _settings = new(options);
     private readonly Dictionary<Guid, UserEntries> _users = [];
     private readonly Lock _gate = new();
     private long _generation;
     private bool _disposed;
+
+    /// <summary>The last valid <c>Auth:Session</c> options — what the scheme and the cache run on.</summary>
+    internal SessionAuthenticationOptions Settings => _settings.Value;
 
     /// <summary>
     /// Resolves <paramref name="token"/>, from the cache when possible. <paramref name="services"/>
@@ -90,7 +99,7 @@ internal sealed class SessionIdentityCache(
         ArgumentNullException.ThrowIfNull(token);
         ArgumentNullException.ThrowIfNull(services);
 
-        var settings = options.CurrentValue;
+        var settings = Settings;
         if (settings.CacheDuration <= TimeSpan.Zero)
             return LoadAsync(token, services, cancellationToken);
 
@@ -111,7 +120,7 @@ internal sealed class SessionIdentityCache(
         ArgumentNullException.ThrowIfNull(token);
         ArgumentNullException.ThrowIfNull(services);
 
-        var settings = options.CurrentValue;
+        var settings = Settings;
         return settings.CacheDuration <= TimeSpan.Zero
             ? LoadAsync(token, services, cancellationToken)
             : LoadAndStoreAsync(token, Key(token), settings, services, cancellationToken);
@@ -291,12 +300,33 @@ internal sealed class SessionIdentityCache(
                 return;
 
             _disposed = true;
+            _settings.Dispose();
             foreach (var user in _users.Values)
                 user.Source.Dispose();
             _users.Clear();
         }
 
         _cache.Dispose();
+    }
+
+    /// <summary>
+    /// The options' current value, updated from <see cref="IOptionsMonitor{TOptions}.OnChange"/> — which
+    /// a reload that fails validation never reaches.
+    /// </summary>
+    private sealed class LastValid : IDisposable
+    {
+        private readonly IDisposable? _subscription;
+        private SessionAuthenticationOptions _value;
+
+        public LastValid(IOptionsMonitor<SessionAuthenticationOptions> monitor)
+        {
+            _value = monitor.CurrentValue;
+            _subscription = monitor.OnChange(value => Volatile.Write(ref _value, value));
+        }
+
+        public SessionAuthenticationOptions Value => Volatile.Read(ref _value);
+
+        public void Dispose() => _subscription?.Dispose();
     }
 
     /// <summary>The app's <see cref="TimeProvider"/> as the cache's clock.</summary>

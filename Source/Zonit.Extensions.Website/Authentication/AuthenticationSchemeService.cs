@@ -72,18 +72,15 @@ public sealed class AuthenticationSchemeService(
             return AuthenticateResult.Fail("Unauthorized");
 
         var principal = IdentityClaimsBuilder.BuildPrincipal(identity);
-        var ticket = new AuthenticationTicket(principal, CreateProperties(services), SchemeName);
+        var ticket = new AuthenticationTicket(principal, CreateProperties(cache.Settings.TicketLifetime), SchemeName);
 
         return AuthenticateResult.Success(ticket);
     }
 
-    private AuthenticationProperties CreateProperties(IServiceProvider services)
-    {
-        var lifetime = services.GetRequiredService<IOptionsMonitor<SessionAuthenticationOptions>>().CurrentValue.TicketLifetime;
-        return lifetime > TimeSpan.Zero
+    private AuthenticationProperties CreateProperties(TimeSpan lifetime)
+        => lifetime > TimeSpan.Zero
             ? new AuthenticationProperties { ExpiresUtc = TimeProvider.GetUtcNow() + lifetime }
             : new AuthenticationProperties();
-    }
 
     private static bool IsAuthenticationRefresh(HttpContext context)
         => context.GetEndpoint()?.Metadata.GetMetadata<AuthenticationRefreshMetadata>() is not null;

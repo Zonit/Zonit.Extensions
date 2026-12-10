@@ -152,8 +152,9 @@ parameterless one.
   running `GetByTokenAsync` for every file. Pages, APIs and anything under a fallback policy still
   authenticate. See `.zonit/extensions/website/permissions.md`.
 - **Session tokens are cached.** What a `Session` cookie resolves to is kept in memory for 60 s
-  (configurable under `Auth:Session`, `00:00:00` turns it off), keyed by the token's SHA-256 and
-  linked to the user id. Sign-out and role changes must call `IAuthSessionCache.InvalidateTokenAsync` /
+  (configurable under `Auth:Session`, `00:00:00` turns it off, at most one day — validated: an invalid
+  value stops the host, an invalid reload is rejected and logged), keyed by the token's SHA-256 and
+  linked to the user id; a cache hit allocates nothing. Sign-out and role changes must call `IAuthSessionCache.InvalidateTokenAsync` /
   `InvalidateUserAsync`. See "The session token cache" in `.zonit/extensions/auth/auth.md`.
 - **Interactive server circuits re-check their session** through .NET 11's circuit authentication
   refresh: Session tickets expire after `Auth:Session:TicketLifetime` (10 min), the browser

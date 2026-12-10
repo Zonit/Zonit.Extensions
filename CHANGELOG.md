@@ -85,7 +85,11 @@ receiving fixes there. Every package in this repository moves together.
   no new trim/AOT warnings — HybridCache was ruled out because registering it adds 13 framework ILC
   warnings to a `PublishAot` build (see aot.md). A cache hit allocates nothing (the key is hashed
   on the stack and looked up as a span — 416 bytes per hit before), and entries expire on the app's
-  `TimeProvider` when one is registered.
+  `TimeProvider` when one is registered. `Auth:Session` is validated (source-generated
+  `[OptionsValidator]`): every value between `00:00:00` and one day — a negative value used to mean
+  "off" and is now an error. An invalid value stops the host; an invalid reload is rejected with a
+  logged error (event 1101) and the previous values stay in force, so a bad `appsettings.json` edit
+  cannot break sign-in.
 - Static assets no longer call `IAuthSource`: the `"Zonit"` scheme returns `NoResult` without a
   lookup for `MapStaticAssets` endpoints that carry no authorization metadata and are not covered by
   a fallback policy. Every page, API and hook-served file still authenticates.

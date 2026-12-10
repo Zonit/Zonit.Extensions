@@ -291,7 +291,8 @@ a no-op, so plug-in code can call it unconditionally.
 | `CacheDuration` | default **60 s**; `00:00:00` turns the cache off (one lookup per request, the pre-11.0 behaviour) |
 | `UnknownTokenCacheDuration` | default **10 s**; `00:00:00` turns negative caching off |
 | `TicketLifetime` | not a cache setting — the issued ticket's lifetime, default **10 min**, which drives the circuit re-check (see "Circuits re-check their session" below) |
-| configuration | section `Auth:Session`, re-read on every lookup (hot reload); code: `services.Configure<SessionAuthenticationOptions>(…)` |
+| configuration | section `Auth:Session`, followed through reloads (hot reload); code: `services.Configure<SessionAuthenticationOptions>(…)` |
+| validation | each value between `00:00:00` (off) and `1.00:00:00` (one day), checked by a build-time generated validator. An invalid value **stops the host** at startup. An invalid **reload** is rejected: logged as an error (event 1101, `…SessionAuthenticationOptionsValidation`), and the previous values stay in force — authentication never runs on, or fails because of, a bad edit |
 | storage | the kernel's own `MemoryCache`, bounded at 100 000 tokens (past that, answers are returned but not cached) — **not** the app's `IMemoryCache`, so a `SizeLimit` or a `Compact()` there does not touch sessions |
 | cost of a hit | **0 bytes** allocated: the key is hashed on the stack and looked up as a span; a string key is built only on a miss (pinned by a test, 10 000 hits) |
 | clock | entries expire on the app's `TimeProvider` when one is registered (e.g. a fake clock in tests), otherwise the system clock |

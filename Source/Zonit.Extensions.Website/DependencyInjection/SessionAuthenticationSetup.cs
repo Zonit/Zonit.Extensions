@@ -13,7 +13,11 @@ internal static class SessionAuthenticationSetup
 {
     public static void AddSessionAuthentication(IServiceCollection services)
     {
-        services.AddOptions<SessionAuthenticationOptions>();
+        // Validated by a build-time generated validator: an invalid value stops the host; an
+        // invalid reload is rejected and logged while the kernel keeps the last valid values.
+        services.AddOptions<SessionAuthenticationOptions>().ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<
+            IValidateOptions<SessionAuthenticationOptions>, SessionAuthenticationOptionsValidation>());
 
         // Bound from "Auth:Session" at resolve time and re-bound on reload, without making
         // IConfiguration a hard requirement — the same tolerant pattern as the Culture options.
