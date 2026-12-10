@@ -213,7 +213,14 @@ public partial class ZonitTextField<T> : MudTextField<T>
 
         // window.open with noopener avoids tab-nabbing — the new tab cannot drive
         // window.opener back into the host page.
-        await JsRuntime.InvokeVoidAsync("open", target, "_blank", "noopener,noreferrer");
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("open", target, "_blank", "noopener,noreferrer");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Popup blocked, circuit gone or call cancelled: nothing to recover, nothing to show.
+        }
     }
 
     private async Task CopyToClipboardAsync(MouseEventArgs args)
@@ -221,7 +228,15 @@ public partial class ZonitTextField<T> : MudTextField<T>
         var text = ReadText;
         if (!string.IsNullOrEmpty(text))
         {
-            await JsRuntime.InvokeVoidAsync("mudWindow.copyToClipboard", text);
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("mudWindow.copyToClipboard", text);
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+                // Clipboard denied or circuit gone: do not claim "Copied!".
+                return;
+            }
             
             // Show "Copied!" feedback
             _isCopied = true;
@@ -240,7 +255,8 @@ public partial class ZonitTextField<T> : MudTextField<T>
                 AdornmentIcon = Icons.Material.Filled.ContentCopy;
                 AdornmentColor = global::MudBlazor.Color.Default;
                 AdornmentAriaLabel = "Copy to clipboard";
-                StateHasChanged();
+                // No StateHasChanged here: the handler runs through an EventCallback bound to this
+                // component, so Blazor re-renders when the task completes.
             }
             catch (TaskCanceledException)
             {

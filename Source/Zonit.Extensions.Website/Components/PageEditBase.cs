@@ -183,9 +183,19 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
 
     public async Task HandleValidSubmit(EditContext editContext)
     {
-        if (editContext.Validate() is false)
+        // EditContext.Validate() is obsolete in .NET 11: ValidateAsync also runs async validators.
+        bool valid;
+        try
+        {
+            valid = await editContext.ValidateAsync(ComponentToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return; // component disposed / navigated away while validating
+        }
+
+        if (valid is false)
             return;
-        
 
         if (PreventDuplicateSubmissions && IsDuplicateSubmission())
             return;

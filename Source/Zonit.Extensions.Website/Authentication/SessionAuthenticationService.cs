@@ -26,13 +26,13 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
     }
 
     public override Task<AuthenticationState> GetAuthenticationStateAsync()
-    {
-        var principal = IdentityClaimsBuilder.BuildPrincipal(_authenticated.Current);
-        return Task.FromResult(new AuthenticationState(principal));
-    }
+        => Task.FromResult(CreateState());
+
+    private AuthenticationState CreateState()
+        => new(IdentityClaimsBuilder.BuildPrincipal(_authenticated.Current));
 
     private void HandleIdentityChanged()
-        => NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
+        => NotifyAuthenticationStateChanged(Task.FromResult(CreateState()));
 
     public void Dispose()
     {
