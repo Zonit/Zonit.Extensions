@@ -293,6 +293,8 @@ a no-op, so plug-in code can call it unconditionally.
 | `TicketLifetime` | not a cache setting — the issued ticket's lifetime, default **10 min**, which drives the circuit re-check (see "Circuits re-check their session" below) |
 | configuration | section `Auth:Session`, re-read on every lookup (hot reload); code: `services.Configure<SessionAuthenticationOptions>(…)` |
 | storage | the kernel's own `MemoryCache`, bounded at 100 000 tokens (past that, answers are returned but not cached) — **not** the app's `IMemoryCache`, so a `SizeLimit` or a `Compact()` there does not touch sessions |
+| cost of a hit | **0 bytes** allocated: the key is hashed on the stack and looked up as a span; a string key is built only on a miss (pinned by a test, 10 000 hits) |
+| clock | entries expire on the app's `TimeProvider` when one is registered (e.g. a fake clock in tests), otherwise the system clock |
 
 ```json
 "Auth": { "Session": { "CacheDuration": "00:01:00", "UnknownTokenCacheDuration": "00:00:10", "TicketLifetime": "00:10:00" } }

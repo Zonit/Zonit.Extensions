@@ -1,7 +1,9 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Internal;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Zonit.Extensions.Auth;
@@ -40,48 +42,64 @@ namespace Zonit.Extensions.Website.Authentication;
 ///
 /// <para><b>Farms.</b> Each node caches on its own. An invalidation reaches the node it runs on;
 /// other nodes see the change when their entry expires (<see cref="SessionAuthenticationOptions.CacheDuration"/>).</para>
+///
+/// <para><b>Hit path.</b> A hit allocates nothing: the key is written to the stack (UTF-8 bytes,
+/// hash and hex digits) and looked up as a span through <see cref="MemoryCache"/>'s alternate
+/// string lookup. The key string is created only on a miss, to store the answer.</para>
+///
+/// <para><b>Time.</b> Entries expire on the app's <see cref="TimeProvider"/> when one is
+/// registered — the same clock the scheme stamps its tickets with.</para>
 /// </remarks>
-internal sealed class SessionIdentityCache : IAuthSessionCache, IDisposable
+/// <param name="options">The <c>Auth:Session</c> options, read on every lookup (hot reload).</param>
+/// <param name="timeProvider">The app's clock, if it registered one.</param>
+/// <param name="maxEntries">Upper bound on cached tokens; smaller in tests.</param>
+internal sealed class SessionIdentityCache(
+        IOptionsMonitor<SessionAuthenticationOptions> options,
+        TimeProvider? timeProvider = null,
+        int maxEntries = SessionIdentityCache.MaxEntries)
+    : IAuthSessionCache, IDisposable
 {
     internal const string KeyPrefix = "zonit:auth:session:";
 
     /// <summary>Upper bound on cached tokens, known and unknown together.</summary>
     internal const int MaxEntries = 100_000;
 
-    private readonly IOptionsMonitor<SessionAuthenticationOptions> _options;
-    private readonly MemoryCache _cache;
+    /// <summary>Characters in a key: <see cref="KeyPrefix"/> (19) and the hash as 64 hex digits.</summary>
+    internal const int KeyLength = 19 + SHA256.HashSizeInBytes * 2;
+
+    /// <summary>Tokens whose UTF-8 form may exceed this many bytes are encoded into a pooled buffer.</summary>
+    private const int StackTokenBytes = 512;
+
+    private readonly MemoryCache _cache = new(new MemoryCacheOptions
+    {
+        SizeLimit = maxEntries,
+        Clock = timeProvider is null || timeProvider == TimeProvider.System ? null : new TimeProviderClock(timeProvider),
+    });
+
     private readonly Dictionary<Guid, UserEntries> _users = [];
     private readonly Lock _gate = new();
     private long _generation;
     private bool _disposed;
 
-    public SessionIdentityCache(IOptionsMonitor<SessionAuthenticationOptions> options)
-        : this(options, MaxEntries)
-    {
-    }
-
-    /// <summary>With a smaller bound — for tests.</summary>
-    internal SessionIdentityCache(IOptionsMonitor<SessionAuthenticationOptions> options, int maxEntries)
-    {
-        _options = options;
-        _cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = maxEntries });
-    }
-
     /// <summary>
     /// Resolves <paramref name="token"/>, from the cache when possible. <paramref name="services"/>
     /// is the caller's scope; <see cref="IAuthSource"/> is resolved from it only on a miss.
     /// </summary>
-    public async ValueTask<Identity> GetAsync(string token, IServiceProvider services, CancellationToken cancellationToken)
+    public ValueTask<Identity> GetAsync(string token, IServiceProvider services, CancellationToken cancellationToken)
     {
-        var settings = _options.CurrentValue;
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(services);
+
+        var settings = options.CurrentValue;
         if (settings.CacheDuration <= TimeSpan.Zero)
-            return await LoadAsync(token, services, cancellationToken).ConfigureAwait(false);
+            return LoadAsync(token, services, cancellationToken);
 
-        var key = Key(token);
+        Span<char> key = stackalloc char[KeyLength];
+        WriteKey(token, key);
         if (_cache.TryGetValue(key, out Identity cached))
-            return cached;
+            return new ValueTask<Identity>(cached);
 
-        return await LoadAndStoreAsync(token, key, settings, services, cancellationToken).ConfigureAwait(false);
+        return LoadAndStoreAsync(token, new string(key), settings, services, cancellationToken);
     }
 
     /// <summary>
@@ -90,7 +108,10 @@ internal sealed class SessionIdentityCache : IAuthSessionCache, IDisposable
     /// </summary>
     public ValueTask<Identity> RefreshAsync(string token, IServiceProvider services, CancellationToken cancellationToken)
     {
-        var settings = _options.CurrentValue;
+        ArgumentNullException.ThrowIfNull(token);
+        ArgumentNullException.ThrowIfNull(services);
+
+        var settings = options.CurrentValue;
         return settings.CacheDuration <= TimeSpan.Zero
             ? LoadAsync(token, services, cancellationToken)
             : LoadAndStoreAsync(token, Key(token), settings, services, cancellationToken);
@@ -132,10 +153,37 @@ internal sealed class SessionIdentityCache : IAuthSessionCache, IDisposable
     /// <summary>The cache key for <paramref name="token"/>: a fixed prefix and the SHA-256 of the token.</summary>
     internal static string Key(string token)
     {
-        var bytes = Encoding.UTF8.GetBytes(token);
+        Span<char> key = stackalloc char[KeyLength];
+        WriteKey(token, key);
+        return new string(key);
+    }
+
+    /// <summary>
+    /// Writes <see cref="KeyPrefix"/> and the lowercase hex SHA-256 of the token's UTF-8 bytes into
+    /// <paramref name="destination"/> (<see cref="KeyLength"/> characters), without allocating.
+    /// </summary>
+    private static void WriteKey(string token, Span<char> destination)
+    {
         Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
-        SHA256.HashData(bytes, hash);
-        return KeyPrefix + Convert.ToHexStringLower(hash);
+        var maxBytes = Encoding.UTF8.GetMaxByteCount(token.Length);
+        byte[]? rented = null;
+        var utf8 = maxBytes <= StackTokenBytes
+            ? stackalloc byte[StackTokenBytes]
+            : (rented = ArrayPool<byte>.Shared.Rent(maxBytes));
+        try
+        {
+            var written = Encoding.UTF8.GetBytes(token, utf8);
+            SHA256.HashData(utf8[..written], hash);
+        }
+        finally
+        {
+            // It held a session token: cleared before anyone else rents it.
+            if (rented is not null)
+                ArrayPool<byte>.Shared.Return(rented, clearArray: true);
+        }
+
+        KeyPrefix.CopyTo(destination);
+        Convert.TryToHexStringLower(hash, destination[KeyPrefix.Length..], out _);
     }
 
     /// <summary>Users that currently hold a cancellation source — for tests.</summary>
@@ -154,8 +202,8 @@ internal sealed class SessionIdentityCache : IAuthSessionCache, IDisposable
     /// <summary>Drops expired entries now instead of at the next expiration scan — for tests.</summary>
     internal void RemoveExpired() => _cache.Compact(0);
 
-    private static async ValueTask<Identity> LoadAsync(string token, IServiceProvider services, CancellationToken cancellationToken)
-        => await services.GetRequiredService<IAuthSource>().GetByTokenAsync(token, cancellationToken).ConfigureAwait(false);
+    private static ValueTask<Identity> LoadAsync(string token, IServiceProvider services, CancellationToken cancellationToken)
+        => new(services.GetRequiredService<IAuthSource>().GetByTokenAsync(token, cancellationToken));
 
     private async ValueTask<Identity> LoadAndStoreAsync(
         string token, string key, SessionAuthenticationOptions settings, IServiceProvider services,
@@ -249,6 +297,12 @@ internal sealed class SessionIdentityCache : IAuthSessionCache, IDisposable
         }
 
         _cache.Dispose();
+    }
+
+    /// <summary>The app's <see cref="TimeProvider"/> as the cache's clock.</summary>
+    private sealed class TimeProviderClock(TimeProvider time) : ISystemClock
+    {
+        public DateTimeOffset UtcNow => time.GetUtcNow();
     }
 
     private sealed class UserEntries(Guid id)

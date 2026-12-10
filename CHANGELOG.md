@@ -83,7 +83,9 @@ receiving fixes there. Every package in this repository moves together.
   sign-out and on role/permission changes**, or the old answer lives until it expires. Each node
   caches on its own; on a farm, other nodes see a change within `CacheDuration`. No new package and
   no new trim/AOT warnings — HybridCache was ruled out because registering it adds 13 framework ILC
-  warnings to a `PublishAot` build (see aot.md).
+  warnings to a `PublishAot` build (see aot.md). A cache hit allocates nothing (the key is hashed
+  on the stack and looked up as a span — 416 bytes per hit before), and entries expire on the app's
+  `TimeProvider` when one is registered.
 - Static assets no longer call `IAuthSource`: the `"Zonit"` scheme returns `NoResult` without a
   lookup for `MapStaticAssets` endpoints that carry no authorization metadata and are not covered by
   a fallback policy. Every page, API and hook-served file still authenticates.

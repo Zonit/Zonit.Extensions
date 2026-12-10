@@ -200,15 +200,62 @@ public class SessionIdentityCacheTests
         Assert.True((await cache.GetAsync("bob", services, default)).HasValue);
     }
 
-    [Fact]
-    public void Cache_key_is_the_SHA256_of_the_token_never_the_token()
+    [Theory]
+    [InlineData("s3cr3t-session-token")]
+    [InlineData("żółw-ключ-\U0001F511")]   // multi-byte UTF-8
+    [InlineData(null)]                       // longer than the stack buffer: hashed from a pooled one
+    public void Cache_key_is_the_SHA256_of_the_token_never_the_token(string? token)
     {
-        const string token = "s3cr3t-session-token";
+        token ??= string.Concat(Enumerable.Repeat("long-token-", 200));
         var key = SessionIdentityCache.Key(token);
 
         var expected = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
         Assert.Equal(SessionIdentityCache.KeyPrefix + expected, key);
+        Assert.Equal(SessionIdentityCache.KeyLength, key.Length);
         Assert.DoesNotContain(token, key, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Cache_hit_allocates_nothing()
+    {
+        using var direct = Direct();
+        var (cache, services, source) = direct;
+        const string token = "q8Jm3nV7tY2xK9pL4sR6wE1uI0oP5aZcB7dF3gH2jKs";   // 32 random bytes, base64url
+        source.Add(token, CountingAuthSource.User());
+        Assert.True((await cache.GetAsync(token, services, default)).HasValue);   // stored
+        for (var i = 0; i < 1_000; i++)
+            await cache.GetAsync(token, services, default);                        // warmed up
+
+        // A hit completes synchronously, so nothing below leaves this thread.
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 10_000; i++)
+        {
+            var lookup = cache.GetAsync(token, services, default);
+            Assert.True(lookup.IsCompletedSuccessfully);
+            await lookup;
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Equal(1, source.Lookups);
+    }
+
+    [Fact]
+    public async Task Cache_expiry_follows_the_apps_TimeProvider()
+    {
+        var clock = new ManualClock();
+        using var direct = Direct(cacheDuration: TimeSpan.FromMinutes(1), timeProvider: clock);
+        var (cache, services, source) = direct;
+        source.Add("alice", CountingAuthSource.User());
+
+        await cache.GetAsync("alice", services, default);
+        clock.Advance(TimeSpan.FromSeconds(59));
+        await cache.GetAsync("alice", services, default);
+        Assert.Equal(1, source.Lookups);
+
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await cache.GetAsync("alice", services, default);
+        Assert.Equal(2, source.Lookups);
     }
 
     [Fact]
@@ -353,14 +400,14 @@ public class SessionIdentityCacheTests
     }
 
     private static DirectCache Direct(
-        TimeSpan? cacheDuration = null, int maxEntries = SessionIdentityCache.MaxEntries)
+        TimeSpan? cacheDuration = null, int maxEntries = SessionIdentityCache.MaxEntries, TimeProvider? timeProvider = null)
     {
         var source = new CountingAuthSource();
         var services = new ServiceCollection().AddSingleton<IAuthSource>(source).BuildServiceProvider();
         var options = new SessionAuthenticationOptions();
         if (cacheDuration is { } duration)
             options.CacheDuration = duration;
-        return new DirectCache(new SessionIdentityCache(Monitor(options), maxEntries), services, source);
+        return new DirectCache(new SessionIdentityCache(Monitor(options), timeProvider, maxEntries), services, source);
     }
 
     private static IOptionsMonitor<SessionAuthenticationOptions> Monitor(SessionAuthenticationOptions options)
@@ -385,6 +432,15 @@ public class SessionIdentityCacheTests
             Cache.Dispose();
             Services.Dispose();
         }
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan by) => _now += by;
     }
 
     private sealed class FixedFactory(SessionAuthenticationOptions options) : IOptionsFactory<SessionAuthenticationOptions>
