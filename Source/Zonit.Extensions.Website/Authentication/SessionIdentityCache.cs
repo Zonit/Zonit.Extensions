@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Internal;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Zonit.Extensions.Auth;
@@ -47,6 +48,12 @@ namespace Zonit.Extensions.Website.Authentication;
 /// hash and hex digits) and looked up as a span through <see cref="MemoryCache"/>'s alternate
 /// string lookup. The key string is created only on a miss, to store the answer.</para>
 ///
+/// <para><b>Observability.</b> <c>zonit.website.session_cache.lookups</c> counts every lookup that
+/// reaches the cache (hit or miss; not refreshes, not while the cache is off) and
+/// <c>zonit.website.session_cache.invalidations</c> every invalidation, by kind — see
+/// <see cref="SessionAuthenticationMetrics"/>. Invalidations are logged at <c>Debug</c> (events 1111,
+/// 1112), never with the token.</para>
+///
 /// <para><b>Time.</b> Entries expire on the app's <see cref="TimeProvider"/> when one is
 /// registered — the same clock the scheme stamps its tickets with.</para>
 ///
@@ -56,10 +63,14 @@ namespace Zonit.Extensions.Website.Authentication;
 /// request until the edit was fixed.</para>
 /// </remarks>
 /// <param name="options">The <c>Auth:Session</c> options; followed through reloads.</param>
+/// <param name="metrics">The cache's instruments.</param>
+/// <param name="logger">Invalidation log.</param>
 /// <param name="timeProvider">The app's clock, if it registered one.</param>
 /// <param name="maxEntries">Upper bound on cached tokens; smaller in tests.</param>
 internal sealed class SessionIdentityCache(
         IOptionsMonitor<SessionAuthenticationOptions> options,
+        SessionAuthenticationMetrics metrics,
+        ILogger<SessionIdentityCache> logger,
         TimeProvider? timeProvider = null,
         int maxEntries = SessionIdentityCache.MaxEntries)
     : IAuthSessionCache, IDisposable
@@ -106,8 +117,12 @@ internal sealed class SessionIdentityCache(
         Span<char> key = stackalloc char[KeyLength];
         WriteKey(token, key);
         if (_cache.TryGetValue(key, out Identity cached))
+        {
+            metrics.CacheHit();
             return new ValueTask<Identity>(cached);
+        }
 
+        metrics.CacheMiss();
         return LoadAndStoreAsync(token, new string(key), settings, services, cancellationToken);
     }
 
@@ -137,6 +152,8 @@ internal sealed class SessionIdentityCache(
             _cache.Remove(Key(token));
         }
 
+        metrics.TokenInvalidated();
+        SessionAuthenticationLog.SessionTokenInvalidated(logger);
         return ValueTask.CompletedTask;
     }
 
@@ -156,6 +173,8 @@ internal sealed class SessionIdentityCache(
             }
         }
 
+        metrics.UserInvalidated();
+        SessionAuthenticationLog.SessionUserInvalidated(logger, userId);
         return ValueTask.CompletedTask;
     }
 

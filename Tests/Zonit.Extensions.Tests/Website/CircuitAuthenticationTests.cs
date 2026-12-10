@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Zonit.Extensions.Auth;
 using Zonit.Extensions.Auth.Repositories;
@@ -193,13 +195,37 @@ public class CircuitAuthenticationTests
     /// The production pipeline: <c>UseExceptionHandler</c> re-executes the app's error page, which
     /// keeps the 500 the handler set.
     /// </summary>
-    private static Task<WebsiteTestHost> StartWithErrorPageAsync()
+    private static Task<WebsiteTestHost> StartWithErrorPageAsync(Action<IServiceCollection>? services = null)
         => WebsiteTestHost.StartAsync(site: o =>
         {
             o.Mode = WebsiteMode.Server;
             o.ExceptionHandlerPath = "/error";
             o.MapEndpoints(ep => ep.Map("/error/{**code}", () => Results.Text("<h1>Something went wrong</h1>", "text/html")));
-        });
+        }, services: services);
+
+    [Fact]
+    public async Task Failed_refresh_is_counted_with_its_error_type_and_logged()
+    {
+        var logs = new LogCollector();
+        await using var host = await StartWithErrorPageAsync(s => logs.AddTo(s));
+        using var recorder = new MeasurementRecorder(host.Services.GetRequiredService<IMeterFactory>());
+        host.Auth.Add(Token, CountingAuthSource.User());
+        var connection = await ConnectAsync(host);
+
+        host.Auth.Failure = new TimeoutException("user store timed out");
+        using (var failed = await RefreshAsync(host, connection))
+            Assert.Equal(500, (int)failed.StatusCode);   // still unhandled: the filter only looks
+
+        var refresh = Assert.Single(recorder.Measurements, m => m.Instrument == SessionAuthenticationMetrics.CircuitRefreshes);
+        Assert.Equal(1, refresh.Value);
+        Assert.Contains(new(SessionAuthenticationMetrics.OutcomeTag, "failed"), refresh.Tags);
+        Assert.Contains(new(SessionAuthenticationMetrics.ErrorTypeTag, "System.TimeoutException"), refresh.Tags);
+
+        var warning = Assert.Single(logs.WithEventId(1121));
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Contains("System.TimeoutException", warning.Message);
+        Assert.Null(warning.Exception);   // the exception handler logs the exception itself
+    }
 
     [Fact]
     public async Task Refresh_while_the_source_throws_is_a_server_error_and_the_connection_keeps_its_user()
@@ -302,12 +328,13 @@ public class CircuitAuthenticationTests
         private readonly AsyncServiceScope _scope;
         private int _notifications;
 
-        public Circuit()
+        public Circuit(Action<IServiceCollection>? configure = null)
         {
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddSingleton<IAuthSource>(new CountingAuthSource());
             services.AddWebsite();
+            configure?.Invoke(services);
 
             _root = services.BuildServiceProvider();
             _scope = _root.CreateAsyncScope();
@@ -323,6 +350,8 @@ public class CircuitAuthenticationTests
         public IHostEnvironmentAuthenticationStateProvider Host => (IHostEnvironmentAuthenticationStateProvider)State;
 
         public IServiceProvider Services => _scope.ServiceProvider;
+
+        public IMeterFactory Meters => _root.GetRequiredService<IMeterFactory>();
 
         public int Notifications => Volatile.Read(ref _notifications);
 
@@ -428,6 +457,56 @@ public class CircuitAuthenticationTests
 
         Assert.Equal(alice.Id, circuit.Repository.Current.Id);
         Assert.Equal(0, circuit.Notifications);
+    }
+
+    [Fact]
+    public async Task Reauthentication_outcomes_are_counted_and_logged()
+    {
+        var logs = new LogCollector();
+        await using var circuit = new Circuit(s => logs.AddTo(s));
+        using var recorder = new MeasurementRecorder(circuit.Meters);
+        var alice = CountingAuthSource.User(roles: ["editor"]);
+        var bob = CountingAuthSource.User(name: "Bob");
+
+        circuit.HostSays(alice);                                                      // the circuit starts: not counted
+        circuit.HostSays(CountingAuthSource.User(alice.Id, roles: ["editor"]));            // unchanged
+        circuit.HostSays(CountingAuthSource.User(alice.Id, roles: ["editor", "admin"]));   // updated
+        circuit.HostSays(bob);                                                        // signed_out: another user
+        circuit.HostSays(bob);                                                        // ignored: never signed in
+        circuit.HostSaysNobody();                                                     // unchanged: still anonymous
+        circuit.Host.SetAuthenticationState(Task.FromException<AuthenticationState>(new TimeoutException()));   // ignored
+
+        long Outcome(string outcome)
+            => recorder.Sum(SessionAuthenticationMetrics.CircuitRefreshes, SessionAuthenticationMetrics.OutcomeTag, outcome);
+        Assert.Equal(1, Outcome("updated"));
+        Assert.Equal(2, Outcome("unchanged"));
+        Assert.Equal(1, Outcome("signed_out"));
+        Assert.Equal(2, Outcome("ignored"));
+        Assert.Equal(6, recorder.Sum(SessionAuthenticationMetrics.CircuitRefreshes));
+
+        Assert.Contains(alice.Id.ToString(), Assert.Single(logs.WithEventId(1131)).Message);
+        var switched = Assert.Single(logs.WithEventId(1133));
+        Assert.Equal(LogLevel.Information, switched.Level);
+        Assert.Contains(bob.Id.ToString(), switched.Message);
+        Assert.Contains("never signed in", Assert.Single(logs.WithEventId(1134)).Message);
+        Assert.IsType<TimeoutException>(Assert.Single(logs.WithEventId(1135)).Exception);
+    }
+
+    [Fact]
+    public async Task Revoked_session_is_counted_as_signed_out()
+    {
+        var logs = new LogCollector();
+        await using var circuit = new Circuit(s => logs.AddTo(s));
+        using var recorder = new MeasurementRecorder(circuit.Meters);
+        var alice = CountingAuthSource.User();
+        circuit.HostSays(alice);
+
+        circuit.HostSaysNobody();
+
+        Assert.Equal(1, recorder.Sum(SessionAuthenticationMetrics.CircuitRefreshes, SessionAuthenticationMetrics.OutcomeTag, "signed_out"));
+        var signedOut = Assert.Single(logs.WithEventId(1132));
+        Assert.Equal(LogLevel.Information, signedOut.Level);
+        Assert.Contains(alice.Id.ToString(), signedOut.Message);
     }
 
     [Fact]

@@ -66,7 +66,7 @@ public sealed class AuthenticationSchemeService(
         var services = Context.RequestServices;
         var cache = services.GetRequiredService<SessionIdentityCache>();
         var identity = IsAuthenticationRefresh(Context)
-            ? await cache.RefreshAsync(sessionValue, services, Context.RequestAborted)
+            ? await RefreshAsync(cache, sessionValue, services)
             : await cache.GetAsync(sessionValue, services, Context.RequestAborted);
         if (!identity.HasValue)
             return AuthenticateResult.Fail("Unauthorized");
@@ -75,6 +75,30 @@ public sealed class AuthenticationSchemeService(
         var ticket = new AuthenticationTicket(principal, CreateProperties(cache.Settings.TicketLifetime), SchemeName);
 
         return AuthenticateResult.Success(ticket);
+    }
+
+    /// <summary>
+    /// The circuit's re-check. A failure is counted (<c>zonit.website.circuit.refreshes</c>, outcome
+    /// <c>failed</c>) and logged (event 1121) from an exception filter that declines it: the
+    /// exception leaves unhandled, with its stack, exactly as without the filter.
+    /// </summary>
+    private async ValueTask<Identity> RefreshAsync(SessionIdentityCache cache, string token, IServiceProvider services)
+    {
+        try
+        {
+            return await cache.RefreshAsync(token, services, Context.RequestAborted);
+        }
+        catch (Exception error) when (!Context.RequestAborted.IsCancellationRequested && RefreshFailed(services, error))
+        {
+            throw;   // never reached: RefreshFailed declines
+        }
+    }
+
+    private bool RefreshFailed(IServiceProvider services, Exception error)
+    {
+        services.GetRequiredService<SessionAuthenticationMetrics>().CircuitRefreshFailed(error);
+        SessionAuthenticationLog.CircuitRefreshFailed(Logger, error.GetType().FullName ?? error.GetType().Name);
+        return false;
     }
 
     private AuthenticationProperties CreateProperties(TimeSpan lifetime)

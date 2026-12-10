@@ -424,6 +424,77 @@ in, state intact, no anonymous render at any point. In the shipped 11.0.0 runtim
 refresh that authenticates nobody or someone else is **accepted** by the hub (logged as a warning) and
 handed to the circuit — it is the kernel's provider that turns it into a sign-out.
 
+### Observability — metrics and logs
+
+The token cache and the circuit re-check publish metrics on one meter, **`Zonit.Extensions.Website`**,
+created through the app's `IMeterFactory` — named after the assembly that holds the code. All of it
+lives in `Zonit.Extensions.Website`; `Zonit.Extensions.Auth` has nothing to measure (its
+`IAuthSessionCache` is a no-op until `AddWebsite()` replaces it), so it has no meter.
+
+| instrument | type | unit | attributes | answers |
+|---|---|---|---|---|
+| `zonit.website.session_cache.lookups` | counter | `{lookup}` | `zonit.session_cache.result` = `hit` \| `miss` | how often a request is answered without `IAuthSource`, i.e. what the cache saves the store. Counts requests that reach the cache: not refreshes (they bypass it), not requests while it is off, not static assets |
+| `zonit.website.session_cache.invalidations` | counter | `{invalidation}` | `zonit.session_cache.invalidation.kind` = `token` \| `user` | whether the auth plug-in calls `IAuthSessionCache` at all — zero here while users sign out means stale answers live for `CacheDuration` |
+| `zonit.website.circuit.refreshes` | counter | `{refresh}` | `zonit.circuit.refresh.outcome` = `updated` \| `unchanged` \| `signed_out` \| `ignored` \| `failed`; `error.type` (exception type, full name) with `failed` | what re-checking live circuits does: role changes picked up, sessions ended, store failures |
+
+Lookups are one counter with a result attribute, not a hit counter and a miss counter: the sum is
+meaningful (every authentication that reached the cache), and the hit ratio comes from one
+instrument, as with the framework's `dotnet.cache.requests`.
+
+Outcomes of `zonit.website.circuit.refreshes`:
+
+- `updated` — same user, and the name, roles or permissions changed; the circuit re-rendered.
+- `unchanged` — same user and snapshot, or a circuit that is and stays anonymous.
+- `signed_out` — the session no longer resolves, or it resolves to another user.
+- `ignored` — not applied: the app set the identity inside the circuit, an anonymous circuit was
+  handed a user (it is never signed in that way), or the host's state failed.
+- `failed` — a refresh request whose `IAuthSource` call threw. It never reaches the circuit; the
+  connection closes at expiry and reconnects (see "A store outage is not a sign-out").
+
+The first four are counted by the circuit's provider for every host state after the first one: an
+authentication refresh or a reconnect (the host does not say which). The circuit starting is not a
+re-check and is not counted. `failed` is counted by the scheme, for refresh requests only; a failing
+reconnect is an ordinary failed request.
+
+**Deliberately not there:**
+
+- **No refresh duration.** A refresh is its own HTTP request, so ASP.NET Core's
+  `http.server.request.duration` already has its duration and status, with
+  `http.route` = `/_blazor/refresh` (checked on 11.0.0).
+- **No `ActivitySource`.** The same request's server span brackets the `IAuthSource` call, with
+  nothing else in it; a database client's span nests directly under it. A Zonit span would add a level
+  with no new information.
+- **No `dotnet.cache.*` metrics** from the kernel's `MemoryCache`. They need a cache name and
+  `TrackStatistics`, which costs every lookup whether anyone listens or not, and
+  `zonit.website.session_cache.lookups` answers the same question.
+
+**Cost.** Each measurement checks `Instrument.Enabled` first and passes its attribute as a constant on
+the stack: with nobody listening it is one field read. A cache hit allocates **0 bytes** with or without
+a listener (pinned by a test).
+
+```csharp
+builder.Services.AddOpenTelemetry()
+    .WithMetrics(metrics => metrics.AddMeter("Zonit.Extensions.Website"));
+```
+
+```text
+dotnet-counters monitor -n MyApp --counters Zonit.Extensions.Website
+```
+
+**Log events** (source-generated, stable ids; no message ever carries a session token or its hash):
+
+| id | level | category | when |
+|---|---|---|---|
+| 1101 | Error | `Zonit.Extensions.Website.SessionAuthenticationOptionsValidation` | `Auth:Session` rejected — at startup (the host stops) or on a reload (the previous values stay) |
+| 1111 | Debug | `…Authentication.SessionIdentityCache` | one token invalidated |
+| 1112 | Debug | `…Authentication.SessionIdentityCache` | every session of a user invalidated (user id) |
+| 1121 | Warning | `…Authentication.AuthenticationSchemeService` | a refresh failed because `IAuthSource` threw (exception type only; the exception is logged by the framework, which receives it unhandled) |
+| 1131 | Debug | `…Authentication.SessionAuthenticationService` | a circuit's identity updated (user id) |
+| 1132 | Information | `…Authentication.SessionAuthenticationService` | a circuit signed out: its session no longer resolves (user id) |
+| 1133 | Information | `…Authentication.SessionAuthenticationService` | a circuit signed out: its connection now belongs to another user (both ids) |
+| 1134 | Debug | `…Authentication.SessionAuthenticationService` | a re-authentication left the identity alone (reason) |
+| 1135 | Debug | `…Authentication.SessionAuthenticationService` | the host's authentication state failed and was ignored (exception) |
+
 ## Non-web hosts
 
 There is no pipeline to install. Create a scope, resolve, initialize:
@@ -466,6 +537,8 @@ Installed automatically by `AddWebsite()` / `UseWebsite<TApp>()`:
   applies to;
 - the session token cache (in-memory, `Auth:Session`) and the real `IAuthSessionCache` — see
   "The session token cache" above;
+- metrics (meter `Zonit.Extensions.Website`) and log events for the cache and the circuit re-check —
+  see "Observability" above;
 - `SessionMiddleware` — projects `HttpContext.User` back into `IAuthenticatedRepository`. It does **not**
   re-query `IAuthSource` (one lookup per request), it skips static-asset requests, and it writes only
   while the scope's identity is still empty;

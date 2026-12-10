@@ -210,6 +210,11 @@ singleton `IHostedService` must create a scope.
   `IdentityClaimsBuilder` and the cascading Blazor auth state all live in `Zonit.Extensions.Website`
   (namespace `Zonit.Extensions.Website.Authentication`) and are enabled by `AddWebsite()`.
 - No authorization checks in `IWorkspaceProvider` / `ICatalogProvider` — those are pure tenant context.
+- No metrics or log events of its own. The token cache and the circuit re-check are measured by
+  `Zonit.Extensions.Website`, on the meter `Zonit.Extensions.Website` (`zonit.website.session_cache.*`,
+  `zonit.website.circuit.refreshes`); see "Observability" in `.zonit/extensions/auth/auth.md`. A
+  `zonit.website.session_cache.invalidations` count that stays at zero while users sign out means the
+  plug-in does not call `IAuthSessionCache`.
 
 ## Known limitation
 

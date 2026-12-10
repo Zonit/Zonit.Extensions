@@ -1,7 +1,10 @@
+using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Zonit.Extensions.Auth;
 using Zonit.Extensions.Tests.Infrastructure;
@@ -215,10 +218,13 @@ public class SessionIdentityCacheTests
         Assert.DoesNotContain(token, key, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Cache_hit_allocates_nothing()
+    [Theory]
+    [InlineData(false)]   // nobody listens: the instruments are skipped on Enabled
+    [InlineData(true)]    // a listener records every lookup: the tag is passed on the stack
+    public async Task Cache_hit_allocates_nothing(bool measured)
     {
         using var direct = Direct();
+        using var recorder = measured ? new MeasurementRecorder(direct.Meters, keep: false) : null;
         var (cache, services, source) = direct;
         const string token = "q8Jm3nV7tY2xK9pL4sR6wE1uI0oP5aZcB7dF3gH2jKs";   // 32 random bytes, base64url
         source.Add(token, CountingAuthSource.User());
@@ -238,6 +244,84 @@ public class SessionIdentityCacheTests
 
         Assert.Equal(0, allocated);
         Assert.Equal(1, source.Lookups);
+        if (recorder is not null)
+            Assert.Equal(1 + 1_000 + 10_000, recorder.Total);   // the miss, the warm-up, the measured hits
+    }
+
+    [Fact]
+    public async Task Lookups_are_counted_as_hit_or_miss()
+    {
+        await using var host = await WebsiteTestHost.StartAsync();
+        using var recorder = new MeasurementRecorder(host.Services.GetRequiredService<IMeterFactory>());
+        host.Auth.Add("alice", CountingAuthSource.User());
+
+        await WhoAmI(host, "alice");     // miss
+        await WhoAmI(host, "alice");     // hit
+        await WhoAmI(host, "alice");     // hit
+        await WhoAmI(host, "nobody");    // miss (unknown, cached briefly)
+        await WhoAmI(host, "nobody");    // hit
+
+        const string lookups = SessionAuthenticationMetrics.CacheLookups;
+        Assert.Equal(3, recorder.Sum(lookups, SessionAuthenticationMetrics.ResultTag, "hit"));
+        Assert.Equal(2, recorder.Sum(lookups, SessionAuthenticationMetrics.ResultTag, "miss"));
+        Assert.Equal(2, host.Auth.Lookups);
+    }
+
+    [Fact]
+    public async Task Lookups_are_not_counted_while_the_cache_is_off()
+    {
+        await using var host = await WebsiteTestHost.StartAsync(configuration: Settings(cache: "00:00:00"));
+        using var recorder = new MeasurementRecorder(host.Services.GetRequiredService<IMeterFactory>());
+        host.Auth.Add("alice", CountingAuthSource.User());
+
+        await WhoAmI(host, "alice");
+        await WhoAmI(host, "alice");
+
+        Assert.Equal(0, recorder.Sum(SessionAuthenticationMetrics.CacheLookups));
+        Assert.Equal(2, host.Auth.Lookups);
+    }
+
+    [Fact]
+    public async Task Invalidations_are_counted_by_kind_and_logged_without_the_token()
+    {
+        var logs = new LogCollector();
+        await using var host = await WebsiteTestHost.StartAsync(services: s => logs.AddTo(s));
+        using var recorder = new MeasurementRecorder(host.Services.GetRequiredService<IMeterFactory>());
+        var invalidation = host.Services.GetRequiredService<IAuthSessionCache>();
+        var alice = CountingAuthSource.User();
+        const string token = "secret-session-token";
+
+        await invalidation.InvalidateTokenAsync(token);
+        await invalidation.InvalidateUserAsync(alice.Id);
+        await invalidation.InvalidateUserAsync(alice.Id);
+
+        const string invalidations = SessionAuthenticationMetrics.CacheInvalidations;
+        Assert.Equal(1, recorder.Sum(invalidations, SessionAuthenticationMetrics.InvalidationKindTag, "token"));
+        Assert.Equal(2, recorder.Sum(invalidations, SessionAuthenticationMetrics.InvalidationKindTag, "user"));
+
+        var byToken = Assert.Single(logs.WithEventId(1111));
+        Assert.Equal(LogLevel.Debug, byToken.Level);
+        Assert.Equal(2, logs.WithEventId(1112).Count);
+        Assert.Contains(alice.Id.ToString(), logs.WithEventId(1112)[0].Message);
+        Assert.DoesNotContain(logs.Entries, e => e.Message.Contains(token, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Instruments_have_the_documented_names_and_units()
+    {
+        await using var host = await WebsiteTestHost.StartAsync();
+        using var recorder = new MeasurementRecorder(host.Services.GetRequiredService<IMeterFactory>());
+        host.Services.GetRequiredService<SessionAuthenticationMetrics>();   // created on first use
+
+        var instruments = recorder.Instruments.ToDictionary(i => i.Name, i => i.Unit);
+
+        Assert.Equal(new Dictionary<string, string?>
+        {
+            ["zonit.website.session_cache.lookups"] = "{lookup}",
+            ["zonit.website.session_cache.invalidations"] = "{invalidation}",
+            ["zonit.website.circuit.refreshes"] = "{refresh}",
+        }, instruments);
+        Assert.All(recorder.Instruments, i => Assert.Equal("Zonit.Extensions.Website", i.Meter.Name));
     }
 
     [Fact]
@@ -385,7 +469,7 @@ public class SessionIdentityCacheTests
         using var services = new ServiceCollection()
             .AddSingleton<IAuthSource>(source)
             .BuildServiceProvider();
-        using var cache = new SessionIdentityCache(Monitor(new SessionAuthenticationOptions()));
+        using var cache = NewCache(Monitor(new SessionAuthenticationOptions()));
 
         // The lookup starts, the user's roles change and the plug-in invalidates, then the
         // (now stale) answer arrives.
@@ -403,12 +487,24 @@ public class SessionIdentityCacheTests
         TimeSpan? cacheDuration = null, int maxEntries = SessionIdentityCache.MaxEntries, TimeProvider? timeProvider = null)
     {
         var source = new CountingAuthSource();
-        var services = new ServiceCollection().AddSingleton<IAuthSource>(source).BuildServiceProvider();
+        var services = new ServiceCollection().AddSingleton<IAuthSource>(source).AddMetrics().BuildServiceProvider();
         var options = new SessionAuthenticationOptions();
         if (cacheDuration is { } duration)
             options.CacheDuration = duration;
-        return new DirectCache(new SessionIdentityCache(Monitor(options), timeProvider, maxEntries), services, source);
+        var cache = NewCache(Monitor(options), timeProvider, maxEntries, services.GetRequiredService<IMeterFactory>());
+        return new DirectCache(cache, services, source);
     }
+
+    internal static SessionIdentityCache NewCache(
+        IOptionsMonitor<SessionAuthenticationOptions> options,
+        TimeProvider? timeProvider = null,
+        int maxEntries = SessionIdentityCache.MaxEntries,
+        IMeterFactory? meters = null)
+        => new(options,
+            new SessionAuthenticationMetrics(meters ?? new ServiceCollection().AddMetrics().BuildServiceProvider().GetRequiredService<IMeterFactory>()),
+            NullLogger<SessionIdentityCache>.Instance,
+            timeProvider,
+            maxEntries);
 
     private static IOptionsMonitor<SessionAuthenticationOptions> Monitor(SessionAuthenticationOptions options)
         => new ServiceCollection()
@@ -427,6 +523,9 @@ public class SessionIdentityCacheTests
 
     private sealed record DirectCache(SessionIdentityCache Cache, ServiceProvider Services, CountingAuthSource Source) : IDisposable
     {
+        /// <summary>The cache's meter factory: what a <see cref="MeasurementRecorder"/> listens to.</summary>
+        public IMeterFactory Meters => Services.GetRequiredService<IMeterFactory>();
+
         public void Dispose()
         {
             Cache.Dispose();

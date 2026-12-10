@@ -90,6 +90,17 @@ receiving fixes there. Every package in this repository moves together.
   "off" and is now an error. An invalid value stops the host; an invalid reload is rejected with a
   logged error (event 1101) and the previous values stay in force, so a bad `appsettings.json` edit
   cannot break sign-in.
+- Metrics and log events for the session token cache and the circuit re-check, on the
+  meter `Zonit.Extensions.Website` (through `IMeterFactory`): `zonit.website.session_cache.lookups`
+  `{lookup}` with `zonit.session_cache.result` (hit/miss), `zonit.website.session_cache.invalidations`
+  `{invalidation}` with `zonit.session_cache.invalidation.kind` (token/user), and
+  `zonit.website.circuit.refreshes` `{refresh}` with `zonit.circuit.refresh.outcome`
+  (updated/unchanged/signed_out/ignored/failed) and `error.type` on failed. No refresh-duration
+  histogram (`http.server.request.duration` has it, `http.route` = `/_blazor/refresh`) and no
+  `ActivitySource` (the request's server span already brackets the lookup). Log events are
+  `[LoggerMessage]`-generated with stable ids 1101–1135 and never carry a token. Each measurement
+  checks `Enabled` and passes a constant tag; a cache hit still allocates 0 bytes, with or without a
+  listener. See "Observability" in `.zonit/extensions/auth/auth.md`.
 - Static assets no longer call `IAuthSource`: the `"Zonit"` scheme returns `NoResult` without a
   lookup for `MapStaticAssets` endpoints that carry no authorization metadata and are not covered by
   a fallback policy. Every page, API and hook-served file still authenticates.

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Zonit.Extensions.Website.Authentication;
 
 namespace Zonit.Extensions.Website;
 
@@ -23,7 +24,7 @@ internal sealed partial class SessionAuthenticationOptionsValidator : IValidateO
 /// <see cref="Authentication.SessionIdentityCache.Settings"/>). This entry is how an operator learns that
 /// an edit to <c>appsettings.json</c> did not take.</para>
 /// </remarks>
-internal sealed partial class SessionAuthenticationOptionsValidation(ILogger<SessionAuthenticationOptionsValidation> logger)
+internal sealed class SessionAuthenticationOptionsValidation(ILogger<SessionAuthenticationOptionsValidation> logger)
     : IValidateOptions<SessionAuthenticationOptions>
 {
     private static readonly SessionAuthenticationOptionsValidator Generated = new();
@@ -32,16 +33,10 @@ internal sealed partial class SessionAuthenticationOptionsValidation(ILogger<Ses
     {
         var result = Generated.Validate(name, options);
         if (result.Failed)
-            SessionOptionsRejected(logger, SessionAuthenticationOptions.SectionName, result.FailureMessage);
+            SessionAuthenticationLog.SessionOptionsRejected(logger, SessionAuthenticationOptions.SectionName, result.FailureMessage);
 
         return result;
     }
-
-    [LoggerMessage(
-        EventId = 1101,
-        Level = LogLevel.Error,
-        Message = "Rejected the {Section} options: {Failures} At startup the host stops; on a reload the previous values stay in force.")]
-    private static partial void SessionOptionsRejected(ILogger logger, string section, string failures);
 }
 
 /// <summary>

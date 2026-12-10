@@ -26,6 +26,12 @@ internal static class SessionAuthenticationSetup
         services.TryAddEnumerable(ServiceDescriptor.Singleton<
             IOptionsChangeTokenSource<SessionAuthenticationOptions>, SessionAuthenticationChangeTokenSource>());
 
+        // Meter "Zonit.Extensions.Website" and source-generated logs. Both registrations are
+        // idempotent; a web host already has them.
+        services.AddLogging();
+        services.AddMetrics();
+        services.TryAddSingleton<SessionAuthenticationMetrics>();
+
         // Holds its own bounded MemoryCache rather than the app's IMemoryCache (see the remarks
         // on SessionIdentityCache), so nothing else needs registering.
         services.TryAddSingleton<SessionIdentityCache>();

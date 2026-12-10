@@ -162,6 +162,15 @@ parameterless one.
   `AuthenticationStateProvider` takes the answer — a revoked session signs the tab out, a changed role
   re-renders `<AuthorizeView>`; an `IAuthSource` that throws (store down) signs nobody out — the tab
   reconnects once the store answers. Details in `.zonit/extensions/auth/auth.md`.
+- **Metrics and log events for the session cache and the circuit re-check.** Meter
+  `Zonit.Extensions.Website`: `zonit.website.session_cache.lookups` (`{lookup}`,
+  `zonit.session_cache.result` = hit/miss), `zonit.website.session_cache.invalidations`
+  (`{invalidation}`, `zonit.session_cache.invalidation.kind` = token/user) and
+  `zonit.website.circuit.refreshes` (`{refresh}`, `zonit.circuit.refresh.outcome` =
+  updated/unchanged/signed_out/ignored/failed, plus `error.type` on failed). No `ActivitySource`: the
+  refresh request's own server span already covers the `IAuthSource` call. Source-generated log events
+  1101–1135, never with a token. Free when nobody listens. See "Observability" in
+  `.zonit/extensions/auth/auth.md`.
 - **Antiforgery under .NET 11** — unchanged with `AntiForgery = true`; the new header-based CSRF
   middleware only matters when it is off (root Site: header-only protection; sub-mounted Site: form
   posts fail as before). See `.zonit/extensions/website/hosting.md`.

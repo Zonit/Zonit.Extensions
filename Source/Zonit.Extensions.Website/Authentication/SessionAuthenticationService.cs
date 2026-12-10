@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.Logging;
 using Zonit.Extensions.Auth;
 using Zonit.Extensions.Auth.Repositories;
 
@@ -34,21 +35,45 @@ namespace Zonit.Extensions.Website.Authentication;
 /// <para><b>Threading.</b> The host calls in from SignalR, not from the circuit's dispatcher. Once
 /// <see cref="CircuitDispatcherCapture"/> has seen the circuit open, the repository is updated on
 /// the dispatcher, so <c>OnChange</c> subscribers may render directly.</para>
+///
+/// <para><b>Observability.</b> Every host state after the first one — a circuit authentication
+/// refresh or a reconnect; the host does not say which — is counted on
+/// <c>zonit.website.circuit.refreshes</c> with its outcome (updated, unchanged, signed_out,
+/// ignored) and logged (events 1131–1135). The first one is the circuit starting, not a re-check.
+/// "Updated" is a change the repository reported: it raises <c>OnChange</c> only when the name,
+/// roles or permissions differ.</para>
+///
+/// <para>An explicit constructor rather than a primary one: it subscribes to an event, a side effect
+/// that belongs in a constructor body, not in a field initializer.</para>
 /// </remarks>
 internal sealed class SessionAuthenticationService : AuthenticationStateProvider,
     IHostEnvironmentAuthenticationStateProvider, IDisposable
 {
     private readonly IAuthenticatedProvider _authenticated;
     private readonly IAuthenticatedRepository _repository;
+    private readonly SessionAuthenticationMetrics _metrics;
+    private readonly ILogger _logger;
     private readonly Lock _gate = new();
 
     private SynchronizationContext? _dispatcher;
     private Identity? _host;
+    private int _changes;
 
-    public SessionAuthenticationService(IAuthenticatedProvider authenticated, IAuthenticatedRepository repository)
+    public SessionAuthenticationService(
+        IAuthenticatedProvider authenticated,
+        IAuthenticatedRepository repository,
+        SessionAuthenticationMetrics metrics,
+        ILogger<SessionAuthenticationService> logger)
     {
+        ArgumentNullException.ThrowIfNull(authenticated);
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentNullException.ThrowIfNull(metrics);
+        ArgumentNullException.ThrowIfNull(logger);
+
         _authenticated = authenticated;
         _repository = repository;
+        _metrics = metrics;
+        _logger = logger;
         _authenticated.OnChange += HandleIdentityChanged;
     }
 
@@ -94,9 +119,16 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
         {
             state = await authenticationStateTask.ConfigureAwait(false);
         }
-        catch
+        catch (Exception error)
         {
             // A host that could not authenticate has nothing to say.
+            bool reauthentication;
+            lock (_gate)
+                reauthentication = _host is not null;
+
+            if (reauthentication)
+                _metrics.CircuitRefreshed(CircuitRefreshOutcome.Ignored);
+            SessionAuthenticationLog.HostStateFailed(_logger, error);
             return;
         }
 
@@ -124,11 +156,13 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
         var incoming = IdentityClaimsBuilder.Read(state.User);
         var current = _repository.Current;
         Identity? next;
+        bool first;
 
         lock (_gate)
         {
             var previous = _host;
             _host = incoming;
+            first = previous is null;
 
             if (previous is not { } host)
                 next = current.HasValue ? null : incoming;           // first word: fill only while empty
@@ -140,15 +174,61 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
                 next = current.HasValue ? Identity.Empty : null;      // revoked, or another user: sign out
         }
 
+        var changes = Volatile.Read(ref _changes);
         if (next is { } identity)
             _repository.Initialize(identity);                         // raises OnChange only on a change
+
+        if (!first)
+            Report(current, incoming, next, changed: Volatile.Read(ref _changes) != changes);
+    }
+
+    /// <summary>Counts and logs what a re-authentication did to the circuit's identity.</summary>
+    private void Report(Identity current, Identity incoming, Identity? next, bool changed)
+    {
+        if (next is not { } applied)
+        {
+            if (!current.HasValue && !incoming.HasValue)
+            {
+                _metrics.CircuitRefreshed(CircuitRefreshOutcome.Unchanged);    // still anonymous
+                return;
+            }
+
+            _metrics.CircuitRefreshed(CircuitRefreshOutcome.Ignored);
+            SessionAuthenticationLog.CircuitIdentityLeftAlone(_logger, current.HasValue
+                ? "the app set it inside the circuit, so it is not the connection's to change"
+                : "an anonymous circuit is never signed in by its connection");
+            return;
+        }
+
+        if (!applied.HasValue)
+        {
+            _metrics.CircuitRefreshed(CircuitRefreshOutcome.SignedOut);
+            if (incoming.HasValue)
+                SessionAuthenticationLog.CircuitSignedOutUserChanged(_logger, current.Id, incoming.Id);
+            else
+                SessionAuthenticationLog.CircuitSignedOutSessionGone(_logger, current.Id);
+            return;
+        }
+
+        if (changed)
+        {
+            _metrics.CircuitRefreshed(CircuitRefreshOutcome.Updated);
+            SessionAuthenticationLog.CircuitIdentityUpdated(_logger, applied.Id);
+        }
+        else
+        {
+            _metrics.CircuitRefreshed(CircuitRefreshOutcome.Unchanged);
+        }
     }
 
     private AuthenticationState CreateState()
         => new(IdentityClaimsBuilder.BuildPrincipal(_authenticated.Current));
 
     private void HandleIdentityChanged()
-        => NotifyAuthenticationStateChanged(Task.FromResult(CreateState()));
+    {
+        Interlocked.Increment(ref _changes);
+        NotifyAuthenticationStateChanged(Task.FromResult(CreateState()));
+    }
 
     public void Dispose()
     {
