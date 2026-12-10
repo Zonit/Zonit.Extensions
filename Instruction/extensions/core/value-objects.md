@@ -157,6 +157,12 @@ drive (`C:\x`) is a relative reference on every OS, kept as written. `System.Uri
 `Url` does neither (since 11.0), so such a value never passes `allowRelative: false`. Write
 `file:///C:/x` when you mean a file URL.
 
+Two `Url`s are equal when their scheme and host match without regard to case and everything else —
+user info, path, query, fragment — matches exactly (since 11.0; before, the whole string compared
+case-insensitively): `https://Example.com/a == https://example.com/a`, but
+`https://example.com/A != https://example.com/a`, and `/Payments != /payments`. `CompareTo` and
+`GetHashCode` follow the same rule.
+
 `Culture` resolves a name through the runtime's cached list of predefined cultures
 (`CultureInfo.GetCultureInfo(name, predefinedOnly: true)`), so `"pl-PL"`, `"pl-pl"` and `"zh-Hans-CN"`
 are accepted and canonicalised without building a `CultureInfo`. A name the runtime does not list is

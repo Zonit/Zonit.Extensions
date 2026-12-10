@@ -54,6 +54,14 @@ receiving fixes there. Every package in this repository moves together.
   `SaveChanges`. A row read from a `Url` column always fits; a longer URL that an earlier version wrote
   somewhere else (a JSON document, a wider column you configured) now reads as `Url.Empty` — a long
   `data:` URL, for example.
+- **Breaking: `Url` equality is case-sensitive outside the scheme and host.** `Equals`, `==`,
+  `GetHashCode` and `CompareTo` compared the whole URL with `OrdinalIgnoreCase`, so
+  `https://example.com/Reports` and `/reports` were one URL, though most servers answer them as two
+  (and a signed query string must match exactly). Now the scheme and the host (with its port) compare
+  without case, as RFC 3986 defines them, and the user info, path, query and fragment exactly — for a
+  relative URL that is all of it, apart from the host of a protocol-relative one. A `HashSet<Url>` or a
+  dictionary key that relied on the old rule now keeps both spellings; `CompareTo` returns 0 exactly
+  when `Equals` is true.
 
 ### Website
 

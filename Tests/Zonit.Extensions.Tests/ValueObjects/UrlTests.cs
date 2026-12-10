@@ -86,6 +86,46 @@ public class UrlTests
         Assert.Equal("https://example.com/shop/cart?id=1", url.Value);
     }
 
+    // ===== Equality =====
+
+    [Theory]
+    [InlineData("https://Example.COM/a", "https://example.com/a")]
+    [InlineData("HTTPS://example.com/a?b=1", "https://example.com/a?b=1")]
+    [InlineData("https://example.com:8080/a", "https://EXAMPLE.com:8080/a")]
+    [InlineData("//CDN.example.com/lib.js", "//cdn.example.com/lib.js")]
+    public void Scheme_and_host_compare_without_case(string left, string right)
+    {
+        Url a = left, b = right;
+
+        Assert.True(a == b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.Equal(0, a.CompareTo(b));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/Reports", "https://example.com/reports")]
+    [InlineData("https://example.com/a?Id=1", "https://example.com/a?id=1")]
+    [InlineData("https://example.com/a#Top", "https://example.com/a#top")]
+    [InlineData("https://User@example.com/", "https://user@example.com/")]
+    [InlineData("/Payments", "/payments")]
+    [InlineData("//cdn.example.com/Lib.js", "//cdn.example.com/lib.js")]
+    public void Path_query_fragment_and_user_info_compare_exactly(string left, string right)
+    {
+        Url a = left, b = right;
+
+        Assert.True(a != b);
+        Assert.NotEqual(0, a.CompareTo(b));
+        Assert.Equal(Math.Sign(a.CompareTo(b)), -Math.Sign(b.CompareTo(a)));
+    }
+
+    [Fact]
+    public void Urls_differing_only_in_path_case_are_two_entries_in_a_set()
+    {
+        var set = new HashSet<Url> { "https://example.com/A", "https://example.com/a", "https://EXAMPLE.com/a" };
+
+        Assert.Equal(2, set.Count);
+    }
+
     // ===== MaxLength =====
 
     private const string Origin = "https://example.com/";

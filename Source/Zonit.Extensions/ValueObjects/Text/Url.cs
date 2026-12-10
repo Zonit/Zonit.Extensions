@@ -310,16 +310,105 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
         url.Uri ?? throw new InvalidOperationException("Cannot convert empty Url to Uri.");
 
     /// <inheritdoc />
-    public readonly bool Equals(Url other)
-    {
-        return string.Equals(Value, other.Value, StringComparison.OrdinalIgnoreCase);
-    }
+    /// <remarks>
+    /// The scheme and the host (with its port) compare without regard to case, as RFC 3986 says they
+    /// are; the user info, path, query and fragment compare exactly: <c>https://Example.com/a</c> equals
+    /// <c>https://example.com/a</c>, but not <c>https://example.com/A</c>. A relative URL has no host,
+    /// so all of it compares exactly — except the host of a protocol-relative one (<c>//cdn.example.com/x</c>).
+    /// </remarks>
+    public readonly bool Equals(Url other) => Compare(Value, other.Value) == 0;
 
     /// <inheritdoc />
     public override readonly bool Equals(object? obj) => obj is Url other && Equals(other);
 
     /// <inheritdoc />
-    public override readonly int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(Value);
+    public override readonly int GetHashCode()
+    {
+        var value = Value;
+        var parts = Parts.Of(value);
+
+        return HashCode.Combine(
+            string.GetHashCode(parts.Scheme(value), StringComparison.OrdinalIgnoreCase),
+            string.GetHashCode(parts.UserInfo(value), StringComparison.Ordinal),
+            string.GetHashCode(parts.Host(value), StringComparison.OrdinalIgnoreCase),
+            string.GetHashCode(parts.Rest(value), StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Orders by scheme, user info, host and the rest in turn, each with the case rule of
+    /// <see cref="Equals(Url)"/>, so <c>Compare(x, y) == 0</c> exactly when <c>x</c> equals <c>y</c>.
+    /// </summary>
+    private static int Compare(string x, string y)
+    {
+        if (ReferenceEquals(x, y))
+            return 0;
+
+        var px = Parts.Of(x);
+        var py = Parts.Of(y);
+
+        var result = px.Scheme(x).CompareTo(py.Scheme(y), StringComparison.OrdinalIgnoreCase);
+        if (result == 0)
+            result = px.UserInfo(x).CompareTo(py.UserInfo(y), StringComparison.Ordinal);
+        if (result == 0)
+            result = px.Host(x).CompareTo(py.Host(y), StringComparison.OrdinalIgnoreCase);
+        if (result == 0)
+            result = px.Rest(x).CompareTo(py.Rest(y), StringComparison.Ordinal);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Where the stored form splits: <c>scheme:</c> | <c>//user@</c> | <c>host:port</c> | <c>/path?query#fragment</c>.
+    /// Each boundary is found by a delimiter (<c>:</c>, <c>/</c>, <c>?</c>, <c>#</c>, <c>@</c>), never by a
+    /// letter, so two values that differ only in case always split at the same places.
+    /// </summary>
+    private readonly record struct Parts(int SchemeEnd, int HostStart, int HostEnd)
+    {
+        public ReadOnlySpan<char> Scheme(string value) => value.AsSpan(0, SchemeEnd);
+
+        public ReadOnlySpan<char> UserInfo(string value) => value.AsSpan(SchemeEnd, HostStart - SchemeEnd);
+
+        public ReadOnlySpan<char> Host(string value) => value.AsSpan(HostStart, HostEnd - HostStart);
+
+        public ReadOnlySpan<char> Rest(string value) => value.AsSpan(HostEnd);
+
+        public static Parts Of(string value)
+        {
+            var schemeEnd = SchemeLength(value);
+
+            if (!value.AsSpan(schemeEnd).StartsWith("//", StringComparison.Ordinal))
+                return new Parts(schemeEnd, schemeEnd, schemeEnd); // no authority: everything after the scheme is exact
+
+            var authorityStart = schemeEnd + 2;
+            var authorityLength = value.AsSpan(authorityStart).IndexOfAny('/', '?', '#');
+            var authorityEnd = authorityLength < 0 ? value.Length : authorityStart + authorityLength;
+
+            // "//" and the user info ("user:password@") compare exactly; the host and port without case.
+            var at = value.AsSpan(authorityStart, authorityEnd - authorityStart).LastIndexOf('@');
+            var hostStart = at < 0 ? authorityStart : authorityStart + at + 1;
+
+            return new Parts(schemeEnd, hostStart, authorityEnd);
+        }
+
+        /// <summary>Length of a leading RFC 3986 scheme with its colon (<c>"https:"</c> = 6), or 0.</summary>
+        private static int SchemeLength(string value)
+        {
+            if (value.Length == 0 || !char.IsAsciiLetter(value[0]))
+                return 0;
+
+            for (var i = 1; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (c == ':')
+                    return i + 1;
+
+                if (!char.IsAsciiLetterOrDigit(c) && c is not ('+' or '-' or '.'))
+                    return 0;
+            }
+
+            return 0;
+        }
+    }
 
     /// <summary>
     /// Compares two URLs for equality.
@@ -332,7 +421,8 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     public static bool operator !=(Url left, Url right) => !left.Equals(right);
 
     /// <inheritdoc />
-    public readonly int CompareTo(Url other) => string.Compare(Value, other.Value, StringComparison.OrdinalIgnoreCase);
+    /// <remarks>Uses the case rules of <see cref="Equals(Url)"/>: zero exactly when the two are equal.</remarks>
+    public readonly int CompareTo(Url other) => Compare(Value, other.Value);
 
     /// <summary>
     /// Compares two URLs for less than.
