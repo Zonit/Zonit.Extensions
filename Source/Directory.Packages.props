@@ -95,6 +95,13 @@
       is, so an app that registers its own implementation pays nothing extra.
     -->
     <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="11.1.0" />
+    <!--
+      Zonit.Extensions.Website only: SiteOptions.AutoPause (AddAutoPause on the Razor components
+      endpoint). Ships the extension method and the JS initializer that pauses a hidden tab's
+      circuit; the initializer is a no-op unless the switch is on. Same servicing band as the
+      shared framework.
+    -->
+    <PackageVersion Include="Microsoft.AspNetCore.Components.Server.AutoPause" Version="11.0.1" />
   </ItemGroup>
   <!-- .NET 10.0 specific dependencies (currently none) -->
 </Project>

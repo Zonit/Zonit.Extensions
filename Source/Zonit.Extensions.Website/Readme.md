@@ -160,6 +160,9 @@ parameterless one.
   role re-renders `<AuthorizeView>`. The .NET 11 built-in circuit authentication refresh does not apply
   to the Session scheme (no ticket lifetime, custom `AuthenticationStateProvider`) — details in
   `.zonit/extensions/auth/auth.md`.
+- **`SiteOptions.AutoPause`** — opt-in .NET 11 automatic pause of a hidden tab's Interactive Server
+  circuit (`o.AutoPause.Enabled = true`, `o.AutoPause.HiddenDelay`). See
+  `.zonit/extensions/website/hosting.md`.
 - **JS initializers load on prefixed Sites.** `blazor.web.js` imports an RCL's `*.lib.module.js` by
   its fingerprinted path relative to `<base href="/pl/">`, which 404s and stopped Blazor from
   starting; the rooted import map now maps that path to the mount. See

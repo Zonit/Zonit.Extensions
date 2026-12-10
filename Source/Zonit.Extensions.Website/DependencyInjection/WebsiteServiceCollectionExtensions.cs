@@ -749,7 +749,22 @@ public static class WebsiteServiceCollectionExtensions
                 // "Microsoft.AspNetCore.Components.WebAssembly.Server" and call
                 // AddInteractiveWebAssemblyRenderMode() themselves via SiteOptions.MapEndpoints.
                 if (site.Mode is WebsiteMode.Server or WebsiteMode.Auto)
+                {
                     razor.AddInteractiveServerRenderMode();
+
+                    // Endpoint metadata, read by BrowserOptions.GetBrowserOptions per request and
+                    // merged with any <ConfigureBrowser> the shell renders. Not added when off, so a
+                    // Site that never opts in emits exactly what it did before.
+                    if (site.AutoPause.Enabled)
+                    {
+                        var hiddenDelay = site.AutoPause.HiddenDelay;
+                        razor.WithBrowserOptions(browser => browser.AddAutoPause(pause =>
+                        {
+                            if (hiddenDelay is { } delay)
+                                pause.HiddenDelay = delay;
+                        }));
+                    }
+                }
 
                 if (assemblies.Length > 0)
                     razor.AddAdditionalAssemblies(assemblies);

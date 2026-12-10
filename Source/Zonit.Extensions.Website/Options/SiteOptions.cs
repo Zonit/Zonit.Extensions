@@ -193,6 +193,21 @@ public class SiteOptions
     /// </summary>
     public Verification.VerificationOptions Verification { get; } = new();
 
+    /// <summary>
+    /// .NET 11 automatic circuit pause: an Interactive Server circuit whose browser tab stays
+    /// hidden for <see cref="AutoPauseOptions.HiddenDelay"/> is paused, releasing its server
+    /// memory and connection, and resumed when the tab is shown again. Off by default.
+    /// </summary>
+    /// <remarks>
+    /// <code>
+    /// o.AutoPause.Enabled     = true;
+    /// o.AutoPause.HiddenDelay = TimeSpan.FromMinutes(5);   // default: the framework's 2 minutes
+    /// </code>
+    /// Applies only when <see cref="Mode"/> is <see cref="WebsiteMode.Server"/> or
+    /// <see cref="WebsiteMode.Auto"/>; other modes have no server circuit to pause.
+    /// </remarks>
+    public AutoPauseOptions AutoPause { get; } = new();
+
     // robots.txt, sitemap.xml and llms.txt are configured through SiteOptions.Indexing(...) in
     // Zonit.Extensions.Website.Sitemaps — one tree, because the three files have to agree with
     // each other and the kernel cannot enforce that from one of them.
