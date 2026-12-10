@@ -98,7 +98,9 @@ asset.IsImage; asset.IsVideo; asset.IsAudio; asset.IsDocument; asset.IsText;
 
 `Md5` and `VerifyMd5` exist but are `[Obsolete]` with diagnostic id **`ZONIT0001`** — MD5 is
 cryptographically broken and they are retained only for legacy ETag interop. Use `Sha256` /
-`VerifyHash(expected)`.
+`VerifyHash(expected)`. Since 11.0 the MD5 is computed on first read (by `Md5`, `VerifyMd5`,
+`ToStorageBytes` or the JSON writer) rather than by every constructor, so an asset nobody asks for it
+costs one hash pass (SHA-256), not two.
 
 ### Signature-first MIME resolution
 

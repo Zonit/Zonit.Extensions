@@ -73,7 +73,12 @@ public readonly partial struct Asset : IEquatable<Asset>
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly byte[]? _data;
     private readonly string? _sha256;
-    private readonly string? _md5;
+
+    // MD5 is computed on first read (Md5, VerifyMd5, ToStorageBytes, JSON), not by the constructors:
+    // it is obsolete, and a second full pass over up to MaxSize bytes on every upload paid for a hash
+    // most callers never read. A readonly struct cannot cache in itself, so a small box shared by its
+    // copies holds the value; the payload behind it never changes.
+    private readonly LazyMd5? _md5;
 
     #region Core Properties
 
@@ -127,7 +132,8 @@ public readonly partial struct Asset : IEquatable<Asset>
     public string Sha256 => _sha256 ?? string.Empty;
 
     /// <summary>
-    /// MD5 hash of the file data (Base64 encoded). Computed once at creation.
+    /// MD5 hash of the file data (Base64 encoded). Computed on first read (since 11.0; it used to be
+    /// computed by every constructor) and then kept, or read from storage as written.
     /// </summary>
     /// <remarks>
     /// <para><b>Do not use this for integrity or security checks.</b> MD5 is
@@ -138,7 +144,7 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// removed in a future major version (audit AUDIT_2026_05 §11.1).</para>
     /// </remarks>
     [Obsolete("MD5 is cryptographically broken. Use Sha256 for integrity / deduplication; keep Md5 only for legacy interop (e.g. S3 ETag).", error: false, DiagnosticId = "ZONIT0001")]
-    public string Md5 => _md5 ?? string.Empty;
+    public string Md5 => _md5?.Value ?? string.Empty;
 
     /// <summary>
     /// SHA256 hash alias for backward compatibility.
@@ -305,9 +311,9 @@ public readonly partial struct Asset : IEquatable<Asset>
         CreatedAt = createdAt ?? DateTime.UtcNow;
         Size = size;
 
-        // Compute hashes once (small - ~44 bytes each)
+        // SHA-256 now (it is the identity and integrity hash); MD5 only if someone reads it.
         _sha256 = ComputeSha256(data);
-        _md5 = ComputeMd5(data);
+        _md5 = new LazyMd5(data, stored: null);
 
         // Detect signature from magic bytes (small - enum)
         Signature = DetectSignatureFromData(data);
@@ -374,7 +380,7 @@ public readonly partial struct Asset : IEquatable<Asset>
         CreatedAt = createdAt;
 
         _sha256 = ComputeSha256(data);
-        _md5 = ComputeMd5(data);
+        _md5 = new LazyMd5(data, stored: null);
 
         // Detect signature (small - enum)
         Signature = DetectSignatureFromData(data);
@@ -417,7 +423,7 @@ public readonly partial struct Asset : IEquatable<Asset>
         Signature = signature;
         CreatedAt = createdAt;
         _sha256 = string.IsNullOrEmpty(sha256) ? ComputeSha256(data) : sha256;
-        _md5 = string.IsNullOrEmpty(md5) ? ComputeMd5(data) : md5;
+        _md5 = new LazyMd5(data, stored: string.IsNullOrEmpty(md5) ? null : md5);
         // Note: Base64 and DataUrl are computed on-demand (properties)
     }
 
@@ -438,6 +444,17 @@ public readonly partial struct Asset : IEquatable<Asset>
 
     private static string ComputeMd5(byte[] data)
         => data.Length > 0 ? Convert.ToBase64String(MD5.HashData(data)) : string.Empty;
+
+    /// <summary>
+    /// The MD5 of a payload, computed on first read. Two threads reading at once may both compute it;
+    /// they get the same string, so the race is harmless.
+    /// </summary>
+    private sealed class LazyMd5(byte[] data, string? stored)
+    {
+        private string? _value = stored;
+
+        public string Value => _value ??= ComputeMd5(data);
+    }
 
     private static FileName GenerateFileName(MimeType mimeType)
     {

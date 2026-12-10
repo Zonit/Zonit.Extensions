@@ -154,6 +154,9 @@ receiving fixes there. Every package in this repository moves together.
   skips only seconds that cannot match, so the same candidates reach the DST resolution in the same
   order; an oracle test runs the preview.30 search side by side on 21 rules × 5 zones (Warsaw, New York,
   Lord Howe, UTC, Kathmandu) around their 2026 changes, and the preview.30 DST tests still pass.
+- `Asset` computes its (obsolete) MD5 on first read — `Md5`, `VerifyMd5`, `ToStorageBytes`, the JSON
+  writer — instead of in every constructor, so creating an asset hashes its payload once (SHA-256), not
+  twice. Copies of an `Asset` share the computed value; a hash read from storage is kept as before.
 
 ### Website
 
