@@ -1,6 +1,6 @@
 namespace Zonit.Extensions.Tests;
 
-/// <summary>Proves the test project builds and runs against the net10.0 packages.</summary>
+/// <summary>Proves the test project builds and runs against the net11.0 packages.</summary>
 public class SmokeTests
 {
     [Fact]
@@ -13,6 +13,6 @@ public class SmokeTests
     }
 
     [Fact]
-    public void Runs_on_net10()
-        => Assert.Equal(10, Environment.Version.Major);
+    public void Runs_on_net11()
+        => Assert.Equal(11, Environment.Version.Major);
 }
