@@ -17,9 +17,12 @@ New value objects in `Zonit.Extensions`.
 - `Percent` value object (`Zonit.Extensions`): a percentage in percent units (`23.5` = 23.5 %, no range
   check), rounded to 4 decimals; `Ratio`/`PerMille`/`BasisPoints` and `FromRatio`/`FromPerMille`/
   `FromBasisPoints`; `Of`/`AddTo` on `decimal`, `Price` (never builds a negative `Price` — throws) and
-  `Money`; `Change`/`Share` return `Empty` instead of dividing by zero, and `Empty` is distinct from
-  `Zero`. Formats with the culture's percent pattern without multiplying by 100 (`G`, `Pn`, signed
-  `Sn`); JSON is a number. Column constants `Precision`/`Scale` for `decimal(18,4)`, mapped by
+  `Money`. Numeric semantics like `Price`/`Money`: `default(Percent)` is `Percent.Zero` and there is no
+  `Empty`/`HasValue`; an absent percentage is `Percent?` (null — a VAT-exempt item — stays apart from
+  0 % in a NULL column and in JSON), and `Change`/`Share` return a null `Percent?` instead of dividing by
+  zero. Formats with the culture's percent pattern without multiplying by 100 (`G`, `Pn`, signed
+  `Sn`); JSON is a number, and `null` read into a non-nullable `Percent` is `Zero`, as for `Price`.
+  Blank text does not bind to a `Percent` (`Percent is required.`); a `Percent?` binds it as null. Column constants `Precision`/`Scale` for `decimal(18,4)`, mapped by
   `Zonit.Extensions.Databases` 1.1.5 (`net10.0`) and 11.0. Guide: `percent.md`.
 - `Slug` value object (`Zonit.Extensions`): a validated slug for stored keys and references —
   `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 120 chars (`MaxLength`), checked with a character loop. It never

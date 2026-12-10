@@ -19,7 +19,6 @@ public class PercentTests
     {
         var vat = new Percent(23.5m);
 
-        Assert.True(vat.HasValue);
         Assert.Equal(23.5m, vat.Value);
         Assert.Equal(0.235m, vat.Ratio);
         Assert.Equal(235m, vat.PerMille);
@@ -69,27 +68,47 @@ public class PercentTests
         Assert.Equal(4, Percent.Scale);
     }
 
-    // ===== Empty =====
+    // ===== Zero, default and absence =====
 
     [Fact]
-    public void Empty_is_default_and_not_zero()
+    public void Default_is_zero()
     {
-        Assert.Equal(Percent.Empty, default);
-        Assert.False(Percent.Empty.HasValue);
-        Assert.True(Percent.Zero.HasValue);
-        Assert.NotEqual(Percent.Empty, Percent.Zero);
-        Assert.Equal(0m, Percent.Empty.Value);
-        Assert.Equal(0m, Percent.Empty.Ratio);
-        Assert.Equal(string.Empty, Percent.Empty.ToString());
+        Assert.Equal(Percent.Zero, default);
+        Assert.True(default(Percent) == Percent.Zero);
+        Assert.Equal(Percent.Zero, new Percent(0m));
+        Assert.Equal(Percent.Zero, new Percent(0.0000m));
+        Assert.Equal(Percent.Zero, new Percent(-0.00001m));   // rounds to zero, no negative zero
+        Assert.Equal(Percent.Zero.GetHashCode(), new Percent(0.00m).GetHashCode());
+
+        Assert.Equal(0m, default(Percent).Value);
+        Assert.Equal(0m, default(Percent).Ratio);
+        Assert.Equal(0m, default(Percent).BasisPoints);
+        Assert.Equal("0%", default(Percent).ToString(EnUs));
     }
 
     [Fact]
-    public void Applying_an_empty_percentage_throws()
+    public void Of_and_AddTo_on_default()
     {
-        Assert.Throws<InvalidOperationException>(() => Percent.Empty.Of(100m));
-        Assert.Throws<InvalidOperationException>(() => Percent.Empty.AddTo(100m));
-        Assert.Throws<InvalidOperationException>(() => Percent.Empty.Of(new Price(100m)));
-        Assert.Throws<InvalidOperationException>(() => Percent.Empty.AddTo(new Money(100m)));
+        Percent none = default;
+
+        Assert.Equal(0m, none.Of(100m));
+        Assert.Equal(100m, none.AddTo(100m));
+        Assert.Equal(Price.Zero, none.Of(new Price(100m)));
+        Assert.Equal(new Price(100m), none.AddTo(new Price(100m)));
+        Assert.Equal(Money.Zero, none.Of(new Money(-100m)));
+        Assert.Equal(new Money(-100m), none.AddTo(new Money(-100m)));
+    }
+
+    [Fact]
+    public void Absence_is_a_nullable_percent()
+    {
+        // VAT-exempt ("zw.") has no rate at all; a 0 % rate is a rate.
+        Percent? exempt = null;
+        Percent? zeroRated = Percent.Zero;
+
+        Assert.NotEqual(exempt, zeroRated);
+        Assert.Null(exempt?.Of(100m));
+        Assert.Equal(0m, zeroRated?.Of(100m));
     }
 
     // ===== Factories =====
@@ -118,18 +137,22 @@ public class PercentTests
     [InlineData(10, -10, "-200")]
     public void Change(double from, double to, string expected)
     {
-        var change = Percent.Change((decimal)from, (decimal)to);
+        Percent? change = Percent.Change((decimal)from, (decimal)to);
 
         Assert.True(change.HasValue);
-        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), change.Value);
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), change.Value.Value);
     }
 
     [Fact]
-    public void Change_from_zero_is_empty_not_a_division_by_zero()
+    public void Change_from_zero_is_null_not_a_division_by_zero()
     {
-        Assert.Equal(Percent.Empty, Percent.Change(0m, 5m));
-        Assert.Equal(Percent.Empty, Percent.Change(0m, 0m));
-        Assert.Equal(Percent.Empty, Percent.Change(new Price(0m), new Price(5m)));
+        Assert.Null(Percent.Change(0m, 5m));
+        Assert.Null(Percent.Change(0m, 0m));
+        Assert.Null(Percent.Change(0m, -5m));
+        Assert.Null(Percent.Change(new Price(0m), new Price(5m)));
+
+        // A zero change from a real base is 0 %, not null.
+        Assert.Equal(Percent.Zero, Percent.Change(5m, 5m));
     }
 
     [Theory]
@@ -139,13 +162,16 @@ public class PercentTests
     [InlineData(300, 100, "300")]
     [InlineData(-5, 10, "-50")]
     public void Share(double part, double whole, string expected)
-        => Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), Percent.Share((decimal)part, (decimal)whole).Value);
+        => Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), Percent.Share((decimal)part, (decimal)whole)?.Value);
 
     [Fact]
-    public void Share_of_zero_is_empty()
+    public void Share_of_zero_is_null()
     {
-        Assert.Equal(Percent.Empty, Percent.Share(5m, 0m));
-        Assert.Equal(Percent.Empty, Percent.Share(0m, 0m));
+        Assert.Null(Percent.Share(5m, 0m));
+        Assert.Null(Percent.Share(0m, 0m));
+
+        // Nothing of something is 0 %, not null.
+        Assert.Equal(Percent.Zero, Percent.Share(0m, 5m));
     }
 
     // ===== Of / AddTo =====
@@ -238,7 +264,7 @@ public class PercentTests
     public void TryCreate_rejects(string? input)
     {
         Assert.False(Percent.TryCreate(input, out var percent));
-        Assert.Equal(Percent.Empty, percent);
+        Assert.Equal(Percent.Zero, percent);
         Assert.False(Percent.IsValid(input));
     }
 
@@ -365,7 +391,7 @@ public class PercentTests
     public void Unsupported_formats_throw(string format)
     {
         Assert.Throws<FormatException>(() => new Percent(1m).ToString(format, EnUs));
-        Assert.Throws<FormatException>(() => Percent.Empty.ToString(format, EnUs));
+        Assert.Throws<FormatException>(() => default(Percent).ToString(format, EnUs));
     }
 
     [Fact]
@@ -375,7 +401,10 @@ public class PercentTests
 
         Assert.Equal("move -3.2%", string.Create(EnUs, $"move {change}"));
         Assert.Equal("move -3.20%", string.Create(EnUs, $"move {change:S2}"));
-        Assert.Equal("[]", string.Create(EnUs, $"[{Percent.Empty}]"));
+        Assert.Equal("[0%]", string.Create(EnUs, $"[{default(Percent)}]"));
+
+        Percent? none = null;
+        Assert.Equal("[]", string.Create(EnUs, $"[{none}]"));   // null formats as nothing, as for any T?
 
         Span<char> small = stackalloc char[3];
         Assert.False(change.TryFormat(small, out var written, "G", EnUs));
@@ -392,17 +421,17 @@ public class PercentTests
     // ===== Equality, ordering and arithmetic =====
 
     [Fact]
-    public void Ordering_puts_empty_first()
+    public void Ordering_and_equality_are_by_value()
     {
-        Percent[] values = [new(5m), Percent.Empty, new(-10m), Percent.Zero, new(250m)];
+        Percent[] values = [new(5m), default, new(-10m), new(250m)];
         Array.Sort(values);
 
-        Assert.Equal(new Percent[] { Percent.Empty, new(-10m), Percent.Zero, new(5m), new(250m) }, values);
-        Assert.True(new Percent(-10m) > Percent.Empty);
+        Assert.Equal(new Percent[] { new(-10m), Percent.Zero, new(5m), new(250m) }, values);
+        Assert.True(new Percent(-10m) < default(Percent));
         Assert.True(new Percent(3m) < new Percent(3.0001m));
         Assert.True(new Percent(3m) >= new Percent(3.00m));
         Assert.True(new Percent(23m) == new Percent(23.0m));
-        Assert.True(Percent.Empty != Percent.Zero);
+        Assert.True(new Percent(1m) != Percent.Zero);
     }
 
     [Fact]
@@ -412,9 +441,14 @@ public class PercentTests
         Assert.Equal(new Percent(1m), new Percent(23m) - new Percent(22m));
         Assert.Equal(new Percent(-3.2m), -new Percent(3.2m));
 
-        Assert.Equal(Percent.Empty, new Percent(23m) + Percent.Empty);
-        Assert.Equal(Percent.Empty, Percent.Empty - new Percent(1m));
-        Assert.Equal(Percent.Empty, -Percent.Empty);
+        Assert.Equal(new Percent(23m), new Percent(23m) + default(Percent));
+
+        // Lifted on Percent?: null in, null out.
+        Percent? none = null;
+        Percent? vat = new Percent(23m);
+        Assert.Null(vat + none);
+        Assert.Null(-none);
+        Assert.Equal(new Percent(24m), vat + new Percent(1m));
     }
 
     // ===== JSON =====
@@ -425,7 +459,7 @@ public class PercentTests
         Assert.Equal("23.5", JsonSerializer.Serialize(new Percent(23.5m)));
         Assert.Equal("-3.2", JsonSerializer.Serialize(new Percent(-3.2m)));
         Assert.Equal("0", JsonSerializer.Serialize(Percent.Zero));
-        Assert.Equal("null", JsonSerializer.Serialize(Percent.Empty));
+        Assert.Equal("0", JsonSerializer.Serialize(default(Percent)));
     }
 
     [Fact]
@@ -437,11 +471,50 @@ public class PercentTests
         Assert.Equal(new Percent(23.5m), JsonSerializer.Deserialize<Percent>("\"23,5 %\""));
         Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("0"));
 
-        Assert.Equal(Percent.Empty, JsonSerializer.Deserialize<Percent>("null"));
-        Assert.Equal(Percent.Empty, JsonSerializer.Deserialize<Percent>("true"));
-        Assert.Equal(Percent.Empty, JsonSerializer.Deserialize<Percent>("\"abc\""));
-        Assert.Equal(Percent.Empty, JsonSerializer.Deserialize<Percent>("1e40"));
-        Assert.Equal(Percent.Empty, JsonSerializer.Deserialize<Percent>("\"" + new string('1', 5000) + "\""));
+        // Like Price and Money: what is not a percentage reads as Zero into a non-nullable Percent.
+        Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("null"));
+        Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("true"));
+        Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("\"abc\""));
+        Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("1e40"));
+        Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("\"" + new string('1', 5000) + "\""));
+    }
+
+    public static TheoryData<JsonSerializerOptions> JsonOptions => new()
+    {
+        JsonSerializerOptions.Default,
+        new JsonSerializerOptions { Converters = { new ValueObjectJsonConverterFactory() } },
+    };
+
+    [Theory]
+    [MemberData(nameof(JsonOptions))]
+    public void Nullable_json_round_trips(JsonSerializerOptions options)
+    {
+        Assert.Equal("null", JsonSerializer.Serialize<Percent?>(null, options));
+        Assert.Equal("23.5", JsonSerializer.Serialize<Percent?>(new Percent(23.5m), options));
+        Assert.Equal("0", JsonSerializer.Serialize<Percent?>(Percent.Zero, options));
+
+        Assert.Null(JsonSerializer.Deserialize<Percent?>("null", options));
+        Assert.Equal(new Percent(23.5m), JsonSerializer.Deserialize<Percent?>("23.5", options));
+        Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent?>("0", options));
+        Assert.Equal(new Percent(23.5m), JsonSerializer.Deserialize<Percent?>("\"23,5 %\"", options));
+    }
+
+    private sealed record InvoiceLine(string Name, Percent? VatRate);
+
+    [Theory]
+    [MemberData(nameof(JsonOptions))]
+    public void Json_keeps_exempt_apart_from_zero_rated(JsonSerializerOptions options)
+    {
+        var exempt = new InvoiceLine("medical", null);
+        var zeroRated = new InvoiceLine("export", Percent.Zero);
+
+        var exemptJson = JsonSerializer.Serialize(exempt, options);
+        var zeroRatedJson = JsonSerializer.Serialize(zeroRated, options);
+
+        Assert.Equal("""{"Name":"medical","VatRate":null}""", exemptJson);
+        Assert.Equal("""{"Name":"export","VatRate":0}""", zeroRatedJson);
+        Assert.Equal(exempt, JsonSerializer.Deserialize<InvoiceLine>(exemptJson, options));
+        Assert.Equal(zeroRated, JsonSerializer.Deserialize<InvoiceLine>(zeroRatedJson, options));
     }
 
     private sealed record Rate(Percent Vat, Percent? Discount, string Name);
@@ -450,9 +523,13 @@ public class PercentTests
     public void Json_inside_an_object()
     {
         var rate = JsonSerializer.Deserialize<Rate>("""{"Vat":{"nested":[1,2]},"Discount":null,"Name":"x"}""")!;
-        Assert.Equal(Percent.Empty, rate.Vat);
+        Assert.Equal(Percent.Zero, rate.Vat);
         Assert.Null(rate.Discount);
         Assert.Equal("x", rate.Name);
+
+        var nulls = JsonSerializer.Deserialize<Rate>("""{"Vat":null,"Discount":null,"Name":"z"}""")!;
+        Assert.Equal(Percent.Zero, nulls.Vat);
+        Assert.Null(nulls.Discount);
 
         var json = JsonSerializer.Serialize(new Rate(new Percent(23m), new Percent(-5m), "y"));
         Assert.Equal("""{"Vat":23,"Discount":-5,"Name":"y"}""", json);
@@ -473,7 +550,7 @@ public class PercentTests
         Assert.Equal("23.5", converter.ConvertTo(null, EnUs, new Percent(23.5m), typeof(string)));
         Assert.Equal("23,5", converter.ConvertTo(null, PlPl, new Percent(23.5m), typeof(string)));
         Assert.Equal("-3,2", converter.ConvertTo(null, CultureInfo.GetCultureInfo("sv-SE"), new Percent(-3.2m), typeof(string)));
-        Assert.Equal(string.Empty, converter.ConvertTo(null, PlPl, Percent.Empty, typeof(string)));
+        Assert.Equal("0", converter.ConvertTo(null, PlPl, default(Percent), typeof(string)));
 
         foreach (var culture in new[] { EnUs, PlPl, DeDe, CultureInfo.GetCultureInfo("fa-IR"), CultureInfo.GetCultureInfo("sv-SE") })
         {
@@ -487,7 +564,23 @@ public class PercentTests
     {
         var converter = TypeDescriptor.GetConverter(typeof(Percent));
 
+        // Blank is not 0 %: like a decimal, a non-nullable Percent cannot be bound from nothing.
         Assert.Equal("Percent is required.", Assert.Throws<FormatException>(() => converter.ConvertFromInvariantString("")).Message);
         Assert.Equal("Percent is invalid.", Assert.Throws<FormatException>(() => converter.ConvertFromInvariantString("abc")).Message);
+    }
+
+    [Fact]
+    public void Nullable_TypeConverter_maps_blank_to_null()
+    {
+        var converter = TypeDescriptor.GetConverter(typeof(Percent?));
+        Assert.IsType<NullableConverter>(converter);
+
+        Assert.Null(converter.ConvertFrom(null, PlPl, ""));
+        Assert.Equal(new Percent(23.5m), converter.ConvertFrom(null, PlPl, "23,5"));
+        Assert.Equal(Percent.Zero, converter.ConvertFrom(null, PlPl, "0"));
+
+        Assert.Equal(string.Empty, converter.ConvertTo(null, PlPl, null, typeof(string)));
+        Assert.Equal("23,5", converter.ConvertTo(null, PlPl, (Percent?)new Percent(23.5m), typeof(string)));
+        Assert.Equal("Percent is invalid.", Assert.Throws<FormatException>(() => converter.ConvertFrom(null, PlPl, "abc")).Message);
     }
 }

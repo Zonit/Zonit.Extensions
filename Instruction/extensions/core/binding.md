@@ -40,7 +40,7 @@ builds its error message from them.
 | `IpAddress` | — | 45 | `IpAddress is invalid.` |
 | `UrlPath` | — | 2048 | `UrlPath is invalid.` |
 | `Culture` | — | — | `Culture is invalid.` |
-| `Percent` | — | — | `Percent is invalid.` |
+| `Percent` | — | — | `Percent is required.` (blank) / `Percent is invalid.` |
 | `Content` | — | — | `Content is required.` (blank only) |
 | `UrlSlug` | — | — | **never fails** |
 | `Url` | — | — | **never fails** |
@@ -54,9 +54,11 @@ header text with `UserAgent.FromHeader` instead of binding it.
 
 `Percent` uses `PercentTypeConverter`, a `ValueObjectTypeConverter<Percent>` with the same messages. It
 reads percent units with either decimal separator and an optional `%` (`"23,5 %"`), and its
-`ConvertTo(string)` writes the bare number with the culture's comma or dot (`"23,5"` in pl-PL) and `""`
-for `Percent.Empty` — so `<input @bind="Model.Vat" />` round-trips, and an unset field is not shown, or
-saved back, as 0 %.
+`ConvertTo(string)` writes the bare number with the culture's comma or dot (`"23,5"` in pl-PL), so
+`<input @bind="Model.Vat" />` round-trips. Blank text is **not** 0 %: into a `Percent` it is
+`Percent is required.`, as blank is an error for a `decimal`. For an optional field bind a `Percent?` —
+.NET's `NullableConverter` wraps `PercentTypeConverter`, turns blank into null and null back into an empty
+field, so a cleared VAT field is "no rate", never a silent 0 %.
 
 ### 2. Converters that can never fail
 

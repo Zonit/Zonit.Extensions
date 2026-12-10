@@ -91,10 +91,11 @@ Money.Zero.Value;   // 0m
 `FileSize` also uses `Zero`, but it *does* have `HasValue` (true when `Bytes > 0`). `Color`'s
 "nothing" is `Color.Transparent`, which equals `default(Color)`.
 
-`Percent` wraps a `decimal` too, but keeps "no value" apart from zero: `Percent.Empty` is
-`default(Percent)` with `HasValue` false, while `Percent.Zero` is 0 % and has a value — a 0 % VAT rate is
-not a missing one. `Percent.Change(0, x)` and `Percent.Share(x, 0)` return `Empty` rather than divide by
-zero. See `percent.md`.
+`Percent` follows `Price` and `Money`: `Percent.Zero` is `default(Percent)`, 0 %, and there is no `Empty`
+or `HasValue` — a number has no "empty". When a percentage can be absent, use `Percent?`: null is "there
+is none" (a VAT-exempt item), `Percent.Zero` is a real 0 % rate, and the two stay apart in a NULL column
+and in JSON. `Percent.Change(0, x)` and `Percent.Share(x, 0)` return a null `Percent?` rather than divide
+by zero. See `percent.md`.
 
 ## The strict path vs the safe path
 
@@ -184,7 +185,7 @@ setup, no `JsonSerializerOptions.Converters.Add`, no source-generator context of
 JsonSerializer.Serialize(new Title("Hello"));   // "Hello"
 JsonSerializer.Serialize(new Price(19.99m));    // 19.99   (a number, not a string)
 JsonSerializer.Serialize(Currency.PLN);         // "PLN"
-JsonSerializer.Serialize(new Percent(23.5m));   // 23.5    (a number; null for Percent.Empty)
+JsonSerializer.Serialize(new Percent(23.5m));   // 23.5    (a number; a null Percent? is null)
 ```
 
 Reads are **lenient by design** — a payload you do not control must not throw mid-deserialization:
@@ -251,10 +252,18 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
         .HasPrecision(19, 8);
 
     // Percent: decimal(18,4) from the type's own constants. The constructor never throws, so no
-    // lenient helper is needed; Empty is written as 0 — use Percent? for an optional rate.
+    // lenient helper is needed. One ValueConverter serves Percent and Percent? — a Percent? property
+    // gets a NULL column, no sentinel (see percent.md).
+    var percent = new ValueConverter<Percent, decimal>(v => v.Value, v => new Percent(v));
+
     modelBuilder.Entity<Article>()
-        .Property(a => a.Commission)
-        .HasConversion(v => v.Value, v => new Percent(v))
+        .Property(a => a.Commission)        // Percent
+        .HasConversion(percent)
+        .HasPrecision(Percent.Precision, Percent.Scale);
+
+    modelBuilder.Entity<Article>()
+        .Property(a => a.VatRate)           // Percent? — NULL = exempt, 0 = 0 %
+        .HasConversion(percent)
         .HasPrecision(Percent.Precision, Percent.Scale);
 
     // Schedule: fixed-width binary, sized from the static field (never a literal).

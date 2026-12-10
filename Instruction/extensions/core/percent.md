@@ -15,7 +15,7 @@ vat.ToString(enUs);                // "23%"
 
 Percent.Change(80m, 100m);         // +25 %
 Percent.Share(25m, 200m);          // 12.5 %
-Percent.Change(0m, 5m);            // Percent.Empty — never a division by zero
+Percent.Change(0m, 5m);            // null — Percent?, never a division by zero
 ```
 
 ## Read this first
@@ -30,10 +30,10 @@ Percent.Change(0m, 5m);            // Percent.Empty — never a division by zero
 - **Rounded to 4 decimal places on creation** (`Percent.Scale`), half away from zero, with trailing zeros
   dropped: `new Percent(23.50m)` is `23.5`, `Percent.Share(1, 3)` is `33.3333`. That is the scale of the
   `decimal(18,4)` column, so a value survives the database round trip unchanged.
-- **`Empty` is not 0 %.** `default(Percent)` is `Percent.Empty`, "no value"; `Percent.Zero` is 0 % and
-  `HasValue` is true. A 0 % VAT rate and a VAT-exempt item are different things. `Value`, `Ratio`,
-  `PerMille` and `BasisPoints` read 0 on `Empty` — test `HasValue` — but `Of` and `AddTo` throw
-  `InvalidOperationException`, because an absent rate has no portion.
+- **A number has no "empty".** Like `Price` and `Money`, `Percent` has `Zero` and no `Empty` or
+  `HasValue`: `default(Percent)` **is** `Percent.Zero`, 0 %. When a percentage can be absent, the type is
+  **`Percent?`** — null means "there is none", and it is a NULL column and a JSON `null`. See
+  [Absent or zero](#absent-or-zero).
 - **Formatting never multiplies by 100.** `23m.ToString("P0")` is `"2,300%"` in en-US;
   `new Percent(23m).ToString("P0")` is `"23%"`. Do not format `percent.Value` with `"P"`.
 
@@ -45,25 +45,58 @@ Percent.Change(0m, 5m);            // Percent.Empty — never a division by zero
 | `Percent.FromRatio(0.235m)` | 23.5 % (6 decimals of the ratio survive) |
 | `Percent.FromPerMille(5m)` | 0.5 % |
 | `Percent.FromBasisPoints(25m)` | 0.25 % |
-| `Percent.Change(from, to)` | `(to − from) / abs(from)`; `Empty` when `from` is 0 |
-| `Percent.Share(part, whole)` | `part / whole`; `Empty` when `whole` is 0 |
-| `Percent.TryCreate(string?, out Percent)` | `false`, `Empty` on bad text |
-| `Percent.TryParse(ReadOnlySpan<char>, null, out Percent)` | `false`, `Empty` |
+| `Percent.Change(from, to)` | `Percent?`: `(to − from) / abs(from)`; null when `from` is 0 |
+| `Percent.Share(part, whole)` | `Percent?`: `part / whole`; null when `whole` is 0 |
+| `Percent.TryCreate(string?, out Percent)` | `false` (and `Zero`) on bad text — test the result |
+| `Percent.TryParse(ReadOnlySpan<char>, null, out Percent)` | `false` (and `Zero`) |
 | `Percent.Parse(string / ReadOnlySpan<char>, null)` | `FormatException` |
 | `Percent.IsValid(string?)` | `false` |
 
 `Price` and `Money` convert implicitly to `decimal`, so `Percent.Change(oldPrice, newPrice)` works as is.
 
-### Change and Share return `Empty`, not a `TryX`
+### Change and Share return `Percent?`, not a `TryX`
 
-`Percent.Change(0m, x)` and `Percent.Share(x, 0m)` return `Percent.Empty`. `Empty` already is this
-type's "no value" — every consumer has to handle it anyway (`default(Percent)` is `Empty`) — and it flows
-on without a branch at each call site: it formats as `""`, serializes as `null`, and stays `Empty` through
-`+` and `-`. What it replaces is the usual `entry == 0 ? 0 : …`, which shows "0 %" — no change — when the
-truth is "no base to compare with". A `TryChange(out …)` would force a branch where most callers only
-display the value. When you need to act on it, test `HasValue`.
+`Percent.Change(0m, x)` and `Percent.Share(x, 0m)` return **null**: a change from nothing, or a share of
+nothing, has no percentage — and it is not 0 % either. What this replaces is the usual
+`entry == 0 ? 0 : …`, which shows "0 %" — no change — when the truth is "no base to compare with". The
+nullable flows on without a branch at each call site: `$"{change}"` prints nothing for null, it
+serializes as `null`, it fits a `Percent?` property or column, and the lifted `+`/`-` keep null. A
+`TryChange(out …)` would force a branch where most callers only display the value; when you do need to
+act on it, the compiler makes you handle null (`change ?? …`, `change is { } c`).
+
+```csharp
+Percent? move = Percent.Change(entry, last);
+var text = move?.ToString("S1", culture) ?? "—";
+```
 
 The base of a change is `|from|`, so a rise is positive even from a negative start: −10 → −5 is +50 %.
+
+## Absent or zero
+
+Model "there is none" with `Percent?` and 0 % with `Percent.Zero`. They are different facts:
+
+| Case | Property | Value | Column | JSON |
+|---|---|---|---|---|
+| VAT-exempt item ("zw.") — no rate at all | `Percent? VatRate` | `null` | `NULL` | `null` |
+| 0 % VAT (zero-rated export) | `Percent? VatRate` | `Percent.Zero` | `0` | `0` |
+| 23 % VAT | `Percent? VatRate` | `new Percent(23m)` | `23` | `23` |
+| A lead with no conversion progress yet | `Percent? ConversionProgress` | `null` | `NULL` | `null` |
+| A rate that always exists (a commission with a default of 0) | `Percent Commission` | `Percent.Zero` | `0`, `NOT NULL` | `0` |
+
+```csharp
+public sealed class InvoiceItem
+{
+    public Price    PriceNet { get; init; }
+    public Percent? VatRate  { get; init; }           // null = exempt, Zero = 0 %
+
+    public Price PriceTax   => VatRate is { } rate ? rate.Of(PriceNet) : Price.Zero;
+    public string VatLabel  => VatRate?.ToString() ?? "zw.";         // current culture
+}
+```
+
+`Of` and `AddTo` on `default(Percent)` are simply 0 % of the amount — `0` and the amount itself; there is
+nothing to throw about. On a `Percent?` use `?.` (`vat?.Of(net)` is null when there is no rate) or
+pattern-match as above.
 
 ## Units
 
@@ -108,18 +141,19 @@ keep 8 decimals and display 2.
 
 ## Equality, ordering, arithmetic
 
-Equality is by value (`new Percent(23m) == new Percent(23.0m)`); `Empty` equals only itself. Ordering is
-by value with `Empty` first, before any negative percentage.
+Equality and ordering are by value (`new Percent(23m) == new Percent(23.0m)`, `default(Percent) ==
+Percent.Zero`).
 
 `+` and `-` work in **percentage points** — 23 % + 2 % is 25 %, nothing compounds — and unary `-` negates.
-If either side is `Empty`, the result is `Empty`, like a lifted `decimal?`.
+On `Percent?` C# lifts them: null if either side is null.
 
 ## Formatting
 
 Culture-aware: the number uses the culture's separators, and the layout comes from
 `NumberFormatInfo.PercentPositivePattern` / `PercentNegativePattern`, with `PercentSymbol`,
 `NegativeSign` and `PositiveSign`. Where the pattern has a space, it is written as a **no-break space**
-(U+00A0), so `%` never wraps onto the next line. `Empty` formats as `""`.
+(U+00A0), so `%` never wraps onto the next line. `default(Percent)` formats as 0 % (`"0%"` in en-US); a
+null `Percent?` formats as nothing in an interpolated string, as any null does.
 
 | Format | Meaning | en-US | de-DE |
 |---|---|---|---|
@@ -155,34 +189,41 @@ start or end, group separators (`"1 234,5 %"`), the Unicode minus `−` and dire
 
 ## JSON, binding, persistence
 
-- **JSON** writes a **number** in percent units (`23.5`), and `null` for `Empty`. Reads are lenient: a
-  number or a parsable string (`"23,5 %"`) becomes a `Percent`; `null`, other tokens, out-of-range
-  numbers and bad text become `Empty` without throwing. A `Percent?` property reads `null` as `null`.
+- **JSON** writes a **number** in percent units (`23.5`). A `Percent?` property writes and reads `null`
+  as null — System.Text.Json handles the nullable itself — so it round-trips both null and a value. Reads
+  into a non-nullable `Percent` are lenient **like `Price` and `Money`**: a number or a parsable string
+  (`"23,5 %"`) becomes a `Percent`; `null`, other tokens, out-of-range numbers and bad text become
+  `Percent.Zero` without throwing. So if `null` in the payload must not mean 0 %, the property has to be
+  `Percent?`.
 - **Binding**: `[TypeConverter]` via `PercentTypeConverter` (a `ValueObjectTypeConverter<Percent>`).
-  It reads through `TryCreate` — blank reports `Percent is required.`, bad text `Percent is invalid.` —
-  and writes the bare number with the culture's comma or dot (`"23,5"` in pl-PL) and `""` for `Empty`,
-  so `<input @bind="Model.Vat" />` round-trips and an unset field does not come back as 0 %.
+  It reads through `TryCreate` and writes the bare number with the culture's comma or dot (`"23,5"` in
+  pl-PL), so `<input @bind="Model.Vat" />` round-trips. **Blank text is not 0 %**: into a `Percent` it
+  reports `Percent is required.`, as blank does for a `decimal`, and bad text `Percent is invalid.`.
+  Bind a `Percent?` for an optional field: .NET's `NullableConverter` wraps `PercentTypeConverter`, turns
+  blank into null and null back into an empty field.
 - **EF Core**: `Zonit.Extensions.Databases` 1.1.5 (on `net10.0`) and 11.0 map `Percent` as `decimal(18,4)`.
   On an older version, on `net8.0`/`net9.0` or without that package, map it yourself — size the column from the type's own constants, never literals:
 
 ```csharp
+// One converter for Percent and Percent? alike: EF Core never passes null to a value converter.
 var percent = new ValueConverter<Percent, decimal>(v => v.Value, v => new Percent(v));
 
-modelBuilder.Entity<InvoiceItem>()
-    .Property(i => i.VatRate)              // Percent  — required column
+modelBuilder.Entity<Affiliate>()
+    .Property(a => a.Commission)           // Percent  — decimal(18,4) NOT NULL
     .HasConversion(percent)
     .HasPrecision(Percent.Precision, Percent.Scale);
 
-modelBuilder.Entity<Lead>()
-    .Property(l => l.ConversionProgress)   // Percent? — optional column, NULL ⇄ null
+modelBuilder.Entity<InvoiceItem>()
+    .Property(i => i.VatRate)              // Percent? — decimal(18,4) NULL: NULL = exempt, 0 = 0 %
     .HasConversion(percent)
     .HasPrecision(Percent.Precision, Percent.Scale);
 ```
 
+A `Percent?` property gets a nullable column on its own: null is stored as `NULL` and `NULL` reads back as
+null, with **no sentinel value** — 0 stays 0 %. Use the `ValueConverter` instance rather than the
+two-lambda `HasConversion(v => v.Value, …)` on a `Percent?` property: there `v` would be the nullable.
 `new Percent(v)` never throws, so the read side needs no lenient helper; a value with more than 4
-decimals in an older column is rounded on read. `Empty` has no column value of its own: in a required
-column it is written as 0 and reads back as `Percent.Zero`. When "no value" must survive storage, declare
-the property `Percent?` over a nullable column and keep `Empty` out of it.
+decimals in an older column is rounded on read.
 
 `decimal(18,4)` holds 14 integer digits — far beyond any percentage — and 4 decimals, a hundredth of a
 basis point.

@@ -18,9 +18,10 @@ namespace Zonit.Extensions;
 /// <para>The value is rounded to <see cref="Scale"/> decimal places, half away from zero — the scale of
 /// the <c>decimal(18,4)</c> column it is stored in, so it survives a database round trip unchanged — and
 /// trailing zeros are dropped, so 23.5, 23.50 and a column's 23.5000 are one value with one text.</para>
-/// <para><see cref="Empty"/> (<c>default</c>) means "no value" and is not <see cref="Zero"/>: a 0 % VAT
-/// rate is a rate, a missing rate is not. <see cref="Change"/> and <see cref="Share"/> return
-/// <see cref="Empty"/> instead of dividing by zero.</para>
+/// <para>A number has no "empty": like <see cref="Price"/> and <see cref="Money"/>, <c>default(Percent)</c>
+/// is <see cref="Zero"/>, 0 %. Where a percentage can be absent — a VAT-exempt item, a lead with no
+/// progress yet — use <c>Percent?</c>: null is "there is none", and it is a NULL column and a JSON
+/// <c>null</c>. <see cref="Change"/> and <see cref="Share"/> return null instead of dividing by zero.</para>
 /// <para>Formatting follows the culture's percent pattern, but never multiplies by 100 the way the
 /// standard <c>"P"</c> format of a <see cref="decimal"/> does — see <see cref="ToString(string?, IFormatProvider?)"/>.</para>
 /// </remarks>
@@ -47,55 +48,40 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
     private const int MaxFormatDecimals = 28;
 
     /// <summary>
-    /// No value. Equivalent to <c>default(Percent)</c>; not equal to <see cref="Zero"/>.
+    /// 0 %. Equal to <c>default(Percent)</c>. "No percentage" is a null <c>Percent?</c>, not this.
     /// </summary>
-    public static readonly Percent Empty = default;
-
-    /// <summary>
-    /// 0 %. Has a value, unlike <see cref="Empty"/>.
-    /// </summary>
-    public static readonly Percent Zero = new(0m);
+    public static readonly Percent Zero = default;
 
     // There is deliberately no conversion from or to decimal: `Percent p = 0.23m` would silently be
     // 0.23 % where the caller meant 23 %, and `amount * (decimal)p` 100 times too much. Callers say
     // which unit they mean: the constructor or FromRatio in, Value or Ratio out.
     private readonly decimal _value;
-    private readonly bool _hasValue;
 
     /// <summary>
     /// Creates a percentage from a value in percent units (<c>23.5m</c> is 23.5 %), rounded to
     /// <see cref="Scale"/> decimal places. Any value is accepted, negative and above 100 included.
     /// </summary>
     /// <param name="value">The percentage, in percent units. For a ratio (0.235) use <see cref="FromRatio"/>.</param>
-    public Percent(decimal value)
-    {
-        _value = Normalize(value);
-        _hasValue = true;
-    }
+    public Percent(decimal value) => _value = Normalize(value);
 
     /// <summary>
     /// The percentage in percent units (<c>23.5</c> for 23.5 %), at most <see cref="Scale"/> decimal
-    /// places, no trailing zeros. 0 for <see cref="Empty"/> — check <see cref="HasValue"/>.
+    /// places, no trailing zeros.
     /// </summary>
     public decimal Value => _value;
 
     /// <summary>
-    /// True for any created percentage, <see cref="Zero"/> included; false only for <see cref="Empty"/>.
-    /// </summary>
-    public bool HasValue => _hasValue;
-
-    /// <summary>
-    /// The fraction: 23.5 % → 0.235. Exact (a division by 100). 0 for <see cref="Empty"/>.
+    /// The fraction: 23.5 % → 0.235. Exact (a division by 100).
     /// </summary>
     public decimal Ratio => _value / 100m;
 
     /// <summary>
-    /// Per mille: 23.5 % → 235 ‰. 0 for <see cref="Empty"/>.
+    /// Per mille: 23.5 % → 235 ‰.
     /// </summary>
     public decimal PerMille => StripTrailingZeros(_value * 10m);
 
     /// <summary>
-    /// Basis points: 23.5 % → 2350 bp, 0.25 % → 25 bp. 0 for <see cref="Empty"/>.
+    /// Basis points: 23.5 % → 2350 bp, 0.25 % → 25 bp.
     /// </summary>
     public decimal BasisPoints => StripTrailingZeros(_value * 100m);
 
@@ -124,21 +110,21 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
 
     /// <summary>
     /// The relative change from <paramref name="from"/> to <paramref name="to"/>: 80 → 100 is +25 %,
-    /// 100 → 80 is −20 %. <see cref="Empty"/> when <paramref name="from"/> is 0 — a change from nothing
-    /// has no percentage, and it is not 0 % either.
+    /// 100 → 80 is −20 %. Null when <paramref name="from"/> is 0 — a change from nothing has no
+    /// percentage, and it is not 0 % either.
     /// </summary>
     /// <remarks>
     /// The base is <c>|from|</c>, so a rise is positive even from a negative start: −10 → −5 is +50 %.
     /// </remarks>
-    public static Percent Change(decimal from, decimal to)
-        => from == 0m ? Empty : new((to - from) / Math.Abs(from) * 100m);
+    public static Percent? Change(decimal from, decimal to)
+        => from == 0m ? null : new Percent((to - from) / Math.Abs(from) * 100m);
 
     /// <summary>
     /// What part <paramref name="part"/> is of <paramref name="whole"/>: 25 of 200 is 12.5 %.
-    /// <see cref="Empty"/> when <paramref name="whole"/> is 0 — a share of nothing has no percentage.
+    /// Null when <paramref name="whole"/> is 0 — a share of nothing has no percentage.
     /// </summary>
-    public static Percent Share(decimal part, decimal whole)
-        => whole == 0m ? Empty : new(part / whole * 100m);
+    public static Percent? Share(decimal part, decimal whole)
+        => whole == 0m ? null : new Percent(part / whole * 100m);
 
     // ===== Applying it =====
 
@@ -147,22 +133,20 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
     /// </summary>
     /// <remarks>Pass a <see cref="decimal"/>: an <see cref="int"/> argument is ambiguous between this
     /// overload and <see cref="Of(Price)"/>, because <see cref="Price"/> converts implicitly both ways.</remarks>
-    /// <exception cref="InvalidOperationException">This is <see cref="Empty"/>.</exception>
-    public decimal Of(decimal amount) => amount * RequiredRatio;
+    public decimal Of(decimal amount) => amount * Ratio;
 
     /// <summary>
     /// <paramref name="amount"/> increased by this percentage: 100 plus 23 % is 123 — gross from net.
     /// A negative percentage decreases it: 100 plus −20 % is 80. Not rounded.
     /// </summary>
-    /// <exception cref="InvalidOperationException">This is <see cref="Empty"/>.</exception>
-    public decimal AddTo(decimal amount) => amount + amount * RequiredRatio;
+    public decimal AddTo(decimal amount) => amount + amount * Ratio;
 
     /// <summary>
     /// This percentage of a price, as a <see cref="Price"/>. A <see cref="Price"/> is never negative, so
     /// this throws instead of returning one below zero — a negative percentage of a positive price.
     /// Convert the price to <see cref="Money"/> for a signed result.
     /// </summary>
-    /// <exception cref="InvalidOperationException">This is <see cref="Empty"/>, or the result is below zero.</exception>
+    /// <exception cref="InvalidOperationException">The result is below zero.</exception>
     public Price Of(Price price) => ToPrice(Of(price.Value), "of", price);
 
     /// <summary>
@@ -170,24 +154,18 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
     /// percentage (−20 % of 100 leaves 80). Below −100 % the result would be negative, which a
     /// <see cref="Price"/> cannot hold, so this throws; use <see cref="AddTo(Money)"/> for that.
     /// </summary>
-    /// <exception cref="InvalidOperationException">This is <see cref="Empty"/>, or the result is below zero.</exception>
+    /// <exception cref="InvalidOperationException">The result is below zero.</exception>
     public Price AddTo(Price price) => ToPrice(AddTo(price.Value), "added to", price);
 
     /// <summary>
     /// This percentage of an amount of money. Signed: a negative percentage gives a negative amount.
     /// </summary>
-    /// <exception cref="InvalidOperationException">This is <see cref="Empty"/>.</exception>
     public Money Of(Money money) => new(Of(money.Value));
 
     /// <summary>
     /// An amount of money increased by this percentage. Signed: any percentage, any result.
     /// </summary>
-    /// <exception cref="InvalidOperationException">This is <see cref="Empty"/>.</exception>
     public Money AddTo(Money money) => new(AddTo(money.Value));
-
-    private decimal RequiredRatio => _hasValue
-        ? _value / 100m
-        : throw new InvalidOperationException("The percentage is empty: there is no rate to apply. Check HasValue first.");
 
     private Price ToPrice(decimal result, string operation, Price price)
     {
@@ -227,7 +205,7 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
     /// either end, group separators (<c>"1 234,5 %"</c>) and the Unicode minus sign.
     /// </summary>
     /// <param name="value">The text; <c>"0.235"</c> is 0.235 %, not 23.5 %.</param>
-    /// <param name="percent">The percentage, or <see cref="Empty"/>.</param>
+    /// <param name="percent">The percentage; <see cref="Zero"/> when this returns false — check the result, not the value.</param>
     /// <returns>True if <paramref name="value"/> is a percentage.</returns>
     public static bool TryCreate(string? value, out Percent percent)
     {
@@ -237,7 +215,7 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
             return true;
         }
 
-        percent = Empty;
+        percent = Zero;
         return false;
     }
 
@@ -268,7 +246,7 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
             return true;
         }
 
-        result = Empty;
+        result = Zero;
         return false;
     }
 
@@ -316,7 +294,7 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
 
     /// <summary>
     /// Formats with the current culture and the <c>"G"</c> format: <c>"23,5%"</c> in pl-PL,
-    /// <c>"23.5%"</c> in en-US, <c>"23,5 %"</c> in de-DE. Empty string for <see cref="Empty"/>.
+    /// <c>"23.5%"</c> in en-US, <c>"23,5 %"</c> in de-DE.
     /// </summary>
     public override string ToString() => ToString(null, null);
 
@@ -346,7 +324,7 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
     /// Letters are case-insensitive. A value that rounds to zero never shows a minus sign.
     /// </param>
     /// <param name="formatProvider">Culture or <see cref="NumberFormatInfo"/>; null means the current culture.</param>
-    /// <returns>The text; empty string for <see cref="Empty"/>.</returns>
+    /// <returns>The text.</returns>
     /// <exception cref="FormatException"><paramref name="format"/> is not one of the above.</exception>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
@@ -370,9 +348,6 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
 
         var info = NumberFormatInfo.GetInstance(provider);
         ParseFormat(format, info, out var decimals, out var signed);
-
-        if (!_hasValue)
-            return true;
 
         decimal value;
         if (decimals < 0)
@@ -495,21 +470,20 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
     // ===== Equality and ordering =====
 
     /// <inheritdoc />
-    public bool Equals(Percent other) => _hasValue == other._hasValue && _value == other._value;
+    public bool Equals(Percent other) => _value == other._value;
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is Percent other && Equals(other);
 
     /// <inheritdoc />
-    public override int GetHashCode() => _hasValue ? _value.GetHashCode() : -1;
+    public override int GetHashCode() => _value.GetHashCode();
 
     /// <summary>
-    /// Orders by value, with <see cref="Empty"/> first (before any negative percentage).
+    /// Orders by value.
     /// </summary>
-    public int CompareTo(Percent other)
-        => _hasValue == other._hasValue ? _value.CompareTo(other._value) : _hasValue ? 1 : -1;
+    public int CompareTo(Percent other) => _value.CompareTo(other._value);
 
-    /// <summary>Compares two percentages for equality. <see cref="Empty"/> equals only itself.</summary>
+    /// <summary>Compares two percentages for equality.</summary>
     public static bool operator ==(Percent left, Percent right) => left.Equals(right);
 
     /// <summary>Compares two percentages for inequality.</summary>
@@ -530,22 +504,20 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
     // ===== Arithmetic, in percentage points =====
 
     /// <summary>
-    /// Adds percentage points: 23 % + 2 % is 25 % (not compounded). <see cref="Empty"/> if either side
-    /// is empty, like a lifted <c>decimal?</c>.
+    /// Adds percentage points: 23 % + 2 % is 25 % (not compounded). On <c>Percent?</c> the operator is
+    /// lifted: null if either side is null.
     /// </summary>
-    public static Percent operator +(Percent left, Percent right)
-        => left._hasValue && right._hasValue ? new(left._value + right._value) : Empty;
+    public static Percent operator +(Percent left, Percent right) => new(left._value + right._value);
 
     /// <summary>
-    /// Subtracts percentage points: 23 % − 22 % is 1 %. <see cref="Empty"/> if either side is empty.
+    /// Subtracts percentage points: 23 % − 22 % is 1 %.
     /// </summary>
-    public static Percent operator -(Percent left, Percent right)
-        => left._hasValue && right._hasValue ? new(left._value - right._value) : Empty;
+    public static Percent operator -(Percent left, Percent right) => new(left._value - right._value);
 
     /// <summary>
-    /// Negates: 3.2 % → −3.2 %. <see cref="Empty"/> stays empty.
+    /// Negates: 3.2 % → −3.2 %.
     /// </summary>
-    public static Percent operator -(Percent percent) => percent._hasValue ? new(-percent._value) : Empty;
+    public static Percent operator -(Percent percent) => new(-percent._value);
 
     // ===== Helpers =====
 
@@ -574,9 +546,14 @@ public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IPar
 /// Type converter for <see cref="Percent"/> (model binding, Blazor <c>@bind</c>, configuration). Reads
 /// through <see cref="Percent.TryCreate"/> — either separator, optional <c>%</c>. Writes the bare number
 /// in a form that reads back in any culture (<c>"23,5"</c> where the culture's decimal separator is a
-/// comma, <c>"23.5"</c> otherwise), and an empty string for <see cref="Percent.Empty"/>, so an unset
-/// field does not come back as 0 %.
+/// comma, <c>"23.5"</c> otherwise).
 /// </summary>
+/// <remarks>
+/// Blank text is <b>not</b> 0 %: for <see cref="Percent"/> it fails with <c>"Percent is required."</c>,
+/// as blank text fails for a <see cref="decimal"/> — so a cleared field is a validation error, never a
+/// silent 0 % VAT rate. Bind <c>Percent?</c> for an optional value: .NET's <see cref="NullableConverter"/>
+/// wraps this converter and turns blank text into null, and null back into an empty field.
+/// </remarks>
 public sealed class PercentTypeConverter : ValueObjectTypeConverter<Percent>
 {
     /// <inheritdoc />
@@ -584,9 +561,6 @@ public sealed class PercentTypeConverter : ValueObjectTypeConverter<Percent>
     {
         if (destinationType == typeof(string) && value is Percent percent)
         {
-            if (!percent.HasValue)
-                return string.Empty;
-
             var text = percent.Value.ToString(CultureInfo.InvariantCulture);
             return (culture ?? CultureInfo.CurrentCulture).NumberFormat.NumberDecimalSeparator == ","
                 ? text.Replace('.', ',')
@@ -598,11 +572,15 @@ public sealed class PercentTypeConverter : ValueObjectTypeConverter<Percent>
 }
 
 /// <summary>
-/// JSON converter for <see cref="Percent"/>. Writes a number in percent units (<c>23.5</c>), and
-/// <c>null</c> for <see cref="Percent.Empty"/>. Reads leniently: a number, or a string
-/// <see cref="Percent.TryCreate"/> accepts (<c>"23,5 %"</c>); null, other tokens, out-of-range numbers and
-/// unparsable text become <see cref="Percent.Empty"/> instead of throwing.
+/// JSON converter for <see cref="Percent"/>. Writes a number in percent units (<c>23.5</c>). Reads
+/// leniently, like <see cref="PriceJsonConverter"/> and <see cref="MoneyJsonConverter"/>: a number, or a
+/// string <see cref="Percent.TryCreate"/> accepts (<c>"23,5 %"</c>); <c>null</c>, other tokens,
+/// out-of-range numbers and unparsable text become <see cref="Percent.Zero"/> instead of throwing.
 /// </summary>
+/// <remarks>
+/// For a value that can be absent declare <c>Percent?</c>: System.Text.Json then writes and reads
+/// <c>null</c> itself and never calls this converter for it, so <c>null</c> stays null rather than 0 %.
+/// </remarks>
 public sealed class PercentJsonConverter : JsonConverter<Percent>
 {
     // A percentage is at most 64 characters of text; even fully \u-escaped that is 384 bytes.
@@ -614,36 +592,30 @@ public sealed class PercentJsonConverter : JsonConverter<Percent>
         switch (reader.TokenType)
         {
             case JsonTokenType.Number:
-                return reader.TryGetDecimal(out var number) ? new Percent(number) : Percent.Empty;
+                return reader.TryGetDecimal(out var number) ? new Percent(number) : Percent.Zero;
 
             case JsonTokenType.String:
             {
                 var length = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
                 if (length > MaxEncodedLength)
-                    return Percent.Empty;
+                    return Percent.Zero;
 
                 // Unescaped text is never longer (in chars) than its encoded form (in bytes).
                 Span<char> buffer = stackalloc char[(int)length];
                 var written = reader.CopyString(buffer);
 
-                return Percent.TryParse(buffer[..written], null, out var percent) ? percent : Percent.Empty;
+                return Percent.TryParse(buffer[..written], null, out var percent) ? percent : Percent.Zero;
             }
 
-            case JsonTokenType.Null:
-                return Percent.Empty;
-
             default:
+                // Null and booleans are a single token; Skip also steps over an object or array, so the
+                // reader stays in step with the rest of the document.
                 reader.Skip();
-                return Percent.Empty;
+                return Percent.Zero;
         }
     }
 
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, Percent value, JsonSerializerOptions options)
-    {
-        if (value.HasValue)
-            writer.WriteNumberValue(value.Value);
-        else
-            writer.WriteNullValue();
-    }
+        => writer.WriteNumberValue(value.Value);
 }

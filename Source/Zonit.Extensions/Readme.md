@@ -50,8 +50,8 @@ Sole third-party dependency: [`Diacritics`](https://www.nuget.org/packages/Diacr
 
 - `readonly struct` (`Url` is a plain `struct` so it can cache its parsed `Uri`; `Schedule` is a
   `readonly record struct`)
-- `Empty` static — which *is* `default(T)` — plus a `HasValue` flag. `Price`, `Money` and `FileSize` use
-  `Zero` instead; `Color` uses `Transparent`. `Percent` has both: `Empty` is no value, `Zero` is 0 %.
+- `Empty` static — which *is* `default(T)` — plus a `HasValue` flag. `Price`, `Money`, `Percent` and
+  `FileSize` use `Zero` instead (an absent number is `T?`); `Color` uses `Transparent`.
 - A hand-written `JsonConverter` attached with `[JsonConverter]`: **no registration, no reflection, no
   source-generator context needed on your side.**
 - A `TypeConverter` for ASP.NET Core model binding and `IConfiguration` — except `Price` and `Money`,
