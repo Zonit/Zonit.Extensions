@@ -24,6 +24,8 @@ New value objects in `Zonit.Extensions`, backported from the 11.x line. Nothing 
   `IsEuMember` and `Flag`, and `Country.All` — no `RegionInfo`, so it works under invariant
   globalization. Replaces Kemavo's `CountryCode`. EF Core mapping (`char(2)`) ships in
   `Zonit.Extensions.Databases`. Guide: `country.md`.
+- `Culture.Country`: the region subtag of the culture name as a `Country` (`"zh-Hans-CN"` → `CN`;
+  `Empty` for `"en"`, `"es-419"`), read from the name without `RegionInfo`.
 
 ## 10.0.0-preview.20 — 2026-08-11
 

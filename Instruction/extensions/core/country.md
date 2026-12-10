@@ -79,6 +79,22 @@ Details worth knowing before you show or store these:
 The table is as of December 2026, cross-checked from ISO 3166-1, ISO 4217, ITU-T E.164 and CLDR 47.
 Reference data changes (a currency switch, a renamed country) arrive as package updates.
 
+## From a Culture
+
+`Culture.Country` reads the region subtag of the culture name — no `RegionInfo`, so it also works under
+globalization-invariant mode:
+
+```csharp
+new Culture("pl-PL").Country;        // PL
+new Culture("zh-Hans-CN").Country;   // CN — a script subtag is skipped
+new Culture("en").Country;           // Country.Empty — no region
+new Culture("es-419").Country;       // Country.Empty — numeric UN M.49 region, not a country
+```
+
+It is `Empty` whenever the name has no two-letter region or the region is not in the set (`"zz-ZZ"`).
+A culture says which conventions a user picked, not where they are — for location, use geo-IP or an
+explicit field.
+
 ## Ordering and equality
 
 Equality is by code (`new Country("pl") == new Country("PL")`); ordering is ordinal by code with `Empty`

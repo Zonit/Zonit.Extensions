@@ -171,6 +171,47 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
     }
 
     /// <summary>
+    /// The region part of the culture name as a <see cref="Zonit.Extensions.Country"/>:
+    /// <c>"pl-PL"</c> → <c>PL</c>, <c>"zh-Hans-CN"</c> → <c>CN</c>, <c>"de-DE_phoneb"</c> → <c>DE</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>Read off the name itself, without <c>RegionInfo</c>, so it behaves the same under
+    /// globalization-invariant mode and does not allocate. The subtag after the language (and an
+    /// optional four-letter script) is the region; <c>-</c> and <c>_</c> both separate subtags.</para>
+    /// <para><see cref="Zonit.Extensions.Country.Empty"/> when the culture has no region (<c>"en"</c>, <c>"zh-Hant"</c>),
+    /// a numeric UN M.49 region (<c>"es-419"</c>), a region that is not an assigned ISO 3166-1 code
+    /// (<c>"zz-ZZ"</c>), or no value at all.</para>
+    /// </remarks>
+    public Country Country
+    {
+        get
+        {
+            var rest = Value.AsSpan();
+            var separator = rest.IndexOfAny('-', '_');
+            if (separator < 0)
+                return Country.Empty;
+
+            // Skip the language, then at most one script subtag; the next subtag must be the region.
+            rest = rest[(separator + 1)..];
+            for (var i = 0; i < 2 && !rest.IsEmpty; i++)
+            {
+                var end = rest.IndexOfAny('-', '_');
+                var subtag = end < 0 ? rest : rest[..end];
+
+                if (subtag.Length == 2 && IsAsciiLetters(subtag))
+                    return Country.TryParse(subtag, null, out var country) ? country : Country.Empty;
+
+                if (i > 0 || subtag.Length != 4 || !IsAsciiLetters(subtag) || end < 0)
+                    break;
+
+                rest = rest[(end + 1)..];
+            }
+
+            return Country.Empty;
+        }
+    }
+
+    /// <summary>
     /// Gets the display name of the culture in its native language.
     /// </summary>
     /// <remarks>

@@ -139,6 +139,8 @@ Url.TryCreate(input, allowRelative: false, out var link2);   // the non-throwing
 `new Culture("en_US")` both succeed. Only genuinely malformed input (`"not a culture"`, `"1234"`) throws
 `CultureNotFoundException` — and the implicit conversion turns exactly that case into `Culture.Empty`.
 Use `Culture.Default` (`en-US`) or `ValueOrDefault` when you need a guaranteed-usable code.
+`Culture.Country` returns the region subtag as a `Country` (`"pl-PL"` → `PL`), or `Country.Empty` when
+there is none (`"en"`, `"es-419"`) — see `country.md`.
 
 `UrlPath` inverts the usual `TryCreate` convention: **blank input returns `true`** with `UrlPath.Empty`,
 because "no path" is a legitimate value. Only a malformed path (too long, or an absolute URL) returns
