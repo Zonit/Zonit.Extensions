@@ -206,8 +206,8 @@ Behaviour: no cookie → `AuthenticateResult.NoResult()`; cookie present but the
 identity → `AuthenticateResult.Fail("Unauthorized")`; a `MapStaticAssets` endpoint that no
 authorization rule applies to → `NoResult()` **without calling `IAuthSource`** (below).
 
-The answer is cached per token for `SessionAuthenticationOptions.CacheDuration` (60 s; HybridCache,
-SHA-256 key, tag per user) — sign-out and role changes must call `IAuthSessionCache`. See "The
+The answer is cached per token for `SessionAuthenticationOptions.CacheDuration` (60 s; in memory,
+SHA-256 key, linked to the user id) — sign-out and role changes must call `IAuthSessionCache`. See "The
 session token cache" in `.zonit/extensions/auth/auth.md`.
 
 `IAuthSource` is resolved from the request scope only when a lookup actually happens — the handler

@@ -173,7 +173,7 @@ public static class WebsiteServiceCollectionExtensions
                 AuthExtensions.SchemeName, _ => { });
         }
 
-        // Session token → Identity cache in front of IAuthSource (HybridCache, "Auth:Session").
+        // Session token → Identity cache in front of IAuthSource (in-memory, "Auth:Session").
         SessionAuthenticationSetup.AddSessionAuthentication(services);
 
         services.AddAuthorization();

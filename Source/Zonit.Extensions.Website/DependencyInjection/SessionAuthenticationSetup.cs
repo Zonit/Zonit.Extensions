@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -23,16 +22,8 @@ internal static class SessionAuthenticationSetup
         services.TryAddEnumerable(ServiceDescriptor.Singleton<
             IOptionsChangeTokenSource<SessionAuthenticationOptions>, SessionAuthenticationChangeTokenSource>());
 
-        // HybridCache only when the app has not brought one: an app-provided implementation
-        // (or its L2 configuration) is used as is. AddHybridCache is TryAdd-based, so an app that
-        // calls it after AddWebsite still configures the same instance.
-        if (!services.Any(d => d.ServiceType == typeof(HybridCache)))
-            services.AddHybridCache();
-
-        // Explicit, source-free serializer for the cached type: DefaultHybridCache resolves
-        // IHybridCacheSerializer<T> from DI before falling back to reflection-based JSON.
-        services.TryAddSingleton<IHybridCacheSerializer<CachedSession>, CachedSessionSerializer>();
-
+        // Holds its own bounded MemoryCache rather than the app's IMemoryCache (see the remarks
+        // on SessionIdentityCache), so nothing else needs registering.
         services.TryAddSingleton<SessionIdentityCache>();
 
         // Replace the no-op AddAuthExtension() registers — but not an app's own implementation.

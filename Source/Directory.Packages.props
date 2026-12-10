@@ -89,12 +89,6 @@
       costs a console/worker host nothing it would not have pulled anyway.
     -->
     <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />
-    <!--
-      Zonit.Extensions.Website only: the HybridCache implementation behind the session token
-      cache (AddHybridCache). Not part of the shared framework; the abstract HybridCache type
-      is, so an app that registers its own implementation pays nothing extra.
-    -->
-    <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="11.1.0" />
   </ItemGroup>
   <!-- .NET 10.0 specific dependencies (currently none) -->
 </Project>

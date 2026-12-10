@@ -1,16 +1,16 @@
-using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Zonit.Extensions.Auth;
 using Zonit.Extensions.Tests.Infrastructure;
+using Zonit.Extensions.Website;
 using Zonit.Extensions.Website.Authentication;
 
 namespace Zonit.Extensions.Tests.Website;
 
-/// <summary>The HybridCache-backed token → Identity cache in front of <see cref="IAuthSource"/>.</summary>
+/// <summary>The in-memory token → Identity cache in front of <see cref="IAuthSource"/>.</summary>
 public class SessionIdentityCacheTests
 {
     private static Dictionary<string, string?> Settings(string? cache = null, string? unknown = null)
@@ -189,39 +189,197 @@ public class SessionIdentityCacheTests
     }
 
     [Fact]
-    public void Serializer_round_trips_a_hydrated_identity_and_an_unknown_answer()
+    public async Task App_IMemoryCache_with_a_SizeLimit_does_not_affect_the_session_cache()
     {
-        var serializer = new CachedSessionSerializer();
-        var identity = CountingAuthSource.User(name: "Alice", roles: ["admin"], permissions: ["orders.read", "orders.*"]);
+        // Entries without a Size throw on a size-limited IMemoryCache; the session cache keeps
+        // its own, so an app that limits its cache loses neither sign-in nor caching.
+        await using var host = await WebsiteTestHost.StartAsync(
+            services: s => s.AddMemoryCache(o => o.SizeLimit = 1));
+        host.Auth.Add("token-1", CountingAuthSource.User(name: "Alice"));
 
-        var copy = RoundTrip(serializer, new CachedSession(identity)).Identity;
-        Assert.Equal(identity.Id, copy.Id);
-        Assert.Equal("Alice", copy.Name.Value);
-        Assert.Equal(identity.Roles.ToArray(), copy.Roles.ToArray());
-        Assert.Equal(identity.Permissions.ToArray(), copy.Permissions.ToArray());
-
-        Assert.False(RoundTrip(serializer, CachedSession.Unknown).Identity.HasValue);
-    }
-
-    private static CachedSession RoundTrip(CachedSessionSerializer serializer, CachedSession value)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-        serializer.Serialize(value, buffer);
-        return serializer.Deserialize(new ReadOnlySequence<byte>(buffer.WrittenMemory));
+        Assert.Equal("Alice", await WhoAmI(host, "token-1"));
+        Assert.Equal("Alice", await WhoAmI(host, "token-1"));
+        Assert.Equal(1, host.Auth.Lookups);
     }
 
     [Fact]
-    public void App_provided_HybridCache_is_kept()
+    public void AddWebsite_registers_no_HybridCache()
     {
         var services = new ServiceCollection();
-        var own = new UnusedHybridCache();
-        services.AddSingleton<HybridCache>(own);
-
         services.AddWebsite();
 
-        Assert.Single(services, d => d.ServiceType == typeof(HybridCache));
-        using var provider = services.BuildServiceProvider();
-        Assert.Same(own, provider.GetRequiredService<HybridCache>());
+        Assert.DoesNotContain(services, d => d.ServiceType.FullName == "Microsoft.Extensions.Caching.Hybrid.HybridCache");
+    }
+
+    // ---- Per-user cancellation sources: created on demand, never leaked ----
+
+    [Fact]
+    public async Task InvalidateUserAsync_disposes_and_drops_the_users_source()
+    {
+        using var direct = Direct();
+        var (cache, services, source) = direct;
+        var alice = Guid.NewGuid();
+        var bob = Guid.NewGuid();
+        source.Add("alice-1", CountingAuthSource.User(alice)).Add("alice-2", CountingAuthSource.User(alice));
+        source.Add("bob", CountingAuthSource.User(bob));
+        await cache.GetAsync("alice-1", services, default);
+        await cache.GetAsync("alice-2", services, default);
+        await cache.GetAsync("bob", services, default);
+        Assert.Equal(2, cache.TrackedUsers);
+
+        await cache.InvalidateUserAsync(alice);
+
+        Assert.Equal(1, cache.TrackedUsers);
+        cache.RemoveExpired();
+        await Eventually(() => cache.CachedEntries == 1);
+        Assert.Equal(1, cache.TrackedUsers);
+    }
+
+    [Fact]
+    public async Task Source_is_dropped_when_the_users_last_entry_expires()
+    {
+        using var direct = Direct(cacheDuration: TimeSpan.FromMilliseconds(100));
+        var (cache, services, source) = direct;
+        var alice = Guid.NewGuid();
+        source.Add("alice-1", CountingAuthSource.User(alice)).Add("alice-2", CountingAuthSource.User(alice));
+        await cache.GetAsync("alice-1", services, default);
+        await cache.GetAsync("alice-2", services, default);
+        Assert.Equal(1, cache.TrackedUsers);
+
+        await Task.Delay(300);
+        cache.RemoveExpired();
+
+        await Eventually(() => cache.TrackedUsers == 0);
+        Assert.Equal(0, cache.CachedEntries);
+    }
+
+    [Fact]
+    public async Task Source_survives_while_the_user_has_entries_left()
+    {
+        using var direct = Direct();
+        var (cache, services, source) = direct;
+        var alice = Guid.NewGuid();
+        source.Add("alice-1", CountingAuthSource.User(alice)).Add("alice-2", CountingAuthSource.User(alice));
+        await cache.GetAsync("alice-1", services, default);
+        await cache.GetAsync("alice-2", services, default);
+
+        await cache.InvalidateTokenAsync("alice-1");
+        await Eventually(() => cache.CachedEntries == 1);
+
+        // One entry left: the source is still in use, and invalidating the user still reaches it.
+        Assert.Equal(1, cache.TrackedUsers);
+        await cache.InvalidateUserAsync(alice);
+        await cache.GetAsync("alice-2", services, default);
+        Assert.Equal(3, source.Lookups);
+    }
+
+    [Fact]
+    public async Task A_user_cached_again_after_invalidation_gets_a_fresh_source()
+    {
+        using var direct = Direct();
+        var (cache, services, source) = direct;
+        var alice = Guid.NewGuid();
+        source.Add("alice", CountingAuthSource.User(alice));
+        await cache.GetAsync("alice", services, default);
+        await cache.InvalidateUserAsync(alice);
+
+        await cache.GetAsync("alice", services, default);
+        await cache.GetAsync("alice", services, default);
+
+        Assert.Equal(2, source.Lookups); // cached again after the invalidation
+        Assert.Equal(1, cache.TrackedUsers);
+    }
+
+    [Fact]
+    public async Task Tracked_users_never_outnumber_cached_entries_at_capacity()
+    {
+        using var direct = Direct(maxEntries: 3);
+        var (cache, services, source) = direct;
+        for (var i = 0; i < 10; i++)
+            source.Add($"token-{i}", CountingAuthSource.User());
+
+        // Past the bound the answer is still returned, only not cached.
+        for (var i = 0; i < 10; i++)
+            Assert.True((await cache.GetAsync($"token-{i}", services, default)).HasValue);
+
+        await Eventually(() => cache.TrackedUsers == cache.CachedEntries);
+        Assert.InRange(cache.CachedEntries, 0, 3);
+    }
+
+    [Fact]
+    public async Task Answer_read_before_an_invalidation_is_not_cached()
+    {
+        var gate = new TaskCompletionSource<Identity>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var alice = CountingAuthSource.User(name: "Alice");
+        var source = new GatedAuthSource(gate.Task);
+        using var services = new ServiceCollection()
+            .AddSingleton<IAuthSource>(source)
+            .BuildServiceProvider();
+        using var cache = new SessionIdentityCache(Monitor(new SessionAuthenticationOptions()));
+
+        // The lookup starts, the user's roles change and the plug-in invalidates, then the
+        // (now stale) answer arrives.
+        var inFlight = cache.GetAsync("alice", services, default).AsTask();
+        await cache.InvalidateUserAsync(alice.Id);
+        gate.SetResult(alice);
+        Assert.Equal(alice.Id, (await inFlight).Id);
+
+        await cache.GetAsync("alice", services, default);
+        Assert.Equal(2, source.Lookups);
+        Assert.Equal(0, cache.TrackedUsers);
+    }
+
+    private static DirectCache Direct(
+        TimeSpan? cacheDuration = null, int maxEntries = SessionIdentityCache.MaxEntries)
+    {
+        var source = new CountingAuthSource();
+        var services = new ServiceCollection().AddSingleton<IAuthSource>(source).BuildServiceProvider();
+        var options = new SessionAuthenticationOptions();
+        if (cacheDuration is { } duration)
+            options.CacheDuration = duration;
+        return new DirectCache(new SessionIdentityCache(Monitor(options), maxEntries), services, source);
+    }
+
+    private static IOptionsMonitor<SessionAuthenticationOptions> Monitor(SessionAuthenticationOptions options)
+        => new ServiceCollection()
+            .AddOptions()
+            .AddSingleton<IOptionsFactory<SessionAuthenticationOptions>>(new FixedFactory(options))
+            .BuildServiceProvider()
+            .GetRequiredService<IOptionsMonitor<SessionAuthenticationOptions>>();
+
+    /// <summary>Eviction callbacks run on the thread pool; wait for their effect.</summary>
+    private static async Task Eventually(Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++)
+            await Task.Delay(20);
+        Assert.True(condition());
+    }
+
+    private sealed record DirectCache(SessionIdentityCache Cache, ServiceProvider Services, CountingAuthSource Source) : IDisposable
+    {
+        public void Dispose()
+        {
+            Cache.Dispose();
+            Services.Dispose();
+        }
+    }
+
+    private sealed class FixedFactory(SessionAuthenticationOptions options) : IOptionsFactory<SessionAuthenticationOptions>
+    {
+        public SessionAuthenticationOptions Create(string name) => options;
+    }
+
+    private sealed class GatedAuthSource(Task<Identity> answer) : IAuthSource
+    {
+        private int _lookups;
+
+        public int Lookups => Volatile.Read(ref _lookups);
+
+        public Task<Identity> GetByTokenAsync(string token, CancellationToken cancellationToken = default)
+            => Interlocked.Increment(ref _lookups) == 1 ? answer : Task.FromResult(Identity.Empty);
+
+        public Task<UserModel?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+            => Task.FromResult<UserModel?>(null);
     }
 
     [Fact]
@@ -236,22 +394,5 @@ public class SessionIdentityCacheTests
 
         using var provider = services.BuildServiceProvider();
         Assert.IsType<SessionIdentityCache>(provider.GetRequiredService<IAuthSessionCache>());
-    }
-
-    private sealed class UnusedHybridCache : HybridCache
-    {
-        public override ValueTask<T> GetOrCreateAsync<TState, T>(string key, TState state, Func<TState, CancellationToken, ValueTask<T>> factory,
-            HybridCacheEntryOptions? options = null, IEnumerable<string>? tags = null, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public override ValueTask SetAsync<T>(string key, T value, HybridCacheEntryOptions? options = null, IEnumerable<string>? tags = null,
-            CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public override ValueTask RemoveAsync(string key, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public override ValueTask RemoveByTagAsync(string tag, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
     }
 }

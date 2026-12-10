@@ -282,17 +282,16 @@ a no-op, so plug-in code can call it unconditionally.
 
 ### The session token cache
 
-`AddWebsite()` puts a [HybridCache](https://learn.microsoft.com/aspnet/core/performance/caching/hybrid)
-in front of `IAuthSource.GetByTokenAsync`:
+`AddWebsite()` puts an in-memory cache in front of `IAuthSource.GetByTokenAsync`:
 
 | | |
 |---|---|
-| key | `zonit:auth:session:` + lowercase hex **SHA-256** of the token — the raw token never reaches the cache (an L2 such as Redis is shared, monitored and dumped) |
-| tag | `zonit:auth:user:{id:N}` on every positive entry — what `InvalidateUserAsync` removes |
+| key | `zonit:auth:session:` + lowercase hex **SHA-256** of the token — the raw token never becomes a key (keys show up in dumps and diagnostics) |
+| per user | every positive entry is linked to its user id — what `InvalidateUserAsync` expires, all of that user's sessions at once |
 | `CacheDuration` | default **60 s**; `00:00:00` turns the cache off (one lookup per request, the pre-11.0 behaviour) |
-| `UnknownTokenCacheDuration` | default **10 s**, local memory only, never written to L2; `00:00:00` turns negative caching off |
+| `UnknownTokenCacheDuration` | default **10 s**; `00:00:00` turns negative caching off |
 | configuration | section `Auth:Session`, re-read on every lookup (hot reload); code: `services.Configure<SessionAuthenticationOptions>(…)` |
-| HybridCache | `AddHybridCache()` is called only when the app has not registered a `HybridCache`; an app-provided one (and its L2) is used as is |
+| storage | the kernel's own `MemoryCache`, bounded at 100 000 tokens (past that, answers are returned but not cached) — **not** the app's `IMemoryCache`, so a `SizeLimit` or a `Compact()` there does not touch sessions |
 
 ```json
 "Auth": { "Session": { "CacheDuration": "00:01:00", "UnknownTokenCacheDuration": "00:00:10" } }
@@ -300,15 +299,19 @@ in front of `IAuthSource.GetByTokenAsync`:
 
 Why unknown tokens are cached: a browser holding an expired cookie keeps sending it on every request
 until it signs in again, and each of those would otherwise query your database. The window is short
-and local-only because a token can start resolving later — see the table above.
+because a token can start resolving later (a pre-authentication token upgraded after two-factor) —
+call `InvalidateTokenAsync` when that happens.
 
 What the cache does **not** do:
 
 - **No cross-request coalescing.** Your `IAuthSource` is scoped and may depend on request state (the
   tenant, a `DbContext`), so a miss is loaded in the request's own scope. Two simultaneous first
   requests with the same token both query the source — exactly what happened before the cache existed.
-- **No farm-wide L1 eviction.** Invalidation removes the L2 entry and this node's local copy; other
-  nodes' local copies expire within `CacheDuration`. Keep it short on a farm.
+- **No farm-wide eviction.** Each node caches on its own, and an invalidation reaches the node it
+  runs on; other nodes see the change when their entry expires, within `CacheDuration`. Keep it short
+  on a farm.
+- **No stale write-back.** A lookup that was already running when an invalidation happened returns
+  its answer to that request, but the answer is not cached.
 - **Errors are not cached.** An exception from `GetByTokenAsync` propagates as before.
 
 ### Refreshing a live Blazor circuit
@@ -410,7 +413,7 @@ Installed automatically by `AddWebsite()` / `UseWebsite<TApp>()`:
   already brought their own `IAuthenticationSchemeProvider`. It resolves `IAuthSource` from the request
   scope only when it needs it, and never for a `MapStaticAssets` endpoint that no authorization rule
   applies to;
-- the session token cache (HybridCache, `Auth:Session`) and the real `IAuthSessionCache` — see
+- the session token cache (in-memory, `Auth:Session`) and the real `IAuthSessionCache` — see
   "The session token cache" above;
 - `SessionMiddleware` — projects `HttpContext.User` back into `IAuthenticatedRepository`. It does **not**
   re-query `IAuthSource` (one lookup per request), it skips static-asset requests, and it writes only

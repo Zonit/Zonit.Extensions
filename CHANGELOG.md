@@ -64,15 +64,16 @@ receiving fixes there. Every package in this repository moves together.
   out; changed roles/permissions → re-rendered; source error → logged, identity kept. The .NET 11
   built-in circuit authentication refresh cannot serve this scheme (no ticket `ExpiresUtc`, and the
   provider is not an `IHostEnvironmentAuthenticationStateProvider`).
-- Session tokens are cached: the `"Zonit"` scheme keeps what a token resolves to in HybridCache
-  (`Microsoft.Extensions.Caching.Hybrid` 11.1.0, registered only when the app has none) for 60 s,
-  configurable under `Auth:Session` (`CacheDuration`, `UnknownTokenCacheDuration` — unknown tokens
-  10 s, local only; `00:00:00` turns either off; hot-reloaded). Key = SHA-256 of the token, tag per
-  user. New `IAuthSessionCache` (`Zonit.Extensions.Auth`, no-op without Website) with
-  `InvalidateTokenAsync` / `InvalidateUserAsync` — **auth plug-ins must call it on sign-out and on
-  role/permission changes**, or the old answer lives until it expires. The cached value uses its own
-  `IHybridCacheSerializer<T>`, so it works in trimmed/AOT apps; registering HybridCache does add 13
-  framework-internal ILC warnings to a `PublishAot` build (see aot.md).
+- Session tokens are cached: the `"Zonit"` scheme keeps what a token resolves to in memory for
+  60 s, configurable under `Auth:Session` (`CacheDuration`, `UnknownTokenCacheDuration` — unknown
+  tokens 10 s; `00:00:00` turns either off; hot-reloaded). Key = SHA-256 of the token; the cache is
+  the kernel's own bounded `MemoryCache` (100 000 tokens), not the app's `IMemoryCache`, so an app
+  `SizeLimit` cannot break sign-in. New `IAuthSessionCache` (`Zonit.Extensions.Auth`, no-op without
+  Website) with `InvalidateTokenAsync` / `InvalidateUserAsync` — **auth plug-ins must call it on
+  sign-out and on role/permission changes**, or the old answer lives until it expires. Each node
+  caches on its own; on a farm, other nodes see a change within `CacheDuration`. No new package and
+  no new trim/AOT warnings — HybridCache was ruled out because registering it adds 13 framework ILC
+  warnings to a `PublishAot` build (see aot.md).
 - Static assets no longer call `IAuthSource`: the `"Zonit"` scheme returns `NoResult` without a
   lookup for `MapStaticAssets` endpoints that carry no authorization metadata and are not covered by
   a fallback policy. Every page, API and hook-served file still authenticates.

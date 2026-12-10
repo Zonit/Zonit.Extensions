@@ -17,25 +17,15 @@ says exactly which, so you can choose your publish mode with the facts.
 If you need hydration, publish untrimmed — or re-enable reflective JSON (below) and accept the
 trim risk.
 
-The session token cache (11.0) is **not** in that list: it works under every publish mode.
-HybridCache's default serializer is reflection-based `JsonSerializer`, so the kernel registers its
-own `IHybridCacheSerializer<T>` for the cached type, built on `IdentityJsonConverter` reading and
-writing a `Utf8JsonReader` / `Utf8JsonWriter` directly. If you replace `HybridCache` with another
-implementation, it uses that implementation's serializer instead.
+The session token cache (11.0) is **not** in that list: it works under every publish mode. It
+stores the `Identity` object itself in an in-process `MemoryCache` — nothing is serialized — and it
+adds no ILC warnings: a `PublishAot` probe (`CreateSlimBuilder` + `AddWebsite` + `UseWebsite("/")`)
+shows the same warning set on 11.0.0-preview.1 as before the cache existed.
 
-What a `PublishAot` build **does** show once the kernel registers HybridCache: 13 extra ILC
-warnings, none in Zonit code. Measured on 11.0.0-preview.1 (a `CreateSlimBuilder` + `AddWebsite` +
-`UseWebsite("/")` probe, before and after the token cache):
-
-- 9 in `Microsoft.Extensions.Caching.Hybrid` — `DefaultJsonSerializerFactory` (IL2026 / IL2070 /
-  IL3050), the reflection-JSON fallback `AddHybridCache()` registers for types that have no
-  serializer of their own. The token cache's type has one, so this path never runs for it.
-- 4 in `Microsoft.AspNetCore.Components.Endpoints` — `SerializedRenderFragmentHybridCacheSerializer`
-  (IL2026 / IL3050), .NET 11's render-fragment caching, which becomes reachable as soon as any
-  `HybridCache` implementation exists.
-
-Any AOT app that calls `AddHybridCache()` itself gets the same 13. They are inert for the kernel's
-use, but they are there; this page will not pretend otherwise.
+The kernel deliberately does not register HybridCache. Tried on the same probe, `AddHybridCache()`
+added 13 framework ILC warnings — 9 from HybridCache's reflection-JSON fallback serializer, 4 from
+.NET 11's render-fragment cache serializer, which becomes reachable once any `HybridCache` is
+registered. An AOT app that calls `AddHybridCache()` itself gets those 13.
 
 ## What warns at your call site
 
