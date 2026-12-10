@@ -6,18 +6,18 @@
     <!-- Version -->
     <!--
       Versioning policy: track .NET major version.
-      Currently aligned with .NET 10. When .NET 11 ships, drop net10.0 and bump to 11.x.
+      Currently aligned with .NET 11 (net11.0 only). The 10.x line stays on net10.0.
     -->
-    <Version>10.0.0-preview.29</Version>
+    <Version>11.0.0-preview.1</Version>
     <!--
-      AssemblyVersion stays frozen at 10.0.0.0 for the whole 10.x line. Website references
+      AssemblyVersion stays frozen at 11.0.0.0 for the whole 11.x line. Website references
       five siblings, so a moving AssemblyVersion would force binding-redirect churn on every
       preview for no benefit. FileVersion tracks the preview number instead (binding-neutral),
       so two preview DLLs are distinguishable to Explorer / inventory tooling / crash triage.
       The identity that carries the full story is InformationalVersion (version + git sha).
     -->
-    <AssemblyVersion>10.0.0.0</AssemblyVersion>
-    <FileVersion>10.0.0.29</FileVersion>
+    <AssemblyVersion>11.0.0.0</AssemblyVersion>
+    <FileVersion>11.0.0.1</FileVersion>
     <!-- Package Output -->
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\Packages</PackageOutputPath>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
@@ -33,30 +33,31 @@
   </ItemGroup>
   <!-- Common Dependencies -->
   <ItemGroup>
-    <PackageVersion Include="Diacritics" Version="4.1.8" />
+    <PackageVersion Include="Diacritics" Version="4.2.3" />
     <!--
       This version is a CONSUMER-VISIBLE FLOOR, not a normal dependency.
       Both source generators ship as analyzers inside Zonit.Extensions.Website and
       Zonit.Extensions.Tenants, and an analyzer compiled against Roslyn N refuses to load in a
       host older than N (CS9057) — so this is the minimum SDK/VS a consumer needs for the
-      generators to run at all. Roslyn per SDK: 10.0.100 = 5.0, 10.0.2xx = 5.3, 10.0.3xx = 5.6.
+      generators to run at all. Roslyn per SDK: 10.0.100 = 5.0, 10.0.2xx = 5.3, 10.0.3xx = 5.6,
+      11.0.100 = 5.12.
 
-      5.6.0 is a deliberate choice: the supported floor for this package set is SDK 10.0.3xx
-      (July 2026) or newer. A consumer on an earlier .NET 10 band still gets the libraries, but
-      the analyzers silently do not load and page/setting metadata falls back to reflection.
+      5.12.0 is a deliberate choice: the 11.x line targets net11.0 only, so every consumer
+      already needs SDK 11.0.100 or newer, which ships Roslyn 5.12. Nothing older can build a
+      net11.0 project, so this floor excludes nobody.
       If that floor ever needs lowering, do NOT just drop this number — ship version-partitioned
       analyzer folders (analyzers/dotnet/roslyn4.14/cs + analyzers/dotnet/roslyn5.x/cs) so old
       hosts keep a generator that loads.
     -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.6.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
     <!--
       Microsoft.SourceLink.GitHub is deliberately NOT referenced. Since the .NET 8 SDK
       SourceLink is built in; an explicit PackageReference sets SuppressImplicitGitSourceLink
       and substitutes an older band for the SDK's own — and silently gives up the SDK's
       EmbedUntrackedSources=true default. The nuspec <repository> entry comes from the SDK.
     -->
-    <PackageVersion Include="MudBlazor" Version="9.8.0" />
+    <PackageVersion Include="MudBlazor" Version="9.15.0" />
     <!--
       Security floor for Zonit.Extensions.Website.MudBlazor, not an API we use. Every MudBlazor 9.x
       (9.8.0 through 9.15.0) depends on Microsoft.AspNetCore.Components.Web 10.0.1, which brings
@@ -74,15 +75,12 @@
 
       These are a FLOOR inherited by every consumer, not a choice about what runs: NuGet
       resolves the highest version in the graph, so an app already on a later servicing band
-      gets it regardless. Held at 10.0.2 on purpose — raising it only excludes apps on an
-      earlier band, and for ASP.NET Core hosts a declared version above the shared framework's
-      copies the standalone assembly into publish output instead of using the framework one.
-      Nothing here uses an API added after 10.0.0.
+      gets it regardless. Pinned to the current 11.0 servicing patch; for ASP.NET Core hosts a
+      declared version above the shared framework's copies the standalone assembly into publish
+      output instead of using the framework one, so keep it at or below the runtime patch the
+      hosts run. Nothing here uses an API added after 11.0.0.
     -->
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
     <!--
       Zonit.Extensions.Configuration only. Unlike the abstractions above these are
       implementations, because that package's whole job is to contribute concrete JSON file
@@ -90,8 +88,7 @@
       Both are already in the shared framework for an ASP.NET Core host, so declaring them
       costs a console/worker host nothing it would not have pulled anyway.
     -->
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />
   </ItemGroup>
   <!-- .NET 10.0 specific dependencies (currently none) -->
 </Project>

@@ -9,9 +9,6 @@
     catalog state machine, no HttpContext. ProjectMiddleware lives in
     Zonit.Extensions.Website and is wired through UseWebsite().
   -->
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Zonit.Extensions\Zonit.Extensions.csproj" />

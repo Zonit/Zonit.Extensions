@@ -34,7 +34,7 @@ which is ambiguous with `MudBlazor.Color` in a MudBlazor project — see
 `.zonit/extensions/mudblazor/mudblazor.md`.
 
 > **Renamed in 10.0.0-preview.10:** the time-zone value object is `Zone`, not `TimeZone`. The old name
-> was ambiguous with `System.TimeZone` (which still exists in .NET 10, and `using System;` is implicit
+> was ambiguous with `System.TimeZone` (which still exists in .NET 11, and `using System;` is implicit
 > via `ImplicitUsings`), so it could not be written unqualified. `Zone` needs no alias.
 
 ## Which VOs exist

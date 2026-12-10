@@ -459,7 +459,7 @@ Without it everything still works — `PageEditBase` falls back to reflection.
   still works; it just re-runs `LoadAsync` after hydration. Full detail in
   `.zonit/extensions/website/aot.md` and `.zonit/extensions/website/hydration.md`.
 - **The generated file uses C# `file` types**, so a consumer pinning `LangVersion` ≤ 10 gets
-  `CS8936`. `net10.0` defaults are fine.
+  `CS8936`. `net11.0` defaults are fine.
 - **`ExtensionsBase.Options<T>()` is annotated `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]`**
   and will warn at your call site under a trim/AOT analyzer.
 

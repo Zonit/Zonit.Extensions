@@ -6,14 +6,14 @@
 
   <!--
     Implementations, not just abstractions — this package's job IS to add concrete JSON file
-    sources, so Configuration.Json is the payload rather than a leak. Both packages ship inside
-    Microsoft.AspNetCore.App, so an ASP.NET Core host resolves them from the shared framework.
+    sources, so Configuration.Json is the payload rather than a leak. It ships inside
+    Microsoft.AspNetCore.App, so an ASP.NET Core host resolves it from the shared framework.
+    DependencyInjection.Abstractions and Hosting.Abstractions are part of the net11.0 base
+    framework (Microsoft.NETCore.App) and need no PackageReference (NU1510).
     Deliberately NO dependency on Zonit.Extensions: nothing here touches a value object, and
     keeping the graph empty means a host can take this package on its own.
   -->
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
   </ItemGroup>
 </Project>

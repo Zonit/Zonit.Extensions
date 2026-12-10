@@ -101,7 +101,7 @@ second load started — one provider change produced up to two backend calls.
 
 Both persistence calls are gated on `JsonSerializer.IsReflectionEnabledByDefault`, which the SDK
 clears for any `PublishTrimmed` publish. Persistence then no-ops with a single `LogDebug` and the
-component re-loads after hydration. There is no `JsonTypeInfo` alternative: in .NET 10
+component re-loads after hydration. There is no `JsonTypeInfo` alternative: in .NET 10 and .NET 11
 `PersistentComponentState` exposes only the reflective generic pair, and `PersistAsBytes` /
 `TryTakeBytes` are `internal`.
 

@@ -10,7 +10,7 @@ components, and the plumbing that carries per-request state into an interactive 
 dotnet add package Zonit.Extensions.Website
 ```
 
-Targets `net10.0`. Version documented here: **10.0.0-preview.10**.
+Targets `net11.0`. Version documented here: **11.0.0-preview.1**.
 
 ## Two calls, two phases
 

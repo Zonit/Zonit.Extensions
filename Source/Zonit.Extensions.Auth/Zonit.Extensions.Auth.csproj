@@ -11,9 +11,6 @@
     handlers and attributes, Blazor AuthenticationStateProvider) lives in
     Zonit.Extensions.Website and is composed by AddWebsite()/UseWebsite().
   -->
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Zonit.Extensions\Zonit.Extensions.csproj" />

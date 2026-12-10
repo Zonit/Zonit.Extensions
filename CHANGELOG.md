@@ -8,6 +8,22 @@ Every package in this repository versions together — there is no partial upgra
 
 ---
 
+## 11.0.0-preview.1 — unreleased
+
+First release of the 11.x line. **`net11.0` only** — the 10.x line stays on `net10.0` and keeps
+receiving fixes there. Every package in this repository moves together.
+
+### Breaking — target framework and dependencies
+
+- All packages target `net11.0` (C# 15 by default; the netstandard2.0 source generators are
+  unchanged). A consumer on `net10.0` stays on 10.0.0-preview.*.
+- `Microsoft.Extensions.*` floors are 11.0.1, MudBlazor 9.15.0, Diacritics 4.2.3, and the source
+  generators build against Roslyn 5.12 (SDK 11.0.100+, which any `net11.0` build needs anyway).
+- `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`,
+  `.Configuration.Abstractions` and `.Hosting.Abstractions` are part of the net11.0 base framework,
+  so the packages no longer declare them (NuGet would prune them with NU1510). Nothing changes for
+  a consumer: the types are still there, from `Microsoft.NETCore.App`.
+
 ## 10.0.0-preview.29 — unreleased
 
 New value objects in `Zonit.Extensions`, and a security fix in `Zonit.Extensions.Website.MudBlazor`.

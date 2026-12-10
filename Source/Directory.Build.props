@@ -3,10 +3,10 @@
   <PropertyGroup>
     <!--
       Target framework: tracks .NET major version. One TFM at a time.
-      When .NET 11 ships → bump to net11.0 here + bump version to 11.x in Directory.Packages.props.
-      Individual projects may override (e.g. a future netstandard2.0 Source Generator).
+      When .NET 12 ships → bump to net12.0 here + bump version to 12.x in Directory.Packages.props.
+      Individual projects may override (the netstandard2.0 source generators do).
     -->
-    <TargetFramework Condition="'$(TargetFramework)' == '' and '$(TargetFrameworks)' == ''">net10.0</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == '' and '$(TargetFrameworks)' == ''">net11.0</TargetFramework>
 
     <!-- Package author / repo metadata (shared by all projects) -->
     <Authors>Zonit</Authors>
@@ -83,10 +83,13 @@
     <PublishAot>false</PublishAot>
   </PropertyGroup>
 
-  <!-- Language settings - only for non-SourceGenerator projects -->
+  <!--
+    Language settings - only for non-SourceGenerator projects.
+    No LangVersion: net11.0 defaults to C# 15. The netstandard2.0 generators pin their own
+    LangVersion in their csproj (their default would be C# 7.3).
+  -->
   <PropertyGroup Condition="'$(IsRoslynComponent)' != 'true'">
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>latest</LangVersion>
   </PropertyGroup>
 </Project>

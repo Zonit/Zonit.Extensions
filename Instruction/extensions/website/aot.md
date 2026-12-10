@@ -141,7 +141,7 @@ There is no per-feature opt-in and no build-time warning. Full detail in
 ## Why there is no `JsonTypeInfo` path
 
 The obvious fix — hand a source-generated `JsonTypeInfo` to the persistence calls — is not
-reachable through the API the bridges use. In .NET 10 `PersistentComponentState` exposes only the
+reachable through the API the bridges use. In .NET 10 and .NET 11 `PersistentComponentState` exposes only the
 generic reflective `PersistAsJson<T>` / `TryTakeFromJson<T>`; `PersistAsBytes` / `TryTakeBytes`
 exist but are `internal`. Verified against the shipped reference assemblies: those two methods
 carry `[RequiresUnreferencedCode]` and **not** `[RequiresDynamicCode]`.
@@ -158,7 +158,7 @@ internal partial class AppJsonContext : JsonSerializerContext;
 ```
 
 `Microsoft.AspNetCore.Components.PersistentComponentStateSerializer<T>` is public and overridable
-in .NET 10 and is the framework's intended seam for AOT-safe persistence. This package does not use
+in .NET 10 and .NET 11 and is the framework's intended seam for AOT-safe persistence. This package does not use
 it yet.
 
 ## Suppressions still in the assembly, and which ones to trust
@@ -171,7 +171,7 @@ is the point of this page:
 | --- | --- |
 | Hydration ×10 (IL2026) | **Honest.** Backed by real `[DynamicDependency]` roots, a hand-written `JsonConverter` (`Identity`) or a primitive payload (`string`), and gated at runtime on top. |
 | `PageViewBase` ×2 (IL2026) | **Honest.** `[DynamicallyAccessedMembers]` on `TViewModel` plus the runtime gate. |
-| `PageEditBase` ×6 (IL3050) | **Unnecessary but not false.** They sit over `Type.GetProperty/GetProperties`, `Validator.TryValidateObject` and `new ValidationContext(object)` — none of which is `[RequiresDynamicCode]` in .NET 10, so they suppress a diagnostic that is never emitted. Cosmetic noise, not a hidden failure. |
+| `PageEditBase` ×6 (IL3050) | **Unnecessary but not false.** They sit over `Type.GetProperty/GetProperties`, `Validator.TryValidateObject` and `new ValidationContext(object)` — none of which is `[RequiresDynamicCode]` in .NET 10 or .NET 11, so they suppress a diagnostic that is never emitted. Cosmetic noise, not a hidden failure. |
 | `PageEditBase` ×1 (IL2075, `GetFieldValueReflective`) | **Demonstrably false.** The justification claims the model is always the form-bound `TViewModel`, but that method is only reached when the caller's `fieldIdentifier.Model is TViewModel` test *failed* — i.e. exactly when the claim is untrue. |
 | `PageEditBase` IL3050 on `TryValidate` | **Fragile.** The shipped shape routes through a `TViewModel`-typed `ValidationContext`, which behaves correctly. An independent Native AOT build that reached the same validation only through the `object`-typed path returned `valid = true` for a model violating `[MinLength(3)]` — silently accepting invalid form data. One refactor of margin. |
 

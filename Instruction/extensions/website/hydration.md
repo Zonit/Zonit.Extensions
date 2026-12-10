@@ -78,7 +78,7 @@ foreach (var bridge in Bridges)          // IEnumerable<IPersistentStateProvider
 on its very first render. Subscriptions are disposed on teardown so a hot reload does not stack
 duplicate callbacks.
 
-`PersistentComponentState` in .NET 10 exposes only the *generic* `PersistAsJson<T>` /
+`PersistentComponentState` in .NET 10 and .NET 11 exposes only the *generic* `PersistAsJson<T>` /
 `TryTakeFromJson<T>` — there is no `Type`-accepting overload — which is why each bridge, not a
 central dispatcher, makes the typed call. A generic dispatcher would need `MakeGenericMethod`.
 
@@ -234,7 +234,7 @@ the switch to `true`.
 
 There is a framework seam that would fix this properly —
 `Microsoft.AspNetCore.Components.PersistentComponentStateSerializer<T>` is public and overridable
-in .NET 10, and a subclass backed by a source-generated `JsonTypeInfo` compiles against the
+in .NET 10 and .NET 11, and a subclass backed by a source-generated `JsonTypeInfo` compiles against the
 shipped package. It is not wired up here. `PersistAsBytes` / `TryTakeBytes` are `internal`, so
 there is no way to hand a `JsonTypeInfo` to the calls the bridges actually make today.
 

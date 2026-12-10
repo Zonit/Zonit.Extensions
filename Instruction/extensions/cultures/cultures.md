@@ -315,7 +315,7 @@ manager.SetTimeZone(Zone.Empty);             // back to CultureOption.DefaultTim
 
 The type is `Zonit.Extensions.Zone`; the **member** is still called `SetTimeZone`, and the read side is
 still `ICultureState.TimeZone`. Only the type was renamed (it was `TimeZone` up to preview.9, which
-could not be written unqualified because `System.TimeZone` still exists in .NET 10). No alias is needed
+could not be written unqualified because `System.TimeZone` still exists in .NET 11). No alias is needed
 now — `Zone` is unambiguous in a plain `using Zonit.Extensions;` file and in `_Imports.razor`.
 
 - Neither setter throws. `SetCulture` with a tag outside `SupportedCultures` — or with

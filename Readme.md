@@ -1,6 +1,6 @@
 # Zonit.Extensions
 
-A modular set of .NET 10 NuGet packages built on a shared, **framework-agnostic value-object
+A modular set of .NET 11 NuGet packages built on a shared, **framework-agnostic value-object
 foundation**, with an ASP.NET Core / Blazor web kernel layered on top. Take the foundation alone, or
 take the whole stack — every package above the foundation is optional and independently installable.
 

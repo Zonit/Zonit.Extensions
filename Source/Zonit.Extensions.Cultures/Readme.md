@@ -122,7 +122,7 @@ manager.SetTimeZone(Zone.Empty);            // back to CultureOption.DefaultTime
 ```
 
 > **The time-zone type is `Zonit.Extensions.Zone`, renamed from `TimeZone` in 10.0.0-preview.10** because
-> `System.TimeZone` still exists in .NET 10 and `using System;` is implicit, so the old name could not be
+> `System.TimeZone` still exists in .NET 11 and `using System;` is implicit, so the old name could not be
 > written unqualified. Member names are unchanged: `ICultureState.TimeZone`, `SetTimeZone(...)` and
 > `CultureOption.DefaultTimeZone` all keep their spelling. No alias is needed for `Zone`.
 
