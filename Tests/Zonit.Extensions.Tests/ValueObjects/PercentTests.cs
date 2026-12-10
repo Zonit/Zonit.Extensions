@@ -26,15 +26,17 @@ public class PercentTests
         Assert.Equal(vat, Percent.Create(23.5m));
     }
 
+    // Strings, not doubles: on .NET 11 (decimal)-3.2 is the exact binary value, -3.2000000000000002.
     [Theory]
-    [InlineData(-3.2)]
-    [InlineData(250)]
-    [InlineData(-100)]
-    [InlineData(1_000_000)]
-    public void No_range_check(double value)
+    [InlineData("-3.2")]
+    [InlineData("250")]
+    [InlineData("-100")]
+    [InlineData("1000000")]
+    public void No_range_check(string text)
     {
-        var percent = new Percent((decimal)value);
-        Assert.Equal((decimal)value, percent.Value);
+        var value = decimal.Parse(text, CultureInfo.InvariantCulture);
+        var percent = new Percent(value);
+        Assert.Equal(value, percent.Value);
     }
 
     [Theory]
