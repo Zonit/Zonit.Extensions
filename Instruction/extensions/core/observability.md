@@ -32,7 +32,7 @@ ranges exist so a log query can filter on the id alone and so a number never cha
 | 1–99 | `Zonit.Extensions.Tenants` | 1 corrupt override blob (`TenantService`), 2 unknown host (`TenantRepository`) |
 | 100–999 | other `Zonit.Extensions` packages (core, Auth, Configuration, Cultures, Organizations, Projects): one block of 100 each, taken in that order when first needed | — |
 | 1000–1999 | `Zonit.Extensions.Website` (and `.MudBlazor`) | 1100–1199 session authentication: 1101, 1111–1112, 1121, 1131–1135 (see `.zonit/extensions/auth/auth.md`, "Observability") |
-| 2000–2999 | `Zonit.Extensions.Databases` (and `.SqlServer`) | startup migrations (11.0) |
+| 2000–2999 | `Zonit.Extensions.Databases` (and `.SqlServer`) | 2100–2199 startup migrations: 2101, 2111–2114, 2121–2123 (see the Databases Readme, "Migrations") |
 | 3000–3999 | `Zonit.Extensions.Ai` (and providers) | — |
 | 4000–4999 | `Zonit.Messaging` | — |
 | 5000–5999 | `Zonit.Dashboard` | — |
@@ -47,3 +47,4 @@ a feature can grow without renumbering.
 | meter | package | instruments | documented in |
 |---|---|---|---|
 | `Zonit.Extensions.Website` | `Zonit.Extensions.Website` | `zonit.website.session_cache.lookups`, `zonit.website.session_cache.invalidations`, `zonit.website.circuit.refreshes` | `.zonit/extensions/auth/auth.md`, "Observability" |
+| `Zonit.Extensions.Databases.SqlServer` (also its `ActivitySource`: one `migrate {Context}` span per context) | `Zonit.Extensions.Databases.SqlServer` | `zonit.databases.migration.duration`, `zonit.databases.applied_migrations` | the Databases Readme, "Migrations" |
