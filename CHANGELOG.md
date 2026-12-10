@@ -133,6 +133,11 @@ receiving fixes there. Every package in this repository moves together.
   string interpolation, `string.Create` and UTF-8 writers format them into a span instead of calling
   `ToString`. The text is exactly what `ToString(format, provider)` returns (tests compare all three
   forms); `FileSize.ToString` now formats through the span path, and `Color` copies its cached CSS string.
+- `Money`, `Price`, `FileSize`, `Percent` and `Color` declare the `System.Numerics` operator interfaces
+  for the operators they already had (`IAdditionOperators`, `ISubtractionOperators`,
+  `IUnaryNegationOperators`, `IMultiplyOperators`, `IDivisionOperators`, `IComparisonOperators`,
+  `IEqualityOperators` — e.g. `IDivisionOperators<FileSize, FileSize, double>`), so generic code over
+  `T : IAdditionOperators<T, T, T>` accepts them. No operator was added or changed.
 
 ### Website
 

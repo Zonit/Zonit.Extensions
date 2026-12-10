@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Zonit.Extensions.Converters;
@@ -27,7 +28,11 @@ namespace Zonit.Extensions;
 /// </remarks>
 [TypeConverter(typeof(PercentTypeConverter))]
 [JsonConverter(typeof(PercentJsonConverter))]
-public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IParsable<Percent>, ISpanParsable<Percent>, ISpanFormattable
+public readonly struct Percent : IEquatable<Percent>, IComparable<Percent>, IParsable<Percent>, ISpanParsable<Percent>, ISpanFormattable,
+    IAdditionOperators<Percent, Percent, Percent>,
+    ISubtractionOperators<Percent, Percent, Percent>,
+    IUnaryNegationOperators<Percent, Percent>,
+    IComparisonOperators<Percent, Percent, bool>
 {
     /// <summary>
     /// Total digits of the storage column: <c>decimal(18,4)</c>, i.e. up to 14 integer digits. Use with

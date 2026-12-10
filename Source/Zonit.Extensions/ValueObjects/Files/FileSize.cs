@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Zonit.Extensions.Text;
@@ -34,7 +35,14 @@ namespace Zonit.Extensions;
 /// </remarks>
 [TypeConverter(typeof(FileSizeTypeConverter))]
 [JsonConverter(typeof(FileSizeJsonConverter))]
-public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, IParsable<FileSize>, IFormattable, ISpanFormattable, IUtf8SpanFormattable
+public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, IParsable<FileSize>, IFormattable, ISpanFormattable, IUtf8SpanFormattable,
+    IAdditionOperators<FileSize, FileSize, FileSize>,
+    ISubtractionOperators<FileSize, FileSize, FileSize>,
+    IMultiplyOperators<FileSize, long, FileSize>,
+    IMultiplyOperators<FileSize, double, FileSize>,
+    IDivisionOperators<FileSize, long, FileSize>,
+    IDivisionOperators<FileSize, FileSize, double>,
+    IComparisonOperators<FileSize, FileSize, bool>
 {
     #region Constants
 

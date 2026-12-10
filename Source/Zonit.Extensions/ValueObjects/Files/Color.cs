@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -24,7 +25,8 @@ namespace Zonit.Extensions;
 /// </remarks>
 [TypeConverter(typeof(ColorTypeConverter))]
 [JsonConverter(typeof(ColorJsonConverter))]
-public readonly partial struct Color : IEquatable<Color>, IParsable<Color>, IFormattable, ISpanFormattable, IUtf8SpanFormattable
+public readonly partial struct Color : IEquatable<Color>, IParsable<Color>, IFormattable, ISpanFormattable, IUtf8SpanFormattable,
+    IEqualityOperators<Color, Color, bool>
 {
     /// <summary>
     /// Transparent (no color).

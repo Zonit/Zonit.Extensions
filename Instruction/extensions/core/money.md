@@ -50,6 +50,11 @@ to be machine-readable.
 `string.Create(culture, $"…")` and UTF-8 writers format the `DisplayValue` without an intermediate string,
 with the same text as `ToString(format, provider)` (an empty format is `"F2"`).
 
+Their existing operators are also exposed through the generic-math interfaces (`IAdditionOperators`,
+`ISubtractionOperators`, `IMultiplyOperators<T, decimal, T>`, `IDivisionOperators<T, decimal, T>`,
+`IComparisonOperators`, and `IUnaryNegationOperators` on `Money`), so a generic `Sum<T>` or `Max<T>`
+accepts them. No operator was added and none changed.
+
 Conversions between them:
 
 ```csharp

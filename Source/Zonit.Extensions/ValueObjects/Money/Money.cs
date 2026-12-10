@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -16,7 +17,13 @@ namespace Zonit.Extensions;
 /// <para>In Blazor, use InputNumber which binds directly to decimal - no string conversion needed.</para>
 /// </remarks>
 [JsonConverter(typeof(MoneyJsonConverter))]
-public readonly struct Money : IEquatable<Money>, IComparable<Money>, IParsable<Money>, IFormattable, ISpanFormattable, IUtf8SpanFormattable
+public readonly struct Money : IEquatable<Money>, IComparable<Money>, IParsable<Money>, IFormattable, ISpanFormattable, IUtf8SpanFormattable,
+    IAdditionOperators<Money, Money, Money>,
+    ISubtractionOperators<Money, Money, Money>,
+    IUnaryNegationOperators<Money, Money>,
+    IMultiplyOperators<Money, decimal, Money>,
+    IDivisionOperators<Money, decimal, Money>,
+    IComparisonOperators<Money, Money, bool>
 {
     private const int InternalPrecision = 8;
     private const int DisplayPrecision = 2;
