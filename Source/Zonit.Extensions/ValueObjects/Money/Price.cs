@@ -315,26 +315,27 @@ public readonly struct Price : IEquatable<Price>, IComparable<Price>, IParsable<
 }
 
 /// <summary>
-/// JSON converter for Price value object.
+/// JSON converter for Price value object. Writes a number at full precision; reads a number or
+/// culture-free numeric text (<c>"19,99"</c>).
 /// </summary>
+/// <remarks>
+/// <para>What <see cref="Write"/> produces reads back unchanged — a negative price too
+/// (<c>-5</c> is <c>Price.CreateAllowNegative(-5)</c>), since arithmetic, <see cref="Price.Negate"/>
+/// and <see cref="Price.CreateAllowNegative"/> make them. Validate the sign after reading when a
+/// payload must not carry one.</para>
+/// <para>Anything else throws <see cref="JsonException"/>: text that is not a number, a number
+/// outside <see cref="decimal"/>, an object, an array or a boolean. <c>null</c> into a non-nullable
+/// <see cref="Price"/> is <see cref="Price.Zero"/>; declare <c>Price?</c> to keep it null.</para>
+/// </remarks>
 public sealed class PriceJsonConverter : JsonConverter<Price>
 {
     /// <inheritdoc />
     public override Price Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType == JsonTokenType.Number)
-        {
-            var value = reader.GetDecimal();
-            return Price.TryCreate(value, out var price) ? price : Price.Zero;
-        }
+        if (reader.TokenType == JsonTokenType.Null)
+            return Price.Zero;
 
-        if (reader.TokenType == JsonTokenType.String)
-        {
-            var stringValue = reader.GetString();
-            return Price.TryParse(stringValue, null, out var price) ? price : Price.Zero;
-        }
-
-        return Price.Zero;
+        return new Price(NumericJsonReader.ReadDecimal(ref reader, nameof(Price)), allowNegative: true);
     }
 
     /// <inheritdoc />

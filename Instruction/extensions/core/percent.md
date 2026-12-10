@@ -191,10 +191,11 @@ start or end, group separators (`"1 234,5 %"`), the Unicode minus `−` and dire
 
 - **JSON** writes a **number** in percent units (`23.5`). A `Percent?` property writes and reads `null`
   as null — System.Text.Json handles the nullable itself — so it round-trips both null and a value. Reads
-  into a non-nullable `Percent` are lenient **like `Price` and `Money`**: a number or a parsable string
-  (`"23,5 %"`) becomes a `Percent`; `null`, other tokens, out-of-range numbers and bad text become
-  `Percent.Zero` without throwing. So if `null` in the payload must not mean 0 %, the property has to be
-  `Percent?`.
+  follow the same rule as `Price` and `Money`: a number or a parsable string (`"23,5 %"`) becomes a
+  `Percent`; text that is not a percentage, a number outside `decimal`, an object, an array or a boolean
+  throws `JsonException` (before 10.0.0-preview.30 they became `Percent.Zero`). `null` into a
+  non-nullable `Percent` is still `Percent.Zero`, so if `null` in the payload must not mean 0 %, the
+  property has to be `Percent?`.
 - **Binding**: `[TypeConverter]` via `PercentTypeConverter` (a `ValueObjectTypeConverter<Percent>`).
   It reads through `TryCreate` and writes the bare number with the culture's comma or dot (`"23,5"` in
   pl-PL), so `<input @bind="Model.Vat" />` round-trips. **Blank text is not 0 %**: into a `Percent` it

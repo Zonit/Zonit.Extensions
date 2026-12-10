@@ -424,16 +424,38 @@ public sealed class FileSizeTypeConverter : TypeConverter
 /// <summary>
 /// JSON converter for FileSize (serializes as bytes number).
 /// </summary>
+/// <remarks>
+/// Reads a non-negative whole number of bytes, or text <see cref="FileSize.TryParse"/> accepts with
+/// the invariant culture (<c>"1048576"</c>, <c>"1.5 MB"</c>). Anything else — a negative or fractional
+/// number, other text, <c>null</c>, an object, an array, a boolean — throws <see cref="JsonException"/>.
+/// </remarks>
 public sealed class FileSizeJsonConverter : JsonConverter<FileSize>
 {
+    // "1099511627776 B" is 15 characters; anything far longer is not a size.
+    private const int MaxTextLength = 64;
+
     public override FileSize Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        return reader.TokenType switch
+        switch (reader.TokenType)
         {
-            JsonTokenType.Number => new FileSize(reader.GetInt64()),
-            JsonTokenType.String => FileSize.Parse(reader.GetString()!, null),
-            _ => throw new JsonException($"Cannot convert {reader.TokenType} to FileSize.")
-        };
+            case JsonTokenType.Number:
+                if (reader.TryGetInt64(out var bytes) && bytes >= 0)
+                    return new FileSize(bytes);
+
+                throw new JsonException("The JSON number is not a FileSize: expected a non-negative whole number of bytes.");
+
+            case JsonTokenType.String:
+                if (NumericJsonReader.TryGetBoundedString(ref reader, MaxTextLength, out var text)
+                    && FileSize.TryParse(text, CultureInfo.InvariantCulture, out var size))
+                {
+                    return size;
+                }
+
+                throw new JsonException("The JSON string is not a FileSize.");
+
+            default:
+                throw new JsonException($"Cannot convert {reader.TokenType} to FileSize.");
+        }
     }
 
     public override void Write(Utf8JsonWriter writer, FileSize value, JsonSerializerOptions options)

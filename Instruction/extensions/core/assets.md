@@ -284,7 +284,10 @@ FileSize.Parse("1.5 MB", CultureInfo.InvariantCulture).Bytes;   // 1572864
 FileSize.TryParse("500 KB", null, out var limit);
 ```
 
-JSON serializes as a plain number of bytes.
+JSON serializes as a plain number of bytes and reads that number back, or size text with the invariant
+culture (`"1.5 MB"`). A negative or fractional number, other text, `null`, an object or an array throws
+`JsonException` — never an `ArgumentOutOfRangeException` or `FormatException`, which ASP.NET Core would
+answer with a 500.
 
 ## Color
 

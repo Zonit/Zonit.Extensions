@@ -391,26 +391,23 @@ public readonly struct Money : IEquatable<Money>, IComparable<Money>, IParsable<
 }
 
 /// <summary>
-/// JSON converter for Money value object.
+/// JSON converter for Money value object. Writes a number at full precision; reads a number or
+/// culture-free numeric text (<c>"-19,99"</c>).
 /// </summary>
+/// <remarks>
+/// Anything else throws <see cref="JsonException"/>: text that is not a number, a number outside
+/// <see cref="decimal"/>, an object, an array or a boolean. <c>null</c> into a non-nullable
+/// <see cref="Money"/> is <see cref="Money.Zero"/>; declare <c>Money?</c> to keep it null.
+/// </remarks>
 public sealed class MoneyJsonConverter : JsonConverter<Money>
 {
     /// <inheritdoc />
     public override Money Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType == JsonTokenType.Number)
-        {
-            var value = reader.GetDecimal();
-            return new Money(value);
-        }
+        if (reader.TokenType == JsonTokenType.Null)
+            return Money.Zero;
 
-        if (reader.TokenType == JsonTokenType.String)
-        {
-            var stringValue = reader.GetString();
-            return Money.TryParse(stringValue, null, out var money) ? money : Money.Zero;
-        }
-
-        return Money.Zero;
+        return new Money(NumericJsonReader.ReadDecimal(ref reader, nameof(Money)));
     }
 
     /// <inheritdoc />
