@@ -108,7 +108,7 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
 
         var trimmedValue = value.Trim();
 
-        if (!Uri.TryCreate(trimmedValue, UriKind.Absolute, out var uri))
+        if (!TryParseUri(trimmedValue, allowRelative: false, out var uri))
         {
             throw new UriFormatException($"'{trimmedValue}' is not a valid absolute URL.");
         }
@@ -129,15 +129,28 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
         ArgumentException.ThrowIfNullOrWhiteSpace(value, nameof(value));
 
         var trimmedValue = value.Trim();
-        var uriKind = allowRelative ? UriKind.RelativeOrAbsolute : UriKind.Absolute;
 
-        if (!Uri.TryCreate(trimmedValue, uriKind, out var uri))
+        if (!TryParseUri(trimmedValue, allowRelative, out var uri))
         {
             throw new UriFormatException($"'{trimmedValue}' is not a valid URL.");
         }
 
         _value = uri.IsAbsoluteUri ? uri.AbsoluteUri : uri.OriginalString;
         _uri = uri; // ctor already paid for parsing — prime the lazy cache.
+    }
+
+    /// <summary>
+    /// The single place a string becomes a <see cref="System.Uri"/>: the constructors throw on
+    /// <see langword="false"/>, <see cref="TryCreate(string?, bool, out Url)"/> returns it.
+    /// </summary>
+    private static bool TryParseUri(string trimmedValue, bool allowRelative, [NotNullWhen(true)] out Uri? uri)
+        => Uri.TryCreate(trimmedValue, allowRelative ? UriKind.RelativeOrAbsolute : UriKind.Absolute, out uri);
+
+    /// <summary>Builds a <see cref="Url"/> from a <see cref="System.Uri"/> that <see cref="TryParseUri"/> produced.</summary>
+    private Url(Uri parsed, bool _)
+    {
+        _value = parsed.IsAbsoluteUri ? parsed.AbsoluteUri : parsed.OriginalString;
+        _uri = parsed;
     }
 
     /// <summary>
@@ -298,25 +311,8 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// <param name="url">Created URL or default if value is invalid.</param>
     /// <returns>True if URL was created, false otherwise.</returns>
     public static bool TryCreate(string? value, out Url url)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            url = Empty;
-            return false;
-        }
-
-        try
-        {
-            // Accept relative URLs (e.g. "/payments", "catalog/123") used by nav/breadcrumbs.
-            url = new Url(value, allowRelative: true);
-            return true;
-        }
-        catch (UriFormatException)
-        {
-            url = Empty;
-            return false;
-        }
-    }
+        // Accept relative URLs (e.g. "/payments", "catalog/123") used by nav/breadcrumbs.
+        => TryCreate(value, allowRelative: true, out url);
 
     /// <summary>
     /// Tries to create a URL from the specified address with option to accept relative addresses.
@@ -327,22 +323,14 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// <returns>True if URL was created, false otherwise.</returns>
     public static bool TryCreate(string? value, bool allowRelative, out Url url)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        if (string.IsNullOrWhiteSpace(value) || !TryParseUri(value.Trim(), allowRelative, out var uri))
         {
             url = Empty;
             return false;
         }
 
-        try
-        {
-            url = new Url(value, allowRelative);
-            return true;
-        }
-        catch (UriFormatException)
-        {
-            url = Empty;
-            return false;
-        }
+        url = new Url(uri, _: true);
+        return true;
     }
 
     /// <summary>

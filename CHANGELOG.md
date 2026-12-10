@@ -33,6 +33,11 @@ receiving fixes there. Every package in this repository moves together.
 - `AuthenticationSchemeService` no longer takes `IAuthSource` in its constructor; it resolves it from
   the request scope when a lookup is needed. Only code that constructs the handler by hand notices.
 
+### Value objects
+
+- `Url.TryCreate` no longer creates and catches a `UriFormatException` for every value it rejects: the
+  constructors and both `TryCreate` overloads share one `Uri.TryCreate` call. Same results.
+
 ### Website
 
 - **Breaking for client JavaScript: the `lang` and `theme` cookie values carry two stamps**,
