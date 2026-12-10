@@ -6,7 +6,7 @@ namespace Zonit.Extensions.Tests.ValueObjects;
 public class UrlSlugTests
 {
     // 30 words of 4 letters: 149 characters once joined by hyphens.
-    private static readonly string LongTitle = string.Join(" ", Enumerable.Repeat("word", 30));
+    private static readonly string LongTitle = string.Join(" ", Enumerable.Repeat("word", 50));
 
     // ===== Generation =====
 
@@ -65,19 +65,35 @@ public class UrlSlugTests
     // ===== MaxLength =====
 
     [Fact]
-    public void MaxLength_matches_Slug()
-        => Assert.Equal(Slug.MaxLength, UrlSlug.MaxLength);
+    public void MaxLength_is_the_database_column_width()
+        => Assert.Equal(200, UrlSlug.MaxLength);
 
     [Fact]
     public void Long_text_is_cut_at_the_last_hyphen_that_fits()
     {
         var slug = new UrlSlug(LongTitle);
 
-        Assert.Equal(119, slug.Value.Length);            // 24 whole words; the 25th does not fit
+        Assert.Equal(199, slug.Value.Length);            // 40 whole words; the 41st does not fit
         Assert.EndsWith("-word", slug.Value);
-        Assert.Equal(Slug.FromText(LongTitle).Value, slug.Value);
         Assert.True(UrlSlug.TryCreate(LongTitle, out var created));
         Assert.Equal(slug, created);
+
+        // Slug.FromText runs the same generation, cut at its own, shorter limit.
+        var key = Slug.FromText(LongTitle).Value;
+        Assert.Equal(119, key.Length);
+        Assert.StartsWith(key + "-", slug.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_stored_slug_longer_than_Slug_MaxLength_reads_back_unchanged()
+    {
+        // What a column of an earlier version can hold: reading it runs the generation again, which must not cut it.
+        var stored = string.Join("-", Enumerable.Repeat("abcd", 30));   // 149 characters
+
+        Assert.Equal(stored, new UrlSlug(stored).Value);
+        Assert.Equal(stored, ((UrlSlug)stored).Value);
+        Assert.True(UrlSlug.TryCreate(stored, out var created));
+        Assert.Equal(stored, created.Value);
     }
 
     [Fact]
@@ -89,12 +105,12 @@ public class UrlSlugTests
     }
 
     [Fact]
-    public void A_cut_slug_is_still_a_valid_Slug()
+    public void A_cut_slug_is_still_in_slug_form()
     {
         var slug = new UrlSlug(LongTitle + " " + new string('y', 500));
 
         Assert.True(slug.Value.Length <= UrlSlug.MaxLength);
-        Assert.True(Slug.IsValid(slug.Value));
+        Assert.Matches("^[a-z0-9]+(-[a-z0-9]+)*$", slug.Value);   // slug form, whole words
     }
 
     // ===== Uniqueness =====
@@ -116,7 +132,7 @@ public class UrlSlugTests
     [Fact]
     public void Unique_suffix_stays_within_MaxLength()
     {
-        var baseSlug = new UrlSlug(LongTitle).Value;     // 119 characters
+        var baseSlug = new UrlSlug(LongTitle).Value;     // 199 characters
         var asked = new List<string>();
         var taken = new List<string> { baseSlug };
 
@@ -124,7 +140,7 @@ public class UrlSlugTests
 
         Assert.True(slug.Value.Length <= UrlSlug.MaxLength);
         Assert.EndsWith("-word-1", slug.Value);          // the base lost a whole word, not part of one
-        Assert.True(Slug.IsValid(slug.Value));
+        Assert.Matches("^[a-z0-9]+(-[a-z0-9]+)*$", slug.Value);   // slug form, whole words
 
         // Asked for the full base, then for the shorter base the suffix forced.
         Assert.Equal(2, asked.Count);

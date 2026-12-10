@@ -31,7 +31,7 @@ var created = Slug.FromText("Brent Crude Oil");       // "brent-crude-oil" — g
 - **`Slug` validates an exact stored key and never transforms its input.** What you pass is what is
   stored and compared; anything that is not already a slug is an error.
 - **`UrlSlug` generates an address from a title.** It transforms whatever it is given (folds accents,
-  lower-cases, drops punctuation, cuts to 120 characters) and does not make the result unique — that
+  lower-cases, drops punctuation, cuts to 200 characters) and does not make the result unique — that
   is the caller's job (its `UrlSlug(string, Func<string, List<string>>)` constructor appends `-1`, `-2`
   against the slugs you pass it; keep a unique index as the final guard).
 
@@ -40,7 +40,7 @@ var created = Slug.FromText("Brent Crude Oil");       // "brent-crude-oil" — g
 | Input | must already be a slug | any text |
 | Bad input | constructor throws, `TryCreate` returns false | rewritten; `TryCreate` returns false only when nothing survives (`"!!!"`), the constructor never throws |
 | `"Gold"` | rejected | `"gold"` |
-| `MaxLength` | 120 — longer input is rejected | 120 — longer text is cut at the last hyphen that fits |
+| `MaxLength` | 120 — longer input is rejected | 200 (the database column) — longer text is cut at the last hyphen that fits |
 | Uniqueness | yours (it is a key) | yours (two titles can give one slug) |
 | Use for | stored keys, references to them, route values you look up | generating an address from a title |
 
@@ -94,7 +94,7 @@ the very rewrite the constructor refuses.
 Both directions are **explicit**:
 
 ```csharp
-var slug = (Slug)urlSlug;     // never throws: a UrlSlug is always in slug form and at most 120 chars
+var slug = (Slug)urlSlug;     // throws ArgumentException for a UrlSlug over 120 chars (UrlSlug allows 200)
 var url  = (UrlSlug)slug;     // unchanged — a valid slug is already what UrlSlug produces
 ```
 

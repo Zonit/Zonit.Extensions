@@ -118,11 +118,12 @@ Value-object fixes in `Zonit.Extensions`.
   `TryParse`, `Parse` and model binding) succeeded for any non-blank text, even when nothing survived the
   transliteration and the result was `Empty`; it now returns `false` (`Parse` throws `FormatException`,
   binding reports `UrlSlug is invalid.`). The constructor and the implicit conversion still never throw
-  and give `UrlSlug.Empty`. New `UrlSlug.MaxLength` (120, equal to `Slug.MaxLength`): generated slugs
-  are cut at the last hyphen that fits, as `Slug.FromText` already did, and the uniqueness constructor
-  shortens the base so `-1`, `-2`, … stay within the limit (asking its callback again for the shorter
-  base). So `(Slug)urlSlug` no longer throws. A slug longer than 120 characters stored by an earlier
-  version reads back cut. The XML docs and guides of `Slug` and `UrlSlug` now say when to use which:
+  and give `UrlSlug.Empty`. New `UrlSlug.MaxLength` (200, the column width `Zonit.Extensions.Databases`
+  maps a `UrlSlug` to): generated slugs are cut at the last hyphen that fits, as `Slug.FromText` already
+  did at 120, and the uniqueness constructor shortens the base so `-1`, `-2`, … stay within the limit
+  (asking its callback again for the shorter base). A slug stored by an earlier version reads back
+  unchanged; only text over 200 characters is cut. `(Slug)urlSlug` still throws for a `UrlSlug` longer
+  than `Slug.MaxLength` (120). The XML docs and guides of `Slug` and `UrlSlug` now say when to use which:
   `Slug` validates an exact stored key and never transforms; `UrlSlug` generates an address from a
   title, and uniqueness is the caller's.
 
