@@ -47,6 +47,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Description` | `readonly struct` | 160 | throws `ArgumentException` | **throws** |
 | `Content` | `readonly struct` | — (unbounded) | throws only on null/whitespace | `Empty` on blank |
 | `UrlSlug` | `readonly struct` | — | never fails | never fails |
+| `Slug` | `readonly struct` | 120 (min 1) | throws `ArgumentException` | n/a (no conversion from `string`) |
 | `Url` | `struct` (not readonly) | — | throws `UriFormatException` | → `Empty` only when blank |
 | `UrlPath` | `readonly struct` | 2048 | throws `ArgumentException` | → `Empty` |
 | `Culture` | `readonly struct` | — | throws `CultureNotFoundException` | → `Empty` |
@@ -64,7 +65,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Organization`, `Project` | `readonly struct` | — | `Guid.Empty` throws | n/a (from `Guid`) |
 
 `Title`, `Description`, `Permission`, `Role`, `Credential`, `Currency`, `Zone`, `UrlPath`, `IpAddress`,
-`Country` expose a `public const int MaxLength`. `Content`, `UrlSlug`, `Url`, `Culture`, `Color` **do not** — do not write
+`Country`, `Slug` expose a `public const int MaxLength`. `Content`, `UrlSlug`, `Url`, `Culture`, `Color` **do not** — do not write
 `UrlSlug.MaxLength`, it does not compile. `Percent` has no length; it exposes `Precision` (18) and
 `Scale` (4) for its column instead.
 
@@ -124,6 +125,11 @@ about the result:
 UrlSlug.TryCreate("!!!", out var slug);   // returns TRUE
 slug.HasValue;                            // false — every character was stripped
 ```
+
+`UrlSlug` also rewrites what it does accept (`"Gold"` → `"gold"`), which makes it the wrong type for a
+stored key or a reference to one: a rewritten value looks like a match. For those use **`Slug`**, which
+validates and never transforms — `Slug.TryCreate("Gold", out _)` is `false` — and generate new ones with
+`Slug.FromText(title)`, which runs `UrlSlug`'s transliteration. See `slug.md`.
 
 `Url` is the same story in a different shape:
 
@@ -252,9 +258,9 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 }
 ```
 
-`IpAddress`, `Country` and `Percent` are mapped for you by `Zonit.Extensions.Databases` (`varchar(45)`,
-`char(2)` and `decimal(18,4)`); the hand-written recipes are in `.zonit/extensions/core/ip-address.md`,
-`country.md` and `percent.md`.
+`IpAddress`, `Country`, `Percent` and `Slug` are mapped for you by `Zonit.Extensions.Databases`
+(`varchar(45)`, `char(2)`, `decimal(18,4)` and `varchar(120)`); the hand-written recipes are in
+`.zonit/extensions/core/ip-address.md`, `country.md`, `percent.md` and `slug.md`.
 
 Use the **lenient `TryCreate` form on the way back from the database**, not `new Title(v)`. A row written
 before a constraint tightened, or by another system, would otherwise throw during materialization and
@@ -272,6 +278,7 @@ explicit, opt-in call in `Zonit.Extensions.Databases`; these VOs perform no I/O 
 | `Identity` / `Permission` / `Role` / `Credential` | `.zonit/extensions/core/auth-value-objects.md` |
 | `Price` / `Money` / `Currency` | `.zonit/extensions/core/money.md` |
 | `Percent` — units, `Of`/`AddTo` on `Price`/`Money`, `Change`/`Share`, culture formatting | `.zonit/extensions/core/percent.md` |
+| `Slug` vs `UrlSlug` — validated keys, `FromText`, the conversions | `.zonit/extensions/core/slug.md` |
 | `IpAddress` — parsing rules, `IsPrivate`, `Anonymize`, CIDR checks | `.zonit/extensions/core/ip-address.md` |
 | `Country` — the code set, the reference data and its conventions | `.zonit/extensions/core/country.md` |
 | `Schedule` and its binary format | `.zonit/extensions/core/schedule.md` |

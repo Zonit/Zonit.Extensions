@@ -76,9 +76,10 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     }
 
     /// <summary>
-    /// Creates a basic slug from text.
+    /// Creates a basic slug from text. Also what <see cref="Slug.FromText"/> runs, so the two
+    /// transliterate identically.
     /// </summary>
-    private static string CreateSlug(string value)
+    internal static string CreateSlug(string value)
     {
         string result = value.Trim().RemoveDiacritics();
         result = UrlSlugRegexes.NonAlphanumericRegex().Replace(result, "");

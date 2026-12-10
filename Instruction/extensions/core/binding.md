@@ -31,6 +31,7 @@ builds its error message from them.
 | `Description` | 1 | 160 | `Description cannot exceed 160 characters.` |
 | `Permission` | 1 | 200 | `Permission cannot exceed 200 characters.` / `Permission is invalid.` |
 | `Role` | 1 | 64 | `Role cannot exceed 64 characters.` / `Role is invalid.` |
+| `Slug` | 1 | 120 | `Slug cannot exceed 120 characters.` / `Slug is invalid.` |
 | `Credential` | 3 | 254 | `Credential must be at least 3 characters long.` |
 | `Currency` | 2 | 10 | `Currency cannot exceed 10 characters.` / `Currency is invalid.` |
 | `Country` | 2 | 2 | `Country cannot exceed 2 characters.` / `Country is invalid.` |
@@ -57,7 +58,8 @@ saved back, as 0 %.
 ### 2. Converters that can never fail
 
 `UrlSlug`, `Url` and `Content` accept effectively any non-blank string, so conversion never produces an
-error and the model silently holds a useless value:
+error and the model silently holds a useless value (for a slug that must be valid as typed, bind `Slug`,
+which rejects instead of rewriting):
 
 ```csharp
 UrlSlug.TryCreate("!!!", out var slug);   // true, but slug.HasValue is false

@@ -29,7 +29,7 @@ Everything below is in namespace `Zonit.Extensions`.
 | **Money** | `Price`, `Money`, `Currency` |
 | **Numbers** | `Percent` |
 | **Network** | `IpAddress` |
-| **Text** | `Title`, `Description`, `Content`, `UrlSlug`, `Url`, `UrlPath` |
+| **Text** | `Title`, `Description`, `Content`, `UrlSlug`, `Slug`, `Url`, `UrlPath` |
 | **Files / visual** | `Asset` (+ nested `FileName`, `MimeType`, `SignatureType`), `FileSize`, `Color` |
 | **Time** | `Schedule` |
 
@@ -44,7 +44,7 @@ Plus a few utilities:
   both methods carry `[RequiresUnreferencedCode]`).
 
 Sole third-party dependency: [`Diacritics`](https://www.nuget.org/packages/Diacritics), used by
-`UrlSlug` to fold accented characters.
+`UrlSlug` (and `Slug.FromText`) to fold accented characters.
 
 ## The shape every value object shares
 
@@ -183,6 +183,7 @@ those editors are detected) at build time:
 | `auth-value-objects.md` | `Identity`, `Permission`, `Role`, `Credential` |
 | `money.md` | `Price`, `Money`, `Currency` |
 | `percent.md` | `Percent`: percent units, `Of`/`AddTo` on `Price`/`Money`, `Change`/`Share`, culture-aware formatting |
+| `slug.md` | `Slug` vs `UrlSlug`: validated keys that are never rewritten, `FromText`, the conversions |
 | `ip-address.md` | `IpAddress`: strict parsing, `IsPrivate`, `Anonymize`, CIDR checks |
 | `country.md` | `Country`: the ISO 3166-1 code set and its reference data (alpha-3, numeric, name, currency, calling code, EU) |
 | `schedule.md` | `Schedule`, the 20-byte binary format, cron parsing |

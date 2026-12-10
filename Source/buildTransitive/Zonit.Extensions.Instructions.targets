@@ -244,7 +244,7 @@
             // before the skill triggers.
             string skillDesc =
                 "Use when working with Zonit.Extensions in this .NET repo. Covers the value objects "
-              + "(Identity, Permission, Role, Title, Url, Asset, Money/Price, Percent, Schedule, Culture, Country, IpAddress) and their "
+              + "(Identity, Permission, Role, Title, Url, Slug, Asset, Money/Price, Percent, Schedule, Culture, Country, IpAddress) and their "
               + "strict creation rules; the Blazor/ASP.NET Core web kernel (AddWebsite, UseWebsite, areas, "
               + "layouts, PageBase/PageViewBase/PageEditBase, navigation, breadcrumbs, toasts, cookies); "
               + "authorization with [RequirePermission]; translations; workspaces, projects and tenants; "
