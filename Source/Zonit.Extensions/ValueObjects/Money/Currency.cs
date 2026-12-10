@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -340,7 +341,7 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
     /// Returns the list of all predefined (known) currencies.
     /// </summary>
     public static IReadOnlyCollection<Currency> GetKnownCurrencies()
-        => KnownCurrencies.Keys.Select(c => new Currency(skipValidation: true, c)).ToArray();
+        => KnownInOrder.Select(entry => new Currency(skipValidation: true, entry.Key)).ToArray();
 
     // ===== Private helpers =====
 
@@ -497,7 +498,15 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
     /// <summary>Polygon.</summary>
     public static readonly Currency MATIC = new(skipValidation: true, "MATIC");
 
-    private static readonly Dictionary<string, CurrencyMetadata> KnownCurrencies = new(StringComparer.Ordinal)
+    // The table in declaration order, which GetKnownCurrencies returns; a FrozenDictionary has no order.
+    // Declared before KnownCurrencies, which is built from it (static fields initialize in text order).
+    private static readonly KeyValuePair<string, CurrencyMetadata>[] KnownInOrder = [.. Table()];
+
+    // Every validation and metadata read looks a code up here: frozen for the fastest ordinal lookup.
+    private static readonly FrozenDictionary<string, CurrencyMetadata> KnownCurrencies =
+        KnownInOrder.ToFrozenDictionary(StringComparer.Ordinal);
+
+    private static Dictionary<string, CurrencyMetadata> Table() => new(StringComparer.Ordinal)
     {
         // ISO 4217 (list one, current). Where ISO gives no minor unit (metals, SDR, bond units) 2 is used.
         // Which side of the amount the symbol goes on is the culture's choice: see Format.

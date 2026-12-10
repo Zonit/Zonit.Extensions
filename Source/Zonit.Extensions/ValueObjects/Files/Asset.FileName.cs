@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Zonit.Extensions;
@@ -100,11 +101,14 @@ public readonly partial struct Asset
             _value = normalizedValue;
         }
 
-        private static readonly string[] ReservedNames =
-            ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
+        // OrdinalIgnoreCase matches what upper-casing the name invariantly and comparing ordinally did,
+        // without allocating the upper-cased copy.
+        private static readonly FrozenSet<string> ReservedNames = FrozenSet.Create(
+            StringComparer.OrdinalIgnoreCase,
+            "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9");
 
         private static bool IsReservedName(string name)
-            => ReservedNames.Contains(Path.GetFileNameWithoutExtension(name).ToUpperInvariant());
+            => ReservedNames.Contains(Path.GetFileNameWithoutExtension(name));
 
         private static bool ContainsControlCharacter(string value)
         {

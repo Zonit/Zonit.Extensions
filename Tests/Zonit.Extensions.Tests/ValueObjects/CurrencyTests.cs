@@ -61,6 +61,18 @@ public class CurrencyTests
     }
 
     [Fact]
+    public void GetKnownCurrencies_lists_each_code_once_in_table_order()
+    {
+        var first = Currency.GetKnownCurrencies().Select(c => c.Code).ToArray();
+        var second = Currency.GetKnownCurrencies().Select(c => c.Code).ToArray();
+
+        Assert.Equal(first.Length, first.Distinct().Count());
+        Assert.Equal(first, second);
+        Assert.Equal("AED", first[0]);        // the ISO 4217 block comes first, A to Z
+        Assert.Equal("WBTC", first[^1]);      // the crypto block last
+    }
+
+    [Fact]
     public void Every_listed_code_round_trips_through_the_constructor()
     {
         foreach (var currency in Currency.GetKnownCurrencies())

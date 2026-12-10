@@ -142,6 +142,9 @@ receiving fixes there. Every package in this repository moves together.
   `TimeZoneInfo.TryFindSystemTimeZoneById` instead of catching `TimeZoneNotFoundException` /
   `InvalidTimeZoneException`, so an unknown id from a form or a feed no longer costs two first-chance
   exceptions. Same results.
+- The static lookup tables are frozen: `Currency`'s code table is a `FrozenDictionary` (with a separate
+  array keeping `GetKnownCurrencies()` in table order), and `Asset.FileName`'s reserved device names a
+  case-insensitive `FrozenSet`, which also drops the upper-cased copy made per check. Same results.
 
 ### Website
 

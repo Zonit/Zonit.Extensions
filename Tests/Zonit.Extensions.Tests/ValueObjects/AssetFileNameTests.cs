@@ -42,6 +42,25 @@ public class AssetFileNameTests
     }
 
     [Theory]
+    [InlineData("CON")]
+    [InlineData("con.txt")]
+    [InlineData("Lpt9.log")]
+    [InlineData("nul.tar.gz")]   // only the last extension is stripped: "nul.tar" is not reserved
+    public void Reserved_device_names_are_matched_without_case(string value)
+    {
+        var expected = value != "nul.tar.gz";
+
+        Assert.Equal(expected, !Asset.FileName.TryCreate(value, out _));
+    }
+
+    [Theory]
+    [InlineData("CONSOLE.txt")]
+    [InlineData("COM10")]
+    [InlineData("ćon.txt")]
+    public void Names_that_only_resemble_a_device_are_accepted(string value)
+        => Assert.True(Asset.FileName.TryCreate(value, out _));
+
+    [Theory]
     [InlineData("..", "file")]
     [InlineData("a\tb.txt", "a_b.txt")]
     [InlineData("bad\r\nname.txt", "bad__name.txt")]
