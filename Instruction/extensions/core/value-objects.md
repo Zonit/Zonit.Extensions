@@ -239,8 +239,9 @@ JsonSerializer.Deserialize<Price>("-5");        // -5 (was Price.Zero)
 JsonSerializer.Deserialize<Price>("null");      // Price.Zero — null into a non-nullable Price/Money/Percent
 ```
 
-`ValueObjectJsonConverterFactory` is public but you never need it — every type it covers already carries
-its own attribute, so registering the factory changes nothing. **Do not add it to `JsonSerializerOptions`.**
+Every value object carries its own `[JsonConverter]` attribute, so there is nothing to register in
+`JsonSerializerOptions`. (`ValueObjectJsonConverterFactory`, which only repeated those attributes, was
+removed in 11.0: delete any `Converters.Add(new ValueObjectJsonConverterFactory())`.)
 
 ## EF Core mapping
 

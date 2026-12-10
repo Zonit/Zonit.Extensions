@@ -173,6 +173,10 @@ receiving fixes there. Every package in this repository moves together.
 - `Asset.MimeType` validates and splits with span scans instead of `Split`: `IsImage`/`IsVideo`/`IsAudio`/
   `IsText` no longer allocate, and `TryCreate` (and so the implicit `string` conversion and `TryParse`)
   no longer throws and catches an exception for every invalid value. Same results and error messages.
+- **Breaking:** `ValueObjectJsonConverterFactory` is removed. It only repeated the `[JsonConverter]`
+  attributes every value object already carries (and missed `UrlPath`), so registering it changed nothing:
+  delete any `Converters.Add(new ValueObjectJsonConverterFactory())`; serialization is unchanged. The named
+  converters (`TitleJsonConverter`, `MoneyJsonConverter`, …) stay public.
 
 ### Website
 

@@ -261,13 +261,8 @@ public class UserAgentTests
     }
 
     [Fact]
-    public void Json_factory_covers_UserAgent()
-    {
-        var factory = new ValueObjectJsonConverterFactory();
-
-        Assert.True(factory.CanConvert(typeof(UserAgent)));
-        Assert.IsType<UserAgentJsonConverter>(factory.CreateConverter(typeof(UserAgent), JsonSerializerOptions.Default));
-    }
+    public void Json_uses_UserAgentJsonConverter_without_registration()
+        => Assert.IsType<UserAgentJsonConverter>(JsonSerializerOptions.Default.GetConverter(typeof(UserAgent)));
 
     // ===== TypeConverter and IParsable =====
 

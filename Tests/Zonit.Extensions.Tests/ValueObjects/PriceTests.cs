@@ -8,7 +8,7 @@ public class PriceTests
     public static TheoryData<JsonSerializerOptions> JsonOptions => new()
     {
         JsonSerializerOptions.Default,
-        new JsonSerializerOptions { Converters = { new ValueObjectJsonConverterFactory() } },
+        new JsonSerializerOptions { Converters = { new PriceJsonConverter() } },
     };
 
     // ===== JSON: what Write produces reads back =====
