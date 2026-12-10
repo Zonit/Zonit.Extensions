@@ -23,6 +23,15 @@ namespace Zonit.Extensions;
 /// <c>/</c> is preserved as part of <see cref="Value"/> if present, so renderers can
 /// distinguish "rooted" (<c>/foo</c>) from "relative" (<c>foo</c>) paths.</para>
 ///
+/// <para><b>What a browser would leave the site for is rejected</b>, judged the way a browser
+/// parses an <c>href</c>: a scheme (<c>javascript:alert(1)</c>, <c>mailto:x</c>, <c>v1:foo</c> —
+/// RFC 3986 makes any <c>letter *(letter / digit / + / - / .)</c> before the first <c>:</c> a
+/// scheme), a protocol-relative start in which either of the first two characters is a backslash
+/// (<c>/\evil.com</c>, <c>\\evil.com</c> — browsers read <c>\</c> as <c>/</c>), a leading
+/// backslash at all, and control characters, which browsers delete before parsing
+/// (<c>java&#9;script:</c> is <c>javascript:</c>). A relative path whose first segment needs a
+/// colon is written <c>./v1:foo</c>.</para>
+///
 /// <para><b>Why a dedicated VO?</b> Same reasons as the other VOs in this assembly —
 /// model binding, EF Core, JSON, validation — plus it documents intent at the
 /// type level: a field typed <see cref="UrlPath"/> can never accidentally receive
@@ -83,16 +92,14 @@ public readonly struct UrlPath : IEquatable<UrlPath>, IComparable<UrlPath>, IPar
     /// <summary>Strict factory; throws on invalid input.</summary>
     public static UrlPath Create(string? value) => new(value);
 
-    /// <summary>Non-throwing factory.</summary>
+    /// <summary>
+    /// Non-throwing factory. False for null, blank, over-long or absolute input — blank text is
+    /// "no path", which the constructor maps to <see cref="Empty"/> but this method reports as a
+    /// failure, like every other value object's <c>TryCreate</c>.
+    /// </summary>
     public static bool TryCreate(string? value, out UrlPath path)
     {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            path = Empty;
-            return true;
-        }
-
-        if (!TryNormalize(value, out var normalized, out _))
+        if (string.IsNullOrWhiteSpace(value) || !TryNormalize(value, out var normalized, out _))
         {
             path = Empty;
             return false;
@@ -111,46 +118,62 @@ public readonly struct UrlPath : IEquatable<UrlPath>, IComparable<UrlPath>, IPar
         if (trimmed.Length == 0) { error = "Path is empty after trim."; return false; }
         if (trimmed.Length > MaxLength) { error = $"Path exceeds {MaxLength} chars."; return false; }
 
-        // Reject schemes (http://, https://, ftp://, mailto:, javascript:, etc.) and
-        // protocol-relative ("//cdn/..."). Those are absolute references — caller
-        // should use Url instead.
+        // Browsers delete tab and newline from anywhere in a URL before parsing it, so
+        // "java\tscript:alert(1)" runs as "javascript:alert(1)" and "/\t/evil.com" goes off-site.
+        // A path carries none of them unencoded.
+        foreach (var ch in trimmed)
+        {
+            if (char.IsControl(ch))
+            {
+                error = "Path contains a control character.";
+                return false;
+            }
+        }
+
+        // Protocol-relative ("//cdn/...") is an absolute reference. Browsers read '\' as '/' in
+        // http(s) URLs, so "/\evil.com", "\/evil.com" and "\\evil.com" are the same thing, and a
+        // single leading '\' becomes one the moment ToAbsolutePath puts a '/' in front of it.
+        if (trimmed[0] == '\\' || (trimmed.Length > 1 && trimmed[0] == '/' && trimmed[1] == '\\'))
+        {
+            error = "A path cannot start with a backslash; browsers read it as '/' and leave the site.";
+            return false;
+        }
+
         if (trimmed.StartsWith("//", StringComparison.Ordinal))
         {
             error = "Protocol-relative URLs are not paths. Use Url.";
             return false;
         }
 
+        // Any scheme — "https://...", but also "javascript:alert(1)", "mailto:x", "data:..." —
+        // is an absolute reference, with or without a '/' after the colon.
         var colon = trimmed.IndexOf(':');
-        if (colon > 0)
+        if (colon > 0 && IsScheme(trimmed.AsSpan(0, colon)))
         {
-            var beforeColon = trimmed.AsSpan(0, colon);
-            // A real path can legitimately contain ':' (e.g. "/files/v1:foo") but never
-            // as the first segment-prefix together with "//". If "://" is present it's
-            // unambiguously a scheme.
-            if (colon + 2 < trimmed.Length && trimmed[colon + 1] == '/' && trimmed[colon + 2] == '/')
-            {
-                error = "Absolute URLs are not paths. Use Url.";
-                return false;
-            }
-            // mailto:, javascript:, data:, tel: — single-colon schemes. Reject if the
-            // prefix looks like a scheme keyword (letters only).
-            bool looksLikeScheme = true;
-            foreach (var ch in beforeColon)
-            {
-                if (!char.IsLetter(ch) && ch != '+' && ch != '-' && ch != '.')
-                {
-                    looksLikeScheme = false;
-                    break;
-                }
-            }
-            if (looksLikeScheme && beforeColon.Length > 0 && trimmed.IndexOf('/') > colon)
-            {
-                error = $"Value looks like a '{beforeColon}:' URI. Use Url.";
-                return false;
-            }
+            error = $"Value looks like a '{trimmed[..colon]}:' URI. Use Url.";
+            return false;
         }
 
         normalized = trimmed;
+        return true;
+    }
+
+    /// <summary>
+    /// RFC 3986 <c>scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )</c> — what makes a browser
+    /// read the text before the first colon as a scheme rather than a path segment. A '/', '?'
+    /// or '#' before the colon fails it, so "/files/v1:foo" stays a path.
+    /// </summary>
+    private static bool IsScheme(ReadOnlySpan<char> candidate)
+    {
+        if (!char.IsAsciiLetter(candidate[0]))
+            return false;
+
+        foreach (var ch in candidate[1..])
+        {
+            if (!char.IsAsciiLetterOrDigit(ch) && ch != '+' && ch != '-' && ch != '.')
+                return false;
+        }
+
         return true;
     }
 

@@ -38,7 +38,7 @@ builds its error message from them.
 | `UserAgent` | 1 | 512 | `UserAgent cannot exceed 512 characters.` / `UserAgent is invalid.` |
 | `Zone` | — | 64 | `Zone is invalid.` |
 | `IpAddress` | — | 45 | `IpAddress is invalid.` |
-| `UrlPath` | — | 2048 | `UrlPath is invalid.` |
+| `UrlPath` | — | 2048 | `UrlPath is required.` (blank) / `UrlPath is invalid.` |
 | `Culture` | — | — | `Culture is invalid.` |
 | `Percent` | — | — | `Percent is required.` (blank) / `Percent is invalid.` |
 | `Content` | — | — | `Content is required.` (blank only) |
@@ -50,7 +50,8 @@ of range → the specific length message; otherwise → `"X is invalid."`. `Zone
 reject bad input correctly but cannot say why, because they declare `MaxLength` without a matching
 `MinLength`. `UserAgent` binds through its strict `TryCreate`, which does not trim or repair: a value with
 a leading space, a control character or a non-ASCII character is `UserAgent is invalid.` Normalize raw
-header text with `UserAgent.FromHeader` instead of binding it.
+header text with `UserAgent.FromHeader` instead of binding it. Blank text into a `UrlPath` is
+`UrlPath is required.`; bind a `UrlPath?` when the field is optional.
 
 `Percent` uses `PercentTypeConverter`, a `ValueObjectTypeConverter<Percent>` with the same messages. It
 reads percent units with either decimal separator and an optional `%` (`"23,5 %"`), and its

@@ -136,6 +136,17 @@ Value-object fixes in `Zonit.Extensions`.
   around (`359.999°` equals `0°`) and is ignored when chroma is 0 (`Color.White ==
   Color.FromHex("#FFFFFF")`, which was false). Two colors closer than the old tolerance but on either
   side of a quantization step are no longer equal.
+- **`UrlPath` accepted `javascript:alert(1)` and `/\evil.com`.** The scheme check only fired when a
+  `/` followed the colon, and only `//` counted as protocol-relative although browsers read `\` as
+  `/`. `UrlPath` now rejects any RFC 3986 scheme before the first colon (`javascript:`, `mailto:`,
+  `data:`, also `v1:foo` and `orders:42` — write `./orders:42`), a start of `/\`, `\/`, `\\` or a
+  single `\`, and control characters, which browsers delete (`java\tscript:`). A `://` later in the
+  path (`/redirect?to=https://x`) is no longer mistaken for a scheme. `UrlPath.TryCreate(null or
+  blank)` returns `false` like every other value object's (it returned `true` with `Empty`); the
+  constructor and the implicit conversion still map blank to `Empty`, and the `TypeConverter` now
+  reports blank as `UrlPath is required.` `UrlPath.ToHref()` (`Zonit.Extensions.Website`) renders a
+  rooted path whose first segment has a colon behind `./`, so `/javascript:alert(1)` can no longer
+  become a script `href` once its slash is stripped.
 
 ## 10.0.0-preview.29 — 2026-12-10
 

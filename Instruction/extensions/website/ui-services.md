@@ -30,13 +30,16 @@ Extension method in `Zonit.Extensions.Website` over the `UrlPath` value object f
 public static string ToHref(this UrlPath path);
 ```
 
-It strips the leading `/`. That is the whole implementation, and it is mandatory under a non-root
-mount.
+It strips the leading `/`, and it is mandatory under a non-root mount. When the first segment
+carries a colon it renders `./` in front instead, so a rooted path never turns into a scheme
+(`"/javascript:alert(1)"` would otherwise become an `href` that runs script).
 
 | Input | `ToHref()` | `ToAbsolutePath()` |
 | --- | --- | --- |
 | `"/orders"` | `"orders"` | `"/orders"` |
 | `"orders"` | `"orders"` | `"/orders"` |
+| `"/"` | `"./"` | `"/"` |
+| `"/javascript:alert(1)"` | `"./javascript:alert(1)"` | `"/javascript:alert(1)"` |
 | `UrlPath.Empty` | `""` | `"/"` |
 
 An area writes `new NavItem { Url = "/components" }`, and `UrlPath` preserves what the author
