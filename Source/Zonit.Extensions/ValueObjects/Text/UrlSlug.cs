@@ -3,7 +3,6 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Zonit.Extensions.Converters;
 
 namespace Zonit.Extensions;
@@ -112,13 +111,40 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     /// <summary>
     /// Transliterates text into slug form, without a length limit.
     /// </summary>
+    /// <remarks>
+    /// One pass over the folded text. It applies the rules the earlier pipeline of three regexes, a
+    /// lower-casing and a trim applied, with the same result: ASCII letters (lower-cased) and digits are
+    /// kept; a run of spaces and hyphens becomes one hyphen between words and nothing at either end;
+    /// every other character is dropped without separating words (<c>"a!b"</c> → <c>"ab"</c>, but
+    /// <c>"a ! b"</c> → <c>"a-b"</c>). Tabs and line breaks are "other" characters here, as they were:
+    /// the regexes removed them before looking for whitespace.
+    /// </remarks>
     private static string CreateSlug(string value)
     {
-        string result = value.Trim().RemoveDiacritics();
-        result = UrlSlugRegexes.NonAlphanumericRegex().Replace(result, "");
-        result = UrlSlugRegexes.WhitespaceRegex().Replace(result, "-");
-        result = UrlSlugRegexes.MultipleHyphensRegex().Replace(result, "-");
-        return result.ToLowerInvariant().Trim('-');
+        var text = value.Trim().RemoveDiacritics();
+
+        // Never longer than the text: every hyphen written stands for at least one space or hyphen read.
+        var buffer = text.Length <= 256 ? stackalloc char[256] : new char[text.Length];
+        var length = 0;
+        var separator = false;
+
+        foreach (var c in text)
+        {
+            if (char.IsAsciiLetterOrDigit(c))
+            {
+                if (separator && length > 0)
+                    buffer[length++] = '-';
+
+                separator = false;
+                buffer[length++] = char.IsAsciiLetterUpper(c) ? (char)(c | 0x20) : c;
+            }
+            else if (c is ' ' or '-')
+            {
+                separator = true;
+            }
+        }
+
+        return new string(buffer[..length]);
     }
 
     /// <summary>
@@ -321,19 +347,4 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     /// <returns>True if parsing succeeded, false otherwise.</returns>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out UrlSlug result)
         => TryCreate(s.ToString(), out result);
-}
-
-/// <summary>
-/// Helper class containing compiled regex patterns for UrlSlug generation.
-/// </summary>
-internal static partial class UrlSlugRegexes
-{
-    [GeneratedRegex("[^A-Za-z0-9 -]+", RegexOptions.Compiled)]
-    internal static partial Regex NonAlphanumericRegex();
-
-    [GeneratedRegex(@"\s+", RegexOptions.Compiled)]
-    internal static partial Regex WhitespaceRegex();
-
-    [GeneratedRegex(@"-{2,}", RegexOptions.Compiled)]
-    internal static partial Regex MultipleHyphensRegex();
 }

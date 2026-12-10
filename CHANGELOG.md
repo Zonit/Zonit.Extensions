@@ -166,6 +166,10 @@ receiving fixes there. Every package in this repository moves together.
   `Title` and `Description`) returns text whose only whitespace is single spaces as is, after two
   vectorized scans, instead of running the `\s+` regex, which built a new string even when nothing
   changed. Output is unchanged; a test checks all 65,536 chars against the regex.
+- `UrlSlug` (and `Slug.FromText`) generate a slug in one pass over the diacritic-folded text instead of
+  three regexes, a lower-casing and a trim, each allocating a string. Slugs are byte-identical: a test
+  runs the old pipeline side by side on a corpus (Polish diacritics, other scripts, emoji, titles past
+  `MaxLength` = 200) and on every BMP character between two words.
 
 ### Website
 
