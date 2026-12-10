@@ -23,6 +23,20 @@ own `IHybridCacheSerializer<T>` for the cached type, built on `IdentityJsonConve
 writing a `Utf8JsonReader` / `Utf8JsonWriter` directly. If you replace `HybridCache` with another
 implementation, it uses that implementation's serializer instead.
 
+What a `PublishAot` build **does** show once the kernel registers HybridCache: 13 extra ILC
+warnings, none in Zonit code. Measured on 11.0.0-preview.1 (a `CreateSlimBuilder` + `AddWebsite` +
+`UseWebsite("/")` probe, before and after the token cache):
+
+- 9 in `Microsoft.Extensions.Caching.Hybrid` — `DefaultJsonSerializerFactory` (IL2026 / IL2070 /
+  IL3050), the reflection-JSON fallback `AddHybridCache()` registers for types that have no
+  serializer of their own. The token cache's type has one, so this path never runs for it.
+- 4 in `Microsoft.AspNetCore.Components.Endpoints` — `SerializedRenderFragmentHybridCacheSerializer`
+  (IL2026 / IL3050), .NET 11's render-fragment caching, which becomes reachable as soon as any
+  `HybridCache` implementation exists.
+
+Any AOT app that calls `AddHybridCache()` itself gets the same 13. They are inert for the kernel's
+use, but they are there; this page will not pretend otherwise.
+
 ## What warns at your call site
 
 Build a consumer with `EnableTrimAnalyzer` / `EnableAotAnalyzer` on and exactly **two** members of
