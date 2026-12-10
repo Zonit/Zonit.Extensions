@@ -51,6 +51,11 @@
       <Summary>Country: the ISO 3166-1 alpha-2 code set (plus XK), and the compiled-in reference data — alpha-3, numeric, CLDR English name, currency, calling code, EU membership, flag — with the conventions behind each.</Summary>
       <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\country.md</SourceFile>
     </ZonitExtDoc>
+    <ZonitExtDoc Include="user-agent">
+      <Area>core</Area>
+      <Summary>UserAgent: the normalized User-Agent header (lenient FromHeader vs strict TryCreate, 512 chars), and GetInfo() — device, OS family, browser and major version, in-app browser, WebView and self-declared bots — scanned on demand without allocating.</Summary>
+      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\user-agent.md</SourceFile>
+    </ZonitExtDoc>
     <ZonitExtDoc Include="schedule">
       <Area>core</Area>
       <Summary>The Schedule value object: interval mode vs calendar mode, the factories, and the compact binary format with its EF mapping.</Summary>

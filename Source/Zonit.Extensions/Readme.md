@@ -28,7 +28,7 @@ Everything below is in namespace `Zonit.Extensions`.
 | **Localization / time** | `Culture`, `Country`, `Zone` |
 | **Money** | `Price`, `Money`, `Currency` |
 | **Numbers** | `Percent` |
-| **Network** | `IpAddress` |
+| **Network** | `IpAddress`, `UserAgent` (+ `UserAgentInfo`) |
 | **Text** | `Title`, `Description`, `Content`, `UrlSlug`, `Slug`, `Url`, `UrlPath` |
 | **Files / visual** | `Asset` (+ nested `FileName`, `MimeType`, `SignatureType`), `FileSize`, `Color` |
 | **Time** | `Schedule` |
@@ -186,6 +186,7 @@ those editors are detected) at build time:
 | `slug.md` | `Slug` vs `UrlSlug`: validated keys that are never rewritten, `FromText`, the conversions |
 | `ip-address.md` | `IpAddress`: strict parsing, `IsPrivate`, `Anonymize`, CIDR checks |
 | `country.md` | `Country`: the ISO 3166-1 code set and its reference data (alpha-3, numeric, name, currency, calling code, EU) |
+| `user-agent.md` | `UserAgent`: `FromHeader` vs strict creation, and `GetInfo()` — device, OS, browser, in-app browser, bots |
 | `schedule.md` | `Schedule`, the 20-byte binary format, cron parsing |
 | `assets.md` | `Asset`, `FileSize`, `Color` |
 | `binding.md` | Blazor `EditForm` and model binding |

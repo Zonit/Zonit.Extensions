@@ -55,6 +55,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Zone` | `readonly struct` | 64 | throws `ArgumentException` | → `Empty` |
 | `Currency` | `readonly struct` | 10 (min 2) | throws `ArgumentException` | → `Empty` |
 | `IpAddress` | `readonly struct` | 45 | throws `ArgumentException` | → `Empty` |
+| `UserAgent` | `readonly struct` | 512 (min 1) | throws `ArgumentException` | none — use `FromHeader` |
 | `Color` | `readonly struct` | — | clamps, never throws | → `Color.Transparent` |
 | `Price` / `Money` | `readonly struct` | — | `Price(-1)` throws | numeric — see `money.md` |
 | `Percent` | `readonly struct` | — (`decimal(18,4)`) | any `decimal`, rounded to 4 places | n/a (from `decimal`; no conversion) |
@@ -65,7 +66,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Organization`, `Project` | `readonly struct` | — | `Guid.Empty` throws | n/a (from `Guid`) |
 
 `Title`, `Description`, `Permission`, `Role`, `Credential`, `Currency`, `Zone`, `UrlPath`, `IpAddress`,
-`Country`, `Slug` expose a `public const int MaxLength`. `Content`, `UrlSlug`, `Url`, `Culture`, `Color` **do not** — do not write
+`Country`, `Slug`, `UserAgent` expose a `public const int MaxLength`. `Content`, `UrlSlug`, `Url`, `Culture`, `Color` **do not** — do not write
 `UrlSlug.MaxLength`, it does not compile. `Percent` has no length; it exposes `Precision` (18) and
 `Scale` (4) for its column instead.
 
@@ -164,6 +165,12 @@ UrlPath.TryCreate(null, out var p);                      // true,  p == UrlPath.
 UrlPath.TryCreate("https://cdn.example/x", out var p2);  // false — use Url for absolute addresses
 ```
 
+`UserAgent` splits the two paths across two methods and has **no implicit conversion from `string`**.
+`UserAgent.FromHeader(header)` never fails — it normalizes (trims, drops control characters, turns
+non-ASCII into `?`, cuts at 512). `TryCreate` never repairs: it accepts only text that is already
+normalized, so `UserAgent.TryCreate(" Mozilla/5.0", out _)` is false. Request headers go through
+`FromHeader` — see `user-agent.md`.
+
 `Url` is deliberately **not** a `readonly struct` — it lazily caches the parsed `Uri`. Storing one in a
 `readonly` field forces a defensive copy on every property read and throws the cache away. Use a normal
 field or a local if you read `Scheme`/`Host`/`Path` repeatedly.
@@ -258,9 +265,10 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 }
 ```
 
-`IpAddress`, `Country`, `Percent` and `Slug` are mapped for you by `Zonit.Extensions.Databases`
-(`varchar(45)`, `char(2)`, `decimal(18,4)` and `varchar(120)`); the hand-written recipes are in
-`.zonit/extensions/core/ip-address.md`, `country.md`, `percent.md` and `slug.md`.
+`IpAddress`, `Country`, `Percent`, `Slug` and `UserAgent` are mapped for you by `Zonit.Extensions.Databases`
+(`varchar(45)`, `char(2)`, `decimal(18,4)`, `varchar(120)` and `varchar(512)`); the hand-written recipes are in
+`.zonit/extensions/core/ip-address.md`, `country.md`, `percent.md`, `slug.md` and `user-agent.md`. `UserAgent`
+reads back through `UserAgent.FromHeader`, which is lenient and has no `out` parameter, so it needs no static helper.
 
 Use the **lenient `TryCreate` form on the way back from the database**, not `new Title(v)`. A row written
 before a constraint tightened, or by another system, would otherwise throw during materialization and
@@ -281,6 +289,7 @@ explicit, opt-in call in `Zonit.Extensions.Databases`; these VOs perform no I/O 
 | `Slug` vs `UrlSlug` — validated keys, `FromText`, the conversions | `.zonit/extensions/core/slug.md` |
 | `IpAddress` — parsing rules, `IsPrivate`, `Anonymize`, CIDR checks | `.zonit/extensions/core/ip-address.md` |
 | `Country` — the code set, the reference data and its conventions | `.zonit/extensions/core/country.md` |
+| `UserAgent` — `FromHeader` vs strict creation, `GetInfo()`: device, OS, browser, in-app, bots | `.zonit/extensions/core/user-agent.md` |
 | `Schedule` and its binary format | `.zonit/extensions/core/schedule.md` |
 | `Asset` / `FileSize` / `Color` | `.zonit/extensions/core/assets.md` |
 | Blazor `EditForm` and model binding | `.zonit/extensions/core/binding.md` |

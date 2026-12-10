@@ -10,7 +10,7 @@ Every package in this repository versions together — there is no partial upgra
 
 ## 10.0.0-preview.29 — unreleased
 
-New value objects in `Zonit.Extensions`. Nothing else changes.
+New value objects in `Zonit.Extensions`.
 
 ### Added
 
@@ -28,6 +28,15 @@ New value objects in `Zonit.Extensions`. Nothing else changes.
   transliteration (cut at a hyphen past 120 chars); explicit conversions to and from `UrlSlug`.
   `UrlSlug` itself is unchanged. EF Core mapping (`varchar(120)`, non-Unicode) ships in
   `Zonit.Extensions.Databases`. Guide: `slug.md`.
+- `UserAgent` value object (`Zonit.Extensions`): the `User-Agent` header as normalized text — printable
+  ASCII, at most 512 chars, no surrounding spaces. `UserAgent.FromHeader(string?)` is the lenient entry
+  point (trims, drops control characters, turns non-ASCII into `?`, cuts at 512, idempotent); the
+  constructor and `TryCreate` accept only normalized text, and there is no implicit conversion from
+  `string`. Only the header is stored: `GetInfo()` scans it on demand — a hand-written span scanner, no
+  regex, under a microsecond and allocation-free for known agents — into `UserAgentInfo`: `Device`
+  (`UserAgentDevice`), `Os` (`UserAgentOs`, family only), `Browser` (`""` when unknown) and major
+  `BrowserVersion`, the in-app `App`, the self-declared `Bot`/`IsBot`, and `IsWebView`. EF Core mapping
+  (`varchar(512)`, read through `FromHeader`) ships in `Zonit.Extensions.Databases`. Guide: `user-agent.md`.
 
 ## 10.0.0-preview.28 — unreleased
 
