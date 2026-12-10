@@ -19,6 +19,11 @@ New value objects in `Zonit.Extensions`, backported from the 11.x line. Nothing 
   `010.0.0.1`, no `[::1]:80`), ordering by address value, `IsPrivate`/`IsLoopback`, `Anonymize()`
   (/24, /48) and `IsIn(IPNetwork)`/`IsInAny(...)`. EF Core mapping (`varchar(45)`) ships in
   `Zonit.Extensions.Databases`. Guide: `ip-address.md`.
+- `Country` value object (`Zonit.Extensions`): ISO 3166-1 alpha-2 code (the 249 assigned codes plus
+  `XK`), with compiled-in `Alpha3`, `NumericCode`, `Name` (CLDR English), `Currency`, `CallingCode`,
+  `IsEuMember` and `Flag`, and `Country.All` — no `RegionInfo`, so it works under invariant
+  globalization. Replaces Kemavo's `CountryCode`. EF Core mapping (`char(2)`) ships in
+  `Zonit.Extensions.Databases`. Guide: `country.md`.
 
 ## 10.0.0-preview.20 — 2026-08-11
 

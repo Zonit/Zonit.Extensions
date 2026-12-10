@@ -50,6 +50,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Url` | `struct` (not readonly) | — | throws `UriFormatException` | → `Empty` only when blank |
 | `UrlPath` | `readonly struct` | 2048 | throws `ArgumentException` | → `Empty` |
 | `Culture` | `readonly struct` | — | throws `CultureNotFoundException` | → `Empty` |
+| `Country` | `readonly struct` | 2 (min 2) | throws `ArgumentException` | → `Empty` |
 | `Zone` | `readonly struct` | 64 | throws `ArgumentException` | → `Empty` |
 | `Currency` | `readonly struct` | 10 (min 2) | throws `ArgumentException` | → `Empty` |
 | `IpAddress` | `readonly struct` | 45 | throws `ArgumentException` | → `Empty` |
@@ -61,8 +62,8 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Identity`, `Permission`, `Role`, `Credential` | `readonly struct` | — / 200 / 64 / 254 | throws | see `auth-value-objects.md` |
 | `Organization`, `Project` | `readonly struct` | — | `Guid.Empty` throws | n/a (from `Guid`) |
 
-`Title`, `Description`, `Permission`, `Role`, `Credential`, `Currency`, `Zone`, `UrlPath`, `IpAddress`
-expose a `public const int MaxLength`. `Content`, `UrlSlug`, `Url`, `Culture`, `Color` **do not** — do not write
+`Title`, `Description`, `Permission`, `Role`, `Credential`, `Currency`, `Zone`, `UrlPath`, `IpAddress`,
+`Country` expose a `public const int MaxLength`. `Content`, `UrlSlug`, `Url`, `Culture`, `Color` **do not** — do not write
 `UrlSlug.MaxLength`, it does not compile.
 
 ## Empty vs HasValue vs default
@@ -234,8 +235,8 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 }
 ```
 
-`IpAddress` is mapped for you by `Zonit.Extensions.Databases` (`varchar(45)`); the hand-written recipe is
-in `.zonit/extensions/core/ip-address.md`.
+`IpAddress` and `Country` are mapped for you by `Zonit.Extensions.Databases` (`varchar(45)` and `char(2)`);
+the hand-written recipes are in `.zonit/extensions/core/ip-address.md` and `country.md`.
 
 Use the **lenient `TryCreate` form on the way back from the database**, not `new Title(v)`. A row written
 before a constraint tightened, or by another system, would otherwise throw during materialization and
@@ -253,6 +254,7 @@ explicit, opt-in call in `Zonit.Extensions.Databases`; these VOs perform no I/O 
 | `Identity` / `Permission` / `Role` / `Credential` | `.zonit/extensions/core/auth-value-objects.md` |
 | `Price` / `Money` / `Currency` | `.zonit/extensions/core/money.md` |
 | `IpAddress` — parsing rules, `IsPrivate`, `Anonymize`, CIDR checks | `.zonit/extensions/core/ip-address.md` |
+| `Country` — the code set, the reference data and its conventions | `.zonit/extensions/core/country.md` |
 | `Schedule` and its binary format | `.zonit/extensions/core/schedule.md` |
 | `Asset` / `FileSize` / `Color` | `.zonit/extensions/core/assets.md` |
 | Blazor `EditForm` and model binding | `.zonit/extensions/core/binding.md` |

@@ -25,7 +25,7 @@ Everything below is in namespace `Zonit.Extensions`.
 |---|---|
 | **Identity / auth** | `Identity`, `Credential`, `Permission`, `Role` |
 | **Tenancy** | `Organization`, `Project` |
-| **Localization / time** | `Culture`, `Zone` |
+| **Localization / time** | `Culture`, `Country`, `Zone` |
 | **Money** | `Price`, `Money`, `Currency` |
 | **Network** | `IpAddress` |
 | **Text** | `Title`, `Description`, `Content`, `UrlSlug`, `Url`, `UrlPath` |
@@ -182,6 +182,7 @@ those editors are detected) at build time:
 | `auth-value-objects.md` | `Identity`, `Permission`, `Role`, `Credential` |
 | `money.md` | `Price`, `Money`, `Currency` |
 | `ip-address.md` | `IpAddress`: strict parsing, `IsPrivate`, `Anonymize`, CIDR checks |
+| `country.md` | `Country`: the ISO 3166-1 code set and its reference data (alpha-3, numeric, name, currency, calling code, EU) |
 | `schedule.md` | `Schedule`, the 20-byte binary format, cron parsing |
 | `assets.md` | `Asset`, `FileSize`, `Color` |
 | `binding.md` | Blazor `EditForm` and model binding |

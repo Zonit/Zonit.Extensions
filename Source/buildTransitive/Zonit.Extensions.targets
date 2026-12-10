@@ -36,6 +36,11 @@
       <Summary>IpAddress: parsing stricter than IPAddress.TryParse (no octal, no ports), IPv4-mapped normalization, value ordering, IsPrivate/IsLoopback, Anonymize, and CIDR checks with IPNetwork.</Summary>
       <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\ip-address.md</SourceFile>
     </ZonitExtDoc>
+    <ZonitExtDoc Include="country">
+      <Area>core</Area>
+      <Summary>Country: the ISO 3166-1 alpha-2 code set (plus XK), and the compiled-in reference data — alpha-3, numeric, CLDR English name, currency, calling code, EU membership, flag — with the conventions behind each.</Summary>
+      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\country.md</SourceFile>
+    </ZonitExtDoc>
     <ZonitExtDoc Include="schedule">
       <Area>core</Area>
       <Summary>The Schedule value object: interval mode vs calendar mode, the factories, and the compact binary format with its EF mapping.</Summary>

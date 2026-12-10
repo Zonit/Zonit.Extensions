@@ -12,6 +12,7 @@ text is what a consumer's AI assistant reads.
 | `Identity`, `Permission`, `Role`, `Credential` | [`.../auth-value-objects.md`](../../../Instruction/extensions/core/auth-value-objects.md) | `.zonit/extensions/core/auth-value-objects.md` |
 | `Price`, `Money`, `Currency` | [`.../money.md`](../../../Instruction/extensions/core/money.md) | `.zonit/extensions/core/money.md` |
 | `IpAddress` | [`.../ip-address.md`](../../../Instruction/extensions/core/ip-address.md) | `.zonit/extensions/core/ip-address.md` |
+| `Country` | [`.../country.md`](../../../Instruction/extensions/core/country.md) | `.zonit/extensions/core/country.md` |
 | `Schedule` and its 20-byte binary format | [`.../schedule.md`](../../../Instruction/extensions/core/schedule.md) | `.zonit/extensions/core/schedule.md` |
 | `Asset`, `FileSize`, `Color` | [`.../assets.md`](../../../Instruction/extensions/core/assets.md) | `.zonit/extensions/core/assets.md` |
 | Blazor `EditForm` and model binding | [`.../binding.md`](../../../Instruction/extensions/core/binding.md) | `.zonit/extensions/core/binding.md` |
@@ -22,7 +23,7 @@ Folder layout:
 ValueObjects/
   Auth/          Identity, Permission, Role, Credential
   Files/         Asset (+ nested FileName / MimeType / SignatureType), FileSize, Color
-  Localization/  Culture
+  Localization/  Culture, Country
   Money/         Price, Money, Currency, NumericInputNormalizer (internal)
   Network/       IpAddress
   Tenancy/       Organization, Project

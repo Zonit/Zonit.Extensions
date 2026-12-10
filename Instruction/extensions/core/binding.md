@@ -32,6 +32,7 @@ builds its error message from them.
 | `Role` | 1 | 64 | `Role cannot exceed 64 characters.` / `Role is invalid.` |
 | `Credential` | 3 | 254 | `Credential must be at least 3 characters long.` |
 | `Currency` | 2 | 10 | `Currency cannot exceed 10 characters.` / `Currency is invalid.` |
+| `Country` | 2 | 2 | `Country cannot exceed 2 characters.` / `Country is invalid.` |
 | `Zone` | — | 64 | `Zone is invalid.` |
 | `IpAddress` | — | 45 | `IpAddress is invalid.` |
 | `UrlPath` | — | 2048 | `UrlPath is invalid.` |
