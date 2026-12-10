@@ -133,32 +133,42 @@ negative number, so the reader accepts one: `-5` reads as `Price.CreateAllowNega
 
 ## Currency
 
-An ISO 4217 alphabetic code, or a crypto ticker. 2-10 characters (`Currency.MinLength` /
-`Currency.MaxLength`), letters and digits only, upper-cased on construction.
+An ISO 4217 alphabetic code, or a crypto ticker, upper-cased on construction. Since 11.0 only a listed
+code is accepted (`Currency.GetKnownCurrencies()`): every current ISO 4217 code — funds, metals and
+`XDR` included, `XTS` and `XXX` not — plus ISO codes withdrawn since 2010 (`HRK`, `ANG`, `VEF`, `LTL` …),
+the offshore yuan `CNH`, and the major crypto tickers (`BTC ETH USDT USDC BNB XRP ADA SOL DOGE DOT LTC
+MATIC POL BCH XLM DASH TRX TON AVAX LINK XMR ETC ATOM XTZ SHIB DAI WBTC`). `Currency.MaxLength` (10)
+is still the column width.
 
 ```csharp
 var pln = Currency.PLN;             // predefined static — no allocation, no validation
 Currency c  = "usd";                // implicit → Currency.USD, upper-cased
-Currency c2 = "!!!";                // Currency.Empty — the implicit conversion never throws
-new Currency("!!!");                // ArgumentException — the constructor does
+Currency c2 = "XYZ";                // Currency.Empty — not listed; the implicit conversion never throws
+new Currency("XYZ");                // ArgumentException — the constructor does
 Currency.TryCreate(input, out var c3);
 Currency.IsValid(input);            // bool, no out parameter
 ```
 
 Predefined statics cover the common fiat set (`USD EUR PLN GBP JPY CHF CAD AUD CZK HUF NOK SEK DKK CNY
 INR RUB UAH TRY BRL MXN KRW SGD HKD NZD ZAR AED ILS RON BGN THB`) and crypto (`BTC ETH USDT USDC BNB XRP
-ADA SOL DOGE DOT LTC MATIC`). `Currency.GetKnownCurrencies()` returns them all.
+ADA SOL DOGE DOT LTC MATIC`); every other listed code is reached through the constructor or `TryCreate`.
 
-An unknown-but-syntactically-valid code is accepted and stored verbatim; only its metadata is missing:
+Every listed currency has a `Name` and `DecimalDigits` — the ISO 4217 minor unit for fiat (`KWD` 3,
+`JPY` 0, `CLF` 4; 2 where ISO gives none, as for `XAU`), the chain's base unit for crypto (`BTC` 8,
+`ETH` 18). `Symbol` is empty where there is no unambiguous sign; fall back to `Code`, as `Format` does:
 
 ```csharp
-Currency x = "XYZ";
-x.HasValue;   // true
-x.IsKnown;    // false
-x.Symbol;     // "" — fall back to Code
-x.Name;       // ""
-x.DecimalDigits;   // 2 (the default)
+Currency x = "KWD";
+x.Symbol;          // "" — fall back to Code
+x.Name;            // "Kuwaiti Dinar"
+x.DecimalDigits;   // 3
+x.IsKnown;         // true — always, for a non-empty Currency
 ```
+
+**Reading stored codes.** Before 11.0 any 2–10 letters and digits were accepted, so a column may hold a
+code that is not listed. `TryCreate`, the implicit conversion and JSON read it as `Currency.Empty`; the
+constructor — and an EF Core converter built on it, such as `v => new Currency(v)` — throws. Check with
+`SELECT DISTINCT` before upgrading, or read through `TryCreate` as in the Storage section below.
 
 ### `Format`
 

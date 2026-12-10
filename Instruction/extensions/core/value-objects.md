@@ -53,7 +53,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Culture` | `readonly struct` | — | throws `CultureNotFoundException` | → `Empty` |
 | `Country` | `readonly struct` | 2 (min 2) | throws `ArgumentException` | → `Empty` |
 | `Zone` | `readonly struct` | 64 | throws `ArgumentException` | → `Empty` |
-| `Currency` | `readonly struct` | 10 (min 2) | throws `ArgumentException` | → `Empty` |
+| `Currency` | `readonly struct` | 10 (listed codes only, since 11.0) | throws `ArgumentException` | → `Empty` |
 | `IpAddress` | `readonly struct` | 45 | throws `ArgumentException` | → `Empty` |
 | `UserAgent` | `readonly struct` | 512 (min 1) | throws `ArgumentException` | none — use `FromHeader` |
 | `Color` | `readonly struct` | — | clamps, never throws | → `Color.Transparent` |

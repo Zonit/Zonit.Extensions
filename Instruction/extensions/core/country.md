@@ -71,8 +71,8 @@ Details worth knowing before you show or store these:
 - **Currency choices** where a country uses more than one: Lesotho `LSL`, Namibia `NAD`, Eswatini `SZL`,
   Bhutan `BTN`, Panama `PAB` (the rand / rupee / dollar also circulate); Zimbabwe `ZWG`; El Salvador and
   Ecuador `USD`; Palestine `ILS`. Bulgaria is `EUR` (since 2026-01-01), Croatia `EUR`, Curaçao and Sint
-  Maarten `XCG` (the Caribbean guilder replaced `ANG` in 2025). Codes outside `Currency`'s predefined set
-  (e.g. `XCG`, `ZWG`) are still valid `Currency` values, with an empty `Symbol`/`Name`.
+  Maarten `XCG` (the Caribbean guilder replaced `ANG` in 2025). Codes outside `Currency`'s predefined statics
+  (e.g. `XCG`, `ZWG`) are listed `Currency` values with a `Name` and an empty `Symbol`.
 - **`IsEuMember` is about states, not territory**: Åland (`AX`) and the outermost regions (`GF`, `GP`,
   `MQ`, `RE`, `YT`, `MF`) are legally part of the EU but have their own ISO code and report false.
 

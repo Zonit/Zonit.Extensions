@@ -77,6 +77,19 @@ receiving fixes there. Every package in this repository moves together.
   `USDT`) is kept apart from the number by a space where the pattern has none (`"CHF 19.99"`). Strings
   rendered for a culture whose convention differs from the old fixed side change; `Currency.Empty`
   still formats a plain `"N2"` number.
+- **Breaking: `Currency` accepts only listed codes** (#42). Any 2–10 letters and digits used to be a
+  valid `Currency`, so a typo such as `"UDS"` became a currency with no name or symbol. The list is now
+  every current ISO 4217 code (funds, metals and `XDR` included; `XTS` and `XXX` not), ISO codes withdrawn
+  since 2010 (`HRK`, `ANG`, `VEF`, `LTL` …), the offshore yuan `CNH`, and 27 crypto tickers (the 12 from
+  10.x plus `POL BCH XLM DASH TRX TON AVAX LINK XMR ETC ATOM XTZ SHIB DAI WBTC`); every entry has a
+  `Name` and its ISO minor unit as `DecimalDigits` (`KWD` 3, `CLF` 4). Any other code makes the
+  constructor throw `ArgumentException`; `TryCreate`, `IsValid` and `TryParse` return false; the implicit
+  conversion, JSON and model binding give `Currency.Empty`; `IsKnown` is now true for every non-empty
+  value. **Stored rows:** a code an earlier version accepted but the list lacks reads as `Currency.Empty`
+  through `TryCreate`/JSON, and **throws** through the constructor — which is what
+  `Zonit.Extensions.Databases`' `CurrencyConverter` and hand-written `v => new Currency(v)` converters call.
+  Run `SELECT DISTINCT` on currency columns before upgrading. Fractional units (`USc`, `GBp`) from #42 are
+  not part of this change.
 
 ### Website
 

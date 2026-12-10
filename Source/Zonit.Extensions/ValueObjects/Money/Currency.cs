@@ -10,7 +10,7 @@ namespace Zonit.Extensions;
 /// <summary>
 /// Represents a currency identified by its ISO 4217 alphabetic code (for fiat) or
 /// a commonly accepted ticker (for cryptocurrencies). Examples: <c>USD</c>, <c>EUR</c>,
-/// <c>PLN</c>, <c>GBP</c>, <c>JPY</c>, <c>BTC</c>, <c>ETH</c>.
+/// <c>PLN</c>, <c>GBP</c>, <c>JPY</c>, <c>BTC</c>, <c>ETH</c>. Only listed codes are accepted.
 /// </summary>
 /// <remarks>
 /// This is a DDD value object designed for:
@@ -21,9 +21,14 @@ namespace Zonit.Extensions;
 ///   <item>Model binding in ASP.NET Core</item>
 /// </list>
 /// <para>
-/// Known currencies expose <see cref="Symbol"/>, <see cref="Name"/>, <see cref="DecimalDigits"/>
-/// and <see cref="IsCrypto"/>. Unknown but syntactically valid codes (3–10 letters/digits) are
-/// accepted and stored verbatim, but their <see cref="Symbol"/>/<see cref="Name"/> may be empty.
+/// The list (<see cref="GetKnownCurrencies"/>) is every current ISO 4217 code — including funds,
+/// precious metals and <c>XDR</c>, but not <c>XTS</c> (testing) or <c>XXX</c> (no currency, which is
+/// <see cref="Empty"/>) — plus ISO codes withdrawn since 2010 (<c>HRK</c>, <c>ANG</c>, <c>VEF</c> …),
+/// the offshore yuan <c>CNH</c> and the major cryptocurrency tickers. Any other code is rejected:
+/// the constructor throws <see cref="ArgumentException"/>, <see cref="TryCreate"/> returns
+/// <see langword="false"/>, and the implicit conversion and JSON give <see cref="Empty"/>.
+/// Every currency exposes <see cref="Name"/>, <see cref="DecimalDigits"/> (the ISO minor unit) and
+/// <see cref="IsCrypto"/>; <see cref="Symbol"/> is empty where there is no unambiguous sign.
 /// </para>
 /// <para>
 /// <c>default(Currency).Code</c> returns an empty string. Use <see cref="Empty"/> explicitly,
@@ -40,7 +45,8 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
     public const int MaxLength = 10;
 
     /// <summary>
-    /// Minimum length of a currency code (ISO 4217 is 3, but 2 is allowed for some legacy codes).
+    /// Minimum length the syntax check accepts. Every listed code (see <see cref="GetKnownCurrencies"/>)
+    /// has at least 3 characters.
     /// </summary>
     public const int MinLength = 2;
 
@@ -71,18 +77,19 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
 
     /// <summary>
     /// Currency symbol (e.g., "$", "€", "zł"). Returns empty string when no symbol is defined
-    /// for this currency or for unknown codes; consumers should fall back to <see cref="Code"/>.
+    /// for this currency; consumers should fall back to <see cref="Code"/>.
     /// </summary>
     public string Symbol => GetMetadata().Symbol;
 
     /// <summary>
-    /// Human-readable English name (e.g., "United States Dollar"). Empty for unknown codes.
+    /// Human-readable English name (e.g., "United States Dollar"). Empty for <see cref="Empty"/>.
     /// </summary>
     public string Name => GetMetadata().Name;
 
     /// <summary>
-    /// Number of fractional digits typically used when displaying amounts in this currency.
-    /// 2 by default. JPY = 0, BTC = 8, ETH = 18.
+    /// Number of fractional digits used when displaying amounts in this currency: the ISO 4217 minor
+    /// unit for fiat (USD = 2, JPY = 0, KWD = 3, CLF = 4; 2 where ISO gives none, as for XAU), the chain's
+    /// base unit for crypto (BTC = 8, ETH = 18). 2 for <see cref="Empty"/>.
     /// </summary>
     public int DecimalDigits => GetMetadata().DecimalDigits;
 
@@ -93,6 +100,7 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
 
     /// <summary>
     /// True if the code matches a predefined fiat or crypto currency (see <see cref="GetKnownCurrencies"/>).
+    /// Since 11.0 only listed codes can be created, so this equals <see cref="HasValue"/>.
     /// </summary>
     public bool IsKnown => HasValue && KnownCurrencies.ContainsKey(_code!);
 
@@ -101,7 +109,8 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
     /// </summary>
     /// <param name="code">Currency code (case-insensitive). Will be normalized to upper-case.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="code"/> is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="code"/> is empty, too short, too long, or contains invalid characters.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="code"/> is empty, too short, too long,
+    /// contains invalid characters, or is not a listed currency (see <see cref="GetKnownCurrencies"/>).</exception>
     public Currency(string code)
     {
         ArgumentNullException.ThrowIfNull(code);
@@ -344,6 +353,12 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
             }
         }
 
+        if (!KnownCurrencies.ContainsKey(normalized))
+        {
+            error = $"'{normalized}' is not an ISO 4217 currency code or a supported cryptocurrency ticker.";
+            return false;
+        }
+
         error = string.Empty;
         return true;
     }
@@ -351,13 +366,12 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
     private CurrencyMetadata GetMetadata()
     {
         if (!HasValue) return CurrencyMetadata.Empty;
-        return KnownCurrencies.TryGetValue(_code!, out var meta) ? meta : CurrencyMetadata.Unknown;
+        return KnownCurrencies[_code!];
     }
 
     private readonly record struct CurrencyMetadata(string Symbol, string Name, int DecimalDigits, bool IsCrypto)
     {
         public static readonly CurrencyMetadata Empty = new(string.Empty, string.Empty, 2, false);
-        public static readonly CurrencyMetadata Unknown = new(string.Empty, string.Empty, 2, false);
     }
 
     // ===== Predefined currencies =====
@@ -452,52 +466,230 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
 
     private static readonly Dictionary<string, CurrencyMetadata> KnownCurrencies = new(StringComparer.Ordinal)
     {
-        // Fiat. Which side of the amount the symbol goes on is the culture's choice: see Format.
-        ["USD"] = new("$",   "United States Dollar", 2, false),
-        ["GBP"] = new("£",   "British Pound Sterling", 2, false),
-        ["JPY"] = new("¥",   "Japanese Yen", 0, false),
-        ["CNY"] = new("¥",   "Chinese Yuan Renminbi", 2, false),
-        ["AUD"] = new("A$",  "Australian Dollar", 2, false),
-        ["CAD"] = new("C$",  "Canadian Dollar", 2, false),
-        ["NZD"] = new("NZ$", "New Zealand Dollar", 2, false),
-        ["HKD"] = new("HK$", "Hong Kong Dollar", 2, false),
-        ["SGD"] = new("S$",  "Singapore Dollar", 2, false),
-        ["MXN"] = new("$",   "Mexican Peso", 2, false),
-        ["BRL"] = new("R$",  "Brazilian Real", 2, false),
-        ["INR"] = new("₹",   "Indian Rupee", 2, false),
-        ["KRW"] = new("₩",   "South Korean Won", 0, false),
-        ["ILS"] = new("₪",   "Israeli New Shekel", 2, false),
-        ["THB"] = new("฿",   "Thai Baht", 2, false),
-        ["TRY"] = new("₺",   "Turkish Lira", 2, false),
-        ["ZAR"] = new("R",   "South African Rand", 2, false),
+        // ISO 4217 (list one, current). Where ISO gives no minor unit (metals, SDR, bond units) 2 is used.
+        // Which side of the amount the symbol goes on is the culture's choice: see Format.
         ["AED"] = new("د.إ", "United Arab Emirates Dirham", 2, false),
-
-        ["EUR"] = new("€",   "Euro", 2, false),
-        ["PLN"] = new("zł",  "Polish Złoty", 2, false),
+        ["AFN"] = new(string.Empty, "Afghan Afghani", 2, false),
+        ["ALL"] = new(string.Empty, "Albanian Lek", 2, false),
+        ["AMD"] = new(string.Empty, "Armenian Dram", 2, false),
+        ["AOA"] = new(string.Empty, "Angolan Kwanza", 2, false),
+        ["ARS"] = new(string.Empty, "Argentine Peso", 2, false),
+        ["AUD"] = new("A$", "Australian Dollar", 2, false),
+        ["AWG"] = new(string.Empty, "Aruban Florin", 2, false),
+        ["AZN"] = new("₼", "Azerbaijani Manat", 2, false),
+        ["BAM"] = new(string.Empty, "Bosnia and Herzegovina Convertible Mark", 2, false),
+        ["BBD"] = new(string.Empty, "Barbados Dollar", 2, false),
+        ["BDT"] = new(string.Empty, "Bangladeshi Taka", 2, false),
+        ["BGN"] = new("лв", "Bulgarian Lev", 2, false),
+        ["BHD"] = new(string.Empty, "Bahraini Dinar", 3, false),
+        ["BIF"] = new(string.Empty, "Burundian Franc", 0, false),
+        ["BMD"] = new(string.Empty, "Bermudian Dollar", 2, false),
+        ["BND"] = new(string.Empty, "Brunei Dollar", 2, false),
+        ["BOB"] = new(string.Empty, "Bolivian Boliviano", 2, false),
+        ["BOV"] = new(string.Empty, "Bolivian Mvdol", 2, false),
+        ["BRL"] = new("R$", "Brazilian Real", 2, false),
+        ["BSD"] = new(string.Empty, "Bahamian Dollar", 2, false),
+        ["BTN"] = new(string.Empty, "Bhutanese Ngultrum", 2, false),
+        ["BWP"] = new(string.Empty, "Botswana Pula", 2, false),
+        ["BYN"] = new(string.Empty, "Belarusian Ruble", 2, false),
+        ["BZD"] = new(string.Empty, "Belize Dollar", 2, false),
+        ["CAD"] = new("C$", "Canadian Dollar", 2, false),
+        ["CDF"] = new(string.Empty, "Congolese Franc", 2, false),
+        ["CHE"] = new(string.Empty, "WIR Euro", 2, false),
         ["CHF"] = new("CHF", "Swiss Franc", 2, false),
-        ["CZK"] = new("Kč",  "Czech Koruna", 2, false),
-        ["HUF"] = new("Ft",  "Hungarian Forint", 2, false),
-        ["NOK"] = new("kr",  "Norwegian Krone", 2, false),
-        ["SEK"] = new("kr",  "Swedish Krona", 2, false),
-        ["DKK"] = new("kr",  "Danish Krone", 2, false),
+        ["CHW"] = new(string.Empty, "WIR Franc", 2, false),
+        ["CLF"] = new(string.Empty, "Chilean Unidad de Fomento", 4, false),
+        ["CLP"] = new(string.Empty, "Chilean Peso", 0, false),
+        ["CNY"] = new("¥", "Chinese Yuan Renminbi", 2, false),
+        ["COP"] = new(string.Empty, "Colombian Peso", 2, false),
+        ["COU"] = new(string.Empty, "Colombian Unidad de Valor Real", 2, false),
+        ["CRC"] = new("₡", "Costa Rican Colón", 2, false),
+        ["CUP"] = new(string.Empty, "Cuban Peso", 2, false),
+        ["CVE"] = new(string.Empty, "Cape Verdean Escudo", 2, false),
+        ["CZK"] = new("Kč", "Czech Koruna", 2, false),
+        ["DJF"] = new(string.Empty, "Djiboutian Franc", 0, false),
+        ["DKK"] = new("kr", "Danish Krone", 2, false),
+        ["DOP"] = new(string.Empty, "Dominican Peso", 2, false),
+        ["DZD"] = new(string.Empty, "Algerian Dinar", 2, false),
+        ["EGP"] = new(string.Empty, "Egyptian Pound", 2, false),
+        ["ERN"] = new(string.Empty, "Eritrean Nakfa", 2, false),
+        ["ETB"] = new(string.Empty, "Ethiopian Birr", 2, false),
+        ["EUR"] = new("€", "Euro", 2, false),
+        ["FJD"] = new(string.Empty, "Fiji Dollar", 2, false),
+        ["FKP"] = new(string.Empty, "Falkland Islands Pound", 2, false),
+        ["GBP"] = new("£", "British Pound Sterling", 2, false),
+        ["GEL"] = new("₾", "Georgian Lari", 2, false),
+        ["GHS"] = new("₵", "Ghanaian Cedi", 2, false),
+        ["GIP"] = new(string.Empty, "Gibraltar Pound", 2, false),
+        ["GMD"] = new(string.Empty, "Gambian Dalasi", 2, false),
+        ["GNF"] = new(string.Empty, "Guinean Franc", 0, false),
+        ["GTQ"] = new(string.Empty, "Guatemalan Quetzal", 2, false),
+        ["GYD"] = new(string.Empty, "Guyanese Dollar", 2, false),
+        ["HKD"] = new("HK$", "Hong Kong Dollar", 2, false),
+        ["HNL"] = new(string.Empty, "Honduran Lempira", 2, false),
+        ["HTG"] = new(string.Empty, "Haitian Gourde", 2, false),
+        ["HUF"] = new("Ft", "Hungarian Forint", 2, false),
+        ["IDR"] = new(string.Empty, "Indonesian Rupiah", 2, false),
+        ["ILS"] = new("₪", "Israeli New Shekel", 2, false),
+        ["INR"] = new("₹", "Indian Rupee", 2, false),
+        ["IQD"] = new(string.Empty, "Iraqi Dinar", 3, false),
+        ["IRR"] = new(string.Empty, "Iranian Rial", 2, false),
+        ["ISK"] = new(string.Empty, "Icelandic Króna", 0, false),
+        ["JMD"] = new(string.Empty, "Jamaican Dollar", 2, false),
+        ["JOD"] = new(string.Empty, "Jordanian Dinar", 3, false),
+        ["JPY"] = new("¥", "Japanese Yen", 0, false),
+        ["KES"] = new(string.Empty, "Kenyan Shilling", 2, false),
+        ["KGS"] = new(string.Empty, "Kyrgyzstani Som", 2, false),
+        ["KHR"] = new(string.Empty, "Cambodian Riel", 2, false),
+        ["KMF"] = new(string.Empty, "Comorian Franc", 0, false),
+        ["KPW"] = new(string.Empty, "North Korean Won", 2, false),
+        ["KRW"] = new("₩", "South Korean Won", 0, false),
+        ["KWD"] = new(string.Empty, "Kuwaiti Dinar", 3, false),
+        ["KYD"] = new(string.Empty, "Cayman Islands Dollar", 2, false),
+        ["KZT"] = new("₸", "Kazakhstani Tenge", 2, false),
+        ["LAK"] = new("₭", "Lao Kip", 2, false),
+        ["LBP"] = new(string.Empty, "Lebanese Pound", 2, false),
+        ["LKR"] = new(string.Empty, "Sri Lankan Rupee", 2, false),
+        ["LRD"] = new(string.Empty, "Liberian Dollar", 2, false),
+        ["LSL"] = new(string.Empty, "Lesotho Loti", 2, false),
+        ["LYD"] = new(string.Empty, "Libyan Dinar", 3, false),
+        ["MAD"] = new(string.Empty, "Moroccan Dirham", 2, false),
+        ["MDL"] = new(string.Empty, "Moldovan Leu", 2, false),
+        ["MGA"] = new(string.Empty, "Malagasy Ariary", 2, false),
+        ["MKD"] = new(string.Empty, "Macedonian Denar", 2, false),
+        ["MMK"] = new(string.Empty, "Myanmar Kyat", 2, false),
+        ["MNT"] = new("₮", "Mongolian Tögrög", 2, false),
+        ["MOP"] = new(string.Empty, "Macanese Pataca", 2, false),
+        ["MRU"] = new(string.Empty, "Mauritanian Ouguiya", 2, false),
+        ["MUR"] = new(string.Empty, "Mauritian Rupee", 2, false),
+        ["MVR"] = new(string.Empty, "Maldivian Rufiyaa", 2, false),
+        ["MWK"] = new(string.Empty, "Malawian Kwacha", 2, false),
+        ["MXN"] = new("$", "Mexican Peso", 2, false),
+        ["MXV"] = new(string.Empty, "Mexican Unidad de Inversión", 2, false),
+        ["MYR"] = new(string.Empty, "Malaysian Ringgit", 2, false),
+        ["MZN"] = new(string.Empty, "Mozambican Metical", 2, false),
+        ["NAD"] = new(string.Empty, "Namibian Dollar", 2, false),
+        ["NGN"] = new("₦", "Nigerian Naira", 2, false),
+        ["NIO"] = new(string.Empty, "Nicaraguan Córdoba", 2, false),
+        ["NOK"] = new("kr", "Norwegian Krone", 2, false),
+        ["NPR"] = new(string.Empty, "Nepalese Rupee", 2, false),
+        ["NZD"] = new("NZ$", "New Zealand Dollar", 2, false),
+        ["OMR"] = new(string.Empty, "Omani Rial", 3, false),
+        ["PAB"] = new(string.Empty, "Panamanian Balboa", 2, false),
+        ["PEN"] = new(string.Empty, "Peruvian Sol", 2, false),
+        ["PGK"] = new(string.Empty, "Papua New Guinean Kina", 2, false),
+        ["PHP"] = new("₱", "Philippine Peso", 2, false),
+        ["PKR"] = new(string.Empty, "Pakistani Rupee", 2, false),
+        ["PLN"] = new("zł", "Polish Złoty", 2, false),
+        ["PYG"] = new("₲", "Paraguayan Guaraní", 0, false),
+        ["QAR"] = new(string.Empty, "Qatari Riyal", 2, false),
         ["RON"] = new("lei", "Romanian Leu", 2, false),
-        ["BGN"] = new("лв",  "Bulgarian Lev", 2, false),
-        ["RUB"] = new("₽",   "Russian Ruble", 2, false),
-        ["UAH"] = new("₴",   "Ukrainian Hryvnia", 2, false),
+        ["RSD"] = new(string.Empty, "Serbian Dinar", 2, false),
+        ["RUB"] = new("₽", "Russian Ruble", 2, false),
+        ["RWF"] = new(string.Empty, "Rwandan Franc", 0, false),
+        ["SAR"] = new(string.Empty, "Saudi Riyal", 2, false),
+        ["SBD"] = new(string.Empty, "Solomon Islands Dollar", 2, false),
+        ["SCR"] = new(string.Empty, "Seychellois Rupee", 2, false),
+        ["SDG"] = new(string.Empty, "Sudanese Pound", 2, false),
+        ["SEK"] = new("kr", "Swedish Krona", 2, false),
+        ["SGD"] = new("S$", "Singapore Dollar", 2, false),
+        ["SHP"] = new(string.Empty, "Saint Helena Pound", 2, false),
+        ["SLE"] = new(string.Empty, "Sierra Leonean Leone", 2, false),
+        ["SOS"] = new(string.Empty, "Somali Shilling", 2, false),
+        ["SRD"] = new(string.Empty, "Surinamese Dollar", 2, false),
+        ["SSP"] = new(string.Empty, "South Sudanese Pound", 2, false),
+        ["STN"] = new(string.Empty, "São Tomé and Príncipe Dobra", 2, false),
+        ["SVC"] = new(string.Empty, "Salvadoran Colón", 2, false),
+        ["SYP"] = new(string.Empty, "Syrian Pound", 2, false),
+        ["SZL"] = new(string.Empty, "Eswatini Lilangeni", 2, false),
+        ["THB"] = new("฿", "Thai Baht", 2, false),
+        ["TJS"] = new(string.Empty, "Tajikistani Somoni", 2, false),
+        ["TMT"] = new(string.Empty, "Turkmenistan Manat", 2, false),
+        ["TND"] = new(string.Empty, "Tunisian Dinar", 3, false),
+        ["TOP"] = new(string.Empty, "Tongan Paʻanga", 2, false),
+        ["TRY"] = new("₺", "Turkish Lira", 2, false),
+        ["TTD"] = new(string.Empty, "Trinidad and Tobago Dollar", 2, false),
+        ["TWD"] = new(string.Empty, "New Taiwan Dollar", 2, false),
+        ["TZS"] = new(string.Empty, "Tanzanian Shilling", 2, false),
+        ["UAH"] = new("₴", "Ukrainian Hryvnia", 2, false),
+        ["UGX"] = new(string.Empty, "Ugandan Shilling", 0, false),
+        ["USD"] = new("$", "United States Dollar", 2, false),
+        ["USN"] = new(string.Empty, "United States Dollar (Next day)", 2, false),
+        ["UYI"] = new(string.Empty, "Uruguay Peso en Unidades Indexadas", 0, false),
+        ["UYU"] = new(string.Empty, "Uruguayan Peso", 2, false),
+        ["UYW"] = new(string.Empty, "Uruguayan Unidad Previsional", 4, false),
+        ["UZS"] = new(string.Empty, "Uzbekistani Som", 2, false),
+        ["VED"] = new(string.Empty, "Venezuelan Bolívar Digital", 2, false),
+        ["VES"] = new(string.Empty, "Venezuelan Bolívar Soberano", 2, false),
+        ["VND"] = new("₫", "Vietnamese Đồng", 0, false),
+        ["VUV"] = new(string.Empty, "Vanuatu Vatu", 0, false),
+        ["WST"] = new(string.Empty, "Samoan Tālā", 2, false),
+        ["XAF"] = new(string.Empty, "Central African CFA Franc", 0, false),
+        ["XAG"] = new(string.Empty, "Silver (one troy ounce)", 2, false),
+        ["XAU"] = new(string.Empty, "Gold (one troy ounce)", 2, false),
+        ["XBA"] = new(string.Empty, "European Composite Unit", 2, false),
+        ["XBB"] = new(string.Empty, "European Monetary Unit", 2, false),
+        ["XBC"] = new(string.Empty, "European Unit of Account 9", 2, false),
+        ["XBD"] = new(string.Empty, "European Unit of Account 17", 2, false),
+        ["XCD"] = new(string.Empty, "East Caribbean Dollar", 2, false),
+        ["XCG"] = new(string.Empty, "Caribbean Guilder", 2, false),
+        ["XDR"] = new(string.Empty, "Special Drawing Rights", 2, false),
+        ["XOF"] = new(string.Empty, "West African CFA Franc", 0, false),
+        ["XPD"] = new(string.Empty, "Palladium (one troy ounce)", 2, false),
+        ["XPF"] = new(string.Empty, "CFP Franc", 0, false),
+        ["XPT"] = new(string.Empty, "Platinum (one troy ounce)", 2, false),
+        ["XSU"] = new(string.Empty, "Sucre", 2, false),
+        ["XUA"] = new(string.Empty, "ADB Unit of Account", 2, false),
+        ["YER"] = new(string.Empty, "Yemeni Rial", 2, false),
+        ["ZAR"] = new("R", "South African Rand", 2, false),
+        ["ZMW"] = new(string.Empty, "Zambian Kwacha", 2, false),
+        ["ZWG"] = new(string.Empty, "Zimbabwe Gold", 2, false),
 
-        // Crypto - dedicated symbols when standardised, the ticker otherwise
-        ["BTC"]   = new("₿",     "Bitcoin", 8, true),
-        ["ETH"]   = new("Ξ",     "Ethereum", 18, true),
-        ["LTC"]   = new("Ł",     "Litecoin", 8, true),
-        ["DOGE"]  = new("Ð",     "Dogecoin", 8, true),
-        ["USDT"]  = new(string.Empty, "Tether", 6, true),
-        ["USDC"]  = new(string.Empty, "USD Coin", 6, true),
-        ["BNB"]   = new(string.Empty, "Binance Coin", 8, true),
-        ["XRP"]   = new(string.Empty, "Ripple", 6, true),
-        ["ADA"]   = new(string.Empty, "Cardano", 6, true),
-        ["SOL"]   = new(string.Empty, "Solana", 9, true),
-        ["DOT"]   = new(string.Empty, "Polkadot", 10, true),
+        // ISO 4217 codes withdrawn since 2010, still met in stored data and old feeds.
+        ["ANG"] = new(string.Empty, "Netherlands Antillean Guilder", 2, false),
+        ["BYR"] = new(string.Empty, "Belarusian Ruble (2000–2016)", 0, false),
+        ["CUC"] = new(string.Empty, "Cuban Convertible Peso", 2, false),
+        ["EEK"] = new(string.Empty, "Estonian Kroon", 2, false),
+        ["HRK"] = new(string.Empty, "Croatian Kuna", 2, false),
+        ["LTL"] = new(string.Empty, "Lithuanian Litas", 2, false),
+        ["LVL"] = new(string.Empty, "Latvian Lats", 2, false),
+        ["MRO"] = new(string.Empty, "Mauritanian Ouguiya (1973–2017)", 2, false),
+        ["SLL"] = new(string.Empty, "Sierra Leonean Leone (1964–2022)", 2, false),
+        ["STD"] = new(string.Empty, "São Tomé and Príncipe Dobra (1977–2017)", 2, false),
+        ["VEF"] = new(string.Empty, "Venezuelan Bolívar Fuerte", 2, false),
+        ["ZWL"] = new(string.Empty, "Zimbabwean Dollar", 2, false),
+
+        // Not ISO 4217, but the market standard for the offshore yuan.
+        ["CNH"] = new("¥", "Chinese Yuan Renminbi (offshore)", 2, false),
+
+        // Crypto - dedicated symbols when standardised, the ticker otherwise; digits = the chain's base unit
+        ["BTC"] = new("₿", "Bitcoin", 8, true),
+        ["ETH"] = new("Ξ", "Ethereum", 18, true),
+        ["LTC"] = new("Ł", "Litecoin", 8, true),
+        ["DOGE"] = new("Ð", "Dogecoin", 8, true),
+        ["USDT"] = new(string.Empty, "Tether", 6, true),
+        ["USDC"] = new(string.Empty, "USD Coin", 6, true),
+        ["BNB"] = new(string.Empty, "Binance Coin", 8, true),
+        ["XRP"] = new(string.Empty, "Ripple", 6, true),
+        ["ADA"] = new(string.Empty, "Cardano", 6, true),
+        ["SOL"] = new(string.Empty, "Solana", 9, true),
+        ["DOT"] = new(string.Empty, "Polkadot", 10, true),
         ["MATIC"] = new(string.Empty, "Polygon", 18, true),
+        ["POL"] = new(string.Empty, "Polygon Ecosystem Token", 18, true),
+        ["BCH"] = new(string.Empty, "Bitcoin Cash", 8, true),
+        ["XLM"] = new(string.Empty, "Stellar", 7, true),
+        ["DASH"] = new(string.Empty, "Dash", 8, true),
+        ["TRX"] = new(string.Empty, "TRON", 6, true),
+        ["TON"] = new(string.Empty, "Toncoin", 9, true),
+        ["AVAX"] = new(string.Empty, "Avalanche", 18, true),
+        ["LINK"] = new(string.Empty, "Chainlink", 18, true),
+        ["XMR"] = new(string.Empty, "Monero", 12, true),
+        ["ETC"] = new(string.Empty, "Ethereum Classic", 18, true),
+        ["ATOM"] = new(string.Empty, "Cosmos", 6, true),
+        ["XTZ"] = new(string.Empty, "Tezos", 6, true),
+        ["SHIB"] = new(string.Empty, "Shiba Inu", 18, true),
+        ["DAI"] = new(string.Empty, "Dai", 18, true),
+        ["WBTC"] = new(string.Empty, "Wrapped Bitcoin", 8, true),
     };
 }
 

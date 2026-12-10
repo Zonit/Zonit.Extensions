@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 namespace Zonit.Extensions.Tests.ValueObjects;
 
@@ -6,6 +7,68 @@ public class CurrencyTests
 {
     private static readonly CultureInfo EnUs = CultureInfo.GetCultureInfo("en-US");
     private static readonly CultureInfo PlPl = CultureInfo.GetCultureInfo("pl-PL");
+
+    // ===== Known codes only =====
+
+    [Theory]
+    [InlineData("XYZ")]
+    [InlineData("ABC")]
+    [InlineData("USDX")]
+    [InlineData("XTS")]
+    [InlineData("XXX")]
+    public void An_unlisted_code_is_rejected(string code)
+    {
+        var error = Assert.Throws<ArgumentException>(() => new Currency(code));
+        Assert.Contains(code, error.Message);
+
+        Assert.False(Currency.TryCreate(code, out var currency));
+        Assert.Equal(Currency.Empty, currency);
+        Assert.False(Currency.IsValid(code));
+        Assert.False(Currency.TryParse(code, null, out _));
+        Assert.Equal(Currency.Empty, (Currency)code);
+        Assert.Equal(Currency.Empty, JsonSerializer.Deserialize<Currency>($"\"{code}\""));
+    }
+
+    [Theory]
+    [InlineData("kwd", "KWD", 3)]   // ISO minor unit 3
+    [InlineData("clf", "CLF", 4)]
+    [InlineData("ISK", "ISK", 0)]
+    [InlineData("XAU", "XAU", 2)]   // ISO gives none: 2
+    [InlineData("CNH", "CNH", 2)]   // offshore yuan, not ISO
+    [InlineData("HRK", "HRK", 2)]   // withdrawn 2023, still in stored data
+    [InlineData("xlm", "XLM", 7)]
+    [InlineData(" bch ", "BCH", 8)]
+    public void Every_listed_code_is_accepted_with_its_minor_unit(string input, string code, int digits)
+    {
+        var currency = new Currency(input);
+
+        Assert.Equal(code, currency.Code);
+        Assert.Equal(digits, currency.DecimalDigits);
+        Assert.True(currency.IsKnown);
+        Assert.NotEqual(string.Empty, currency.Name);
+    }
+
+    [Fact]
+    public void Every_predefined_currency_is_listed()
+    {
+        var known = Currency.GetKnownCurrencies();
+
+        foreach (var field in typeof(Currency).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+        {
+            if (field.FieldType == typeof(Currency) && field.Name != nameof(Currency.Empty))
+                Assert.Contains((Currency)field.GetValue(null)!, known);
+        }
+    }
+
+    [Fact]
+    public void Every_listed_code_round_trips_through_the_constructor()
+    {
+        foreach (var currency in Currency.GetKnownCurrencies())
+        {
+            Assert.Equal(currency, new Currency(currency.Code.ToLowerInvariant()));
+            Assert.InRange(currency.Code.Length, 3, Currency.MaxLength);
+        }
+    }
 
     // ===== Format =====
 
