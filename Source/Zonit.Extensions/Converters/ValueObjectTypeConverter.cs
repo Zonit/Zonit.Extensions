@@ -6,26 +6,20 @@ using System.Reflection;
 namespace Zonit.Extensions.Converters;
 
 /// <summary>
-/// Generic type converter for value objects that have a TryCreate method.
+/// Generic type converter for value objects that implement <see cref="IParsable{TSelf}"/>.
 /// Enables automatic model binding and validation in Blazor/ASP.NET Core.
 /// </summary>
 /// <typeparam name="TValueObject">The value object type.</typeparam>
+/// <remarks>
+/// Reads with <see cref="IParsable{TSelf}.TryParse(string?, IFormatProvider?, out TSelf)"/>, called
+/// directly through the static abstract interface member, and writes with <see cref="object.ToString"/>.
+/// Only the optional public static <c>MinLength</c>/<c>MaxLength</c> fields, which shape the error
+/// message, are still found by reflection.
+/// </remarks>
 public class ValueObjectTypeConverter<
-    [DynamicallyAccessedMembers(
-        DynamicallyAccessedMemberTypes.PublicMethods |
-        DynamicallyAccessedMemberTypes.PublicProperties |
-        DynamicallyAccessedMemberTypes.PublicFields)] TValueObject> : TypeConverter
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] TValueObject> : TypeConverter
+    where TValueObject : IParsable<TValueObject>
 {
-    private static readonly MethodInfo? TryCreateMethod = typeof(TValueObject).GetMethod(
-        "TryCreate",
-        BindingFlags.Public | BindingFlags.Static,
-        binder: null,
-        [typeof(string), typeof(TValueObject).MakeByRefType()],
-        modifiers: null
-    );
-
-    private static readonly PropertyInfo? ValueProperty = typeof(TValueObject).GetProperty("Value");
-
     private static readonly FieldInfo? MinLengthField = typeof(TValueObject).GetField("MinLength", BindingFlags.Public | BindingFlags.Static);
     private static readonly FieldInfo? MaxLengthField = typeof(TValueObject).GetField("MaxLength", BindingFlags.Public | BindingFlags.Static);
 
@@ -45,17 +39,9 @@ public class ValueObjectTypeConverter<
             return base.ConvertFrom(context, culture, value);
         }
 
-        if (TryCreateMethod is null)
+        if (TValueObject.TryParse(stringValue, culture, out var result))
         {
-            throw new InvalidOperationException($"Type {TypeName} does not have a TryCreate method.");
-        }
-
-        object?[] parameters = [stringValue, null];
-        var result = TryCreateMethod.Invoke(null, parameters);
-
-        if (result is true)
-        {
-            return parameters[1];
+            return result;
         }
 
         throw new FormatException(GetValidationMessage(stringValue));
@@ -70,9 +56,9 @@ public class ValueObjectTypeConverter<
     /// <inheritdoc />
     public override object? ConvertTo(ITypeDescriptorContext? context, CultureInfo? culture, object? value, Type destinationType)
     {
-        if (destinationType == typeof(string) && value is not null && ValueProperty is not null)
+        if (destinationType == typeof(string) && value is TValueObject valueObject)
         {
-            return ValueProperty.GetValue(value)?.ToString() ?? string.Empty;
+            return valueObject.ToString() ?? string.Empty;
         }
 
         return base.ConvertTo(context, culture, value, destinationType);

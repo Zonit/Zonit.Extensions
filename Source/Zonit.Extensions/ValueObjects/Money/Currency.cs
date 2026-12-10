@@ -67,8 +67,7 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
 
     /// <summary>
     /// Alias for <see cref="Code"/>. Provided for consistency with other Zonit value objects
-    /// (Title.Value, Description.Value, ...). Used by reflective consumers like
-    /// <c>ValueObjectTypeConverter&lt;Currency&gt;</c>.
+    /// (Title.Value, Description.Value, ...).
     /// </summary>
     public string Value => Code;
 

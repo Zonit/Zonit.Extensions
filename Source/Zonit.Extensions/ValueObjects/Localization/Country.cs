@@ -67,8 +67,7 @@ public readonly struct Country : IEquatable<Country>, IComparable<Country>, IPar
     public string Code => _row?.Code ?? string.Empty;
 
     /// <summary>
-    /// Alias for <see cref="Code"/>, for consistency with the other value objects (and the
-    /// <c>Value</c> that <c>ValueObjectTypeConverter</c> reads).
+    /// Alias for <see cref="Code"/>, for consistency with the other value objects.
     /// </summary>
     public string Value => Code;
 

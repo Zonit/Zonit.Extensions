@@ -9,8 +9,9 @@ fail, is in [`Instruction/extensions/core/binding.md`](../../../Instruction/exte
 
 The short version:
 
-- The converter reflects for `public static bool TryCreate(string?, out T)`, a public `Value` property,
-  and public static `MinLength` / `MaxLength` fields.
+- `T` must implement `IParsable<T>` (since 11.0): the converter reads with `T.TryParse` and writes with
+  `ToString()`, both direct calls. It reflects only for the public static `MinLength` / `MaxLength`
+  fields, which shape the error message.
 - **Both** length constants must be present for the converter to produce a length-specific error message.
   With only one, or neither, the message is `"<TypeName> is invalid."`.
 - A value object whose `TryCreate` cannot fail (`UrlSlug`, `Url`, `Content` beyond the blank check)

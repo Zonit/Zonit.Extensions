@@ -21,9 +21,11 @@ attributes on the types themselves.
 
 ### 1. Validating converters — `ValueObjectTypeConverter<T>`
 
-These types carry `[TypeConverter(typeof(ValueObjectTypeConverter<T>))]`. The converter reflects for a
-`public static bool TryCreate(string?, out T)` and for public static `MinLength`/`MaxLength` fields, and
-builds its error message from them.
+These types carry `[TypeConverter(typeof(ValueObjectTypeConverter<T>))]`, which requires
+`T : IParsable<T>` (since 11.0). The converter reads with `T.TryParse(text, culture, out var value)` — a
+direct static-interface call, no reflection, no boxing of arguments — and writes with `value.ToString()`;
+every built-in type's `TryParse` is its `TryCreate` and its `ToString()` its `Value`. Only the optional
+public static `MinLength`/`MaxLength` fields, which shape the error message, are read by reflection.
 
 | type | `MinLength` | `MaxLength` | message on rejected input |
 |---|---|---|---|
@@ -304,27 +306,35 @@ See `.zonit/extensions/core/assets.md`.
 
 ## Making your own value object participate
 
-Three requirements, no registration:
+Implement `IParsable<T>`, and add the length constants if you want a specific message. No
+registration:
 
 ```csharp
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using Zonit.Extensions.Converters;
 
 [TypeConverter(typeof(ValueObjectTypeConverter<Sku>))]
-public readonly struct Sku : IEquatable<Sku>
+public readonly struct Sku : IEquatable<Sku>, IParsable<Sku>   // 1. IParsable<Sku> — a compile-time requirement
 {
-    public const int MinLength = 3;      // 1. public static/const, BOTH of them, or you get
+    public const int MinLength = 3;      // 2. public static/const, BOTH of them, or you get
     public const int MaxLength = 32;     //    "Sku is invalid." instead of a real message
 
     public static readonly Sku Empty = default;
 
     private readonly string? _value;
-    public string Value => _value ?? string.Empty;   // 2. a public "Value" property for ConvertTo
+    public string Value => _value ?? string.Empty;
     public bool HasValue => !string.IsNullOrWhiteSpace(_value);
 
     private Sku(string value) => _value = value;
 
-    // 3. exactly this signature: public static bool TryCreate(string?, out Sku)
+    // 3. the converter reads through TryParse and writes ToString(): keep them the inverse of each other
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out Sku result)
+        => TryCreate(s, out result);
+
+    public static Sku Parse(string s, IFormatProvider? provider)
+        => TryParse(s, provider, out var result) ? result : throw new FormatException($"'{s}' is not a Sku.");
+
     public static bool TryCreate(string? value, out Sku sku)
     {
         var trimmed = value?.Trim();
@@ -345,19 +355,21 @@ public readonly struct Sku : IEquatable<Sku>
 }
 ```
 
-The converter looks up `TryCreate` by exact signature, so `TryCreate(ReadOnlySpan<char>, out T)` or an
-extra parameter will not be found and `ConvertFrom` throws
-`InvalidOperationException: Type Sku does not have a TryCreate method.`
+A type without `IParsable<T>` does not compile with the converter (CS0315/CS0453). Before 11.0 the
+converter found `TryCreate(string?, out T)` and a `Value` property by reflection and failed at run time
+with `InvalidOperationException: Type Sku does not have a TryCreate method.`; a custom type that already
+implements `IParsable<T>` now binds through `TryParse` and writes `ToString()` — check they agree with
+`TryCreate` and `Value`.
 
 For JSON, add your own `JsonConverter<Sku>` and put `[JsonConverter(typeof(SkuJsonConverter))]` on the
 struct — do not reach for `ValueObjectJsonConverterFactory`, which only knows the built-in types.
 
 ## Known limitations
 
-- `ValueObjectTypeConverter<T>` resolves `TryCreate`, `Value`, `MinLength` and `MaxLength` **by
-  reflection**, guarded with `[DynamicallyAccessedMembers]` on the generic parameter. It works under
-  trimming for the types in this package; a custom value object gets the same protection as long as the
-  converter is referenced through the `[TypeConverter]` attribute.
+- `ValueObjectTypeConverter<T>` still reads `MinLength` and `MaxLength` **by reflection**, guarded with
+  `[DynamicallyAccessedMembers(PublicFields)]` on the generic parameter, so it works under trimming as
+  long as the converter is referenced through the `[TypeConverter]` attribute. Parsing and formatting
+  are direct calls.
 - There is no Blazor input component for value objects in this package. `Zonit.Extensions.Website` and
   `Zonit.Extensions.Website.MudBlazor` are where UI components live — see
   `.zonit/extensions/website/pages.md`.

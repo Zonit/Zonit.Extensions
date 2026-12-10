@@ -111,6 +111,15 @@ receiving fixes there. Every package in this repository moves together.
   constructor, `TryCreate`, `IsValid`, `Parse`, the implicit conversion, model binding and JSON still
   reject unlisted codes (JSON reads them as `Currency.Empty`). `IsKnown` is false only for such a stored
   code.
+- **Breaking: `ValueObjectTypeConverter<T>` requires `T : IParsable<T>`.** It found `TryCreate(string?, out T)`
+  and `Value` by reflection and called them through `MethodInfo.Invoke` with an `object[]` on every model
+  bind, rooting all public methods, properties and fields of `T` for the trimmer. It now calls
+  `T.TryParse(text, culture, out var value)` and `value.ToString()` directly; only `MinLength`/`MaxLength`
+  are still read by reflection (`[DynamicallyAccessedMembers(PublicFields)]`). Every built-in type already
+  implements `IParsable<T>` with `TryParse` = `TryCreate` and `ToString()` = `Value`, so binding behaves as
+  before. A custom value object using the converter must implement `IParsable<T>` (a compile error
+  instead of the old run-time `InvalidOperationException`), and its `TryParse`/`ToString` are what bind.
+  `ConvertTo(string)` of a value of another type now falls back to the base converter instead of throwing.
 
 ### Website
 
