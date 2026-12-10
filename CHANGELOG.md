@@ -10,7 +10,7 @@ Every package in this repository versions together — there is no partial upgra
 
 ## 10.0.0-preview.29 — unreleased
 
-New value objects in `Zonit.Extensions`.
+New value objects in `Zonit.Extensions`, and a security fix in `Zonit.Extensions.Website.MudBlazor`.
 
 ### Added
 
@@ -42,7 +42,14 @@ New value objects in `Zonit.Extensions`.
   (`varchar(512)`, read through `FromHeader`) ships in `Zonit.Extensions.Databases` 1.1.5 (`net10.0`) and
   11.0. Guide: `user-agent.md`.
 
-## 10.0.0-preview.28 — unreleased
+### Security
+
+- `Zonit.Extensions.Website.MudBlazor` depends on `Microsoft.AspNetCore.Components.Web` 10.0.16. Every
+  MudBlazor 9.x brings `Microsoft.Extensions.Validation` 10.0.1, which has GHSA-rqwp-67g9-2w53 (high,
+  every 10.0.0-10.0.15); the direct reference lifts the Components family, Validation included, to the
+  patched 10.0.16 for consumers too.
+
+## 10.0.0-preview.28 — 2026-12-10
 
 New value objects in `Zonit.Extensions`, backported from the 11.x line. Nothing else changes.
 
