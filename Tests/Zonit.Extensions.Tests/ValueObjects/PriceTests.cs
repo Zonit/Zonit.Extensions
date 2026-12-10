@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Zonit.Extensions.Tests.ValueObjects;
@@ -44,15 +45,16 @@ public class PriceTests
     }
 
     [Theory]
-    [InlineData("19.99", 19.99)]
-    [InlineData("\"19.99\"", 19.99)]
-    [InlineData("\"19,99\"", 19.99)]
-    [InlineData("\" 1 234,56 \"", 1234.56)]
-    [InlineData("\"-5\"", -5)]
-    [InlineData("1e2", 100)]
-    [InlineData("0", 0)]
-    public void Json_reads_numbers_and_numeric_text(string json, double expected)
-        => Assert.Equal((decimal)expected, JsonSerializer.Deserialize<Price>(json).Value);
+    [InlineData("19.99", "19.99")]
+    [InlineData("\"19.99\"", "19.99")]
+    [InlineData("\"19,99\"", "19.99")]
+    [InlineData("\" 1 234,56 \"", "1234.56")]
+    [InlineData("\"-5\"", "-5")]
+    [InlineData("1e2", "100")]
+    [InlineData("0", "0")]
+    // The expected value is text: (decimal)19.99 from a double is exact since .NET 11 (19.98999…), not 19.99.
+    public void Json_reads_numbers_and_numeric_text(string json, string expected)
+        => Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), JsonSerializer.Deserialize<Price>(json).Value);
 
     // ===== JSON: invalid input throws =====
 
