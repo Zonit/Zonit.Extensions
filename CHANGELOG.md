@@ -19,9 +19,6 @@ receiving fixes there. Every package in this repository moves together.
   unchanged). A consumer on `net10.0` stays on 10.0.0-preview.*.
 - `Microsoft.Extensions.*` floors are 11.0.1, MudBlazor 9.15.0, Diacritics 4.2.3, and the source
   generators build against Roslyn 5.12 (SDK 11.0.100+, which any `net11.0` build needs anyway).
-- `Zonit.Extensions.Website` depends on `Microsoft.AspNetCore.Components.Server.AutoPause` 11.0.1
-  (for `SiteOptions.AutoPause`). Its JS initializer now loads on every interactive page and is a
-  no-op unless the switch is on.
 - `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`,
   `.Configuration.Abstractions` and `.Hosting.Abstractions` are part of the net11.0 base framework,
   so the packages no longer declare them (NuGet would prune them with NU1510). Nothing changes for
@@ -45,15 +42,12 @@ receiving fixes there. Every package in this repository moves together.
   tokens rendered) instead of an exception; on a sub-mounted Site a form post still throws, because
   the framework injects its middleware only into the top-level pipeline. Covered by
   `AntiforgeryTests`.
-- `SiteOptions.AutoPause` (`Enabled`, default off; `HiddenDelay`, default the framework's 2 min):
-  .NET 11's automatic pause of a hidden tab's Interactive Server circuit, wired as
-  `WithBrowserOptions(o => o.AddAutoPause(...))` on the Site's Razor components endpoint for
-  `Server`/`Auto` Sites. A resumed circuit keeps the identity but not unpersisted component state.
 - Fixed: on a culture-prefixed Site a JS initializer (`*.lib.module.js` from any RCL) was imported
   from `/pl/_content/…`, which 404s, and Blazor stopped starting — the page stayed static. The
   framework imports initializers by their fingerprinted path relative to `document.baseURI`, a
   spelling the label keys of the rooted import map did not match; the map now carries each
-  initializer under that exact path too. Verified in a browser on a prefixed Site.
+  initializer under that exact path too. Verified in a browser on a prefixed Site;
+  `ImportMapTests` covers it with a fingerprinted initializer in the test host's asset manifest.
 - Response compression adds Zstandard (`ZstandardCompressionProvider`, quality 1 = what
   `CompressionLevel.Fastest` maps to) ahead of brotli and gzip — the .NET 11 default order, which the
   kernel has to restate because it lists its providers explicitly. A client accepting several

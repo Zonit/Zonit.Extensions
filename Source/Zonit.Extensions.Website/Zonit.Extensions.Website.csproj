@@ -10,8 +10,6 @@
   <ItemGroup>
     <!-- Session token cache (SessionIdentityCache). Registered only when the app has no HybridCache. -->
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
-    <!-- SiteOptions.AutoPause. Its JS initializer loads with blazor.web.js and does nothing unless enabled. -->
-    <PackageReference Include="Microsoft.AspNetCore.Components.Server.AutoPause" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Zonit.Extensions.Tests" />

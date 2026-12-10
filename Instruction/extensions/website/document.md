@@ -88,9 +88,7 @@ change it.
 `document.baseURI` — `/pl/_content/Lib/Lib.4o4n94wqqq.lib.module.js` on a prefixed Site, which 404s.
 The import has no error handling, so a single initializer that fails to load stops Blazor from
 starting: the page stays static and no circuit connects. The rooted import map therefore also maps
-every initializer under that exact `./_content/…/X.<fingerprint>.lib.module.js` spelling. Since 11.0
-every interactive app has at least one — `Microsoft.AspNetCore.Components.Server.AutoPause`'s, which
-the kernel references for `SiteOptions.AutoPause` and which loads even when the switch is off. On a
+every initializer under that exact `./_content/…/X.<fingerprint>.lib.module.js` spelling. On a
 prefixed Site keep `Document.ImportMap` on and keep a shell that derives from `AppBase` — a
 hand-written shell with the stock `<ImportMap />` does not get this entry.
 

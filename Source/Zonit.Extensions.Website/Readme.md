@@ -163,9 +163,6 @@ parameterless one.
 - **Antiforgery under .NET 11** — unchanged with `AntiForgery = true`; the new header-based CSRF
   middleware only matters when it is off (root Site: header-only protection; sub-mounted Site: form
   posts fail as before). See `.zonit/extensions/website/hosting.md`.
-- **`SiteOptions.AutoPause`** — opt-in .NET 11 automatic pause of a hidden tab's Interactive Server
-  circuit (`o.AutoPause.Enabled = true`, `o.AutoPause.HiddenDelay`). See
-  `.zonit/extensions/website/hosting.md`.
 - **JS initializers load on prefixed Sites.** `blazor.web.js` imports an RCL's `*.lib.module.js` by
   its fingerprinted path relative to `<base href="/pl/">`, which 404s and stopped Blazor from
   starting; the rooted import map now maps that path to the mount. See

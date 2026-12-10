@@ -126,7 +126,6 @@ Every toggle is per-Site. Two Sites in one host can disagree on all of them.
 | `Directory` | `UrlPath` | set by the framework | mount prefix; setter is `internal` |
 | `Permission` | `string?` | `null` | `RequireAuthorization(value)` on the Razor Components endpoints only |
 | `Mode` | `WebsiteMode` | `Server` | `Server`/`Auto` ⇒ `AddInteractiveServerRenderMode()`; `WebAssembly` ⇒ nothing |
-| `AutoPause.Enabled` / `AutoPause.HiddenDelay` | `bool` / `TimeSpan?` | `false` / `null` (2 min) | `Server`/`Auto` only: `WithBrowserOptions(o => o.AddAutoPause(...))` — see below |
 | `Hsts` | `bool` | `true` | `UseHsts()` — non-Development only |
 | `HttpsRedirection` | `bool` | `true` | `UseHttpsRedirection()` |
 | `Compression` | `bool` | `true` | `UseResponseCompression()` — zstd, Brotli, gzip (preferred in that order on equal q) |
@@ -140,30 +139,6 @@ Methods: `AddArea<TArea>()`, `App(Action<IApplicationBuilder>)`,
 `Use(Action<IApplicationBuilder>)`, `MapEndpoints(Action<IEndpointRouteBuilder>)`,
 `AttachRegistry(WebsiteAreaRegistry)`. `AddArea`/`App`/`Use`/`MapEndpoints` all return
 `SiteOptions`, so they chain.
-
-### Pausing hidden tabs — `AutoPause`
-
-```csharp
-app.UseWebsite("/", o =>
-{
-    o.AutoPause.Enabled     = true;
-    o.AutoPause.HiddenDelay = TimeSpan.FromMinutes(5);   // null = the framework's 2 minutes
-});
-```
-
-.NET 11's automatic circuit pause (`Microsoft.AspNetCore.Components.Server.AutoPause`, referenced by
-the kernel): once a tab has stayed hidden for `HiddenDelay` the circuit is paused — its state
-persisted, its server memory and connection released — and showing the tab resumes it. The client
-waits while the circuit is busy, while a text field holds unsaved input, while audio/video plays,
-during picture-in-picture and while a Web Lock is held. **Off by default**, because a resumed
-circuit is a new one: component state the framework does not persist (plain fields) is gone. The
-signed-in identity survives (verified: prefixed Site, Interactive Server, hide → pause after
-`HiddenDelay` → show → same user, counter back to 0).
-
-Read once when the Site is mapped (endpoint metadata), so it is not hot-reloadable; a
-`HiddenDelay` of zero or less fails at startup. `Static` and `WebAssembly` Sites ignore it — there
-is no server circuit. The package's JS initializer is loaded by every interactive page whether or
-not the switch is on; it does nothing until it reads the setting.
 
 ### Forms and CSRF — `AntiForgery` under .NET 11
 
