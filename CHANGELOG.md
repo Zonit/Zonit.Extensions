@@ -162,6 +162,10 @@ receiving fixes there. Every package in this repository moves together.
   allocation: none of them makes a base64 string (4/3 of the payload) in between any more. The JSON now
   carries `+` unescaped where it carried `\u002B` — the same JSON value. Blank, invalid and repeated
   `data` values fall back to the string path and decide exactly as before (an oracle test pins that).
+- `NormalizeWhitespace` (and `TextNormalizer.Whitespace`, `TextBase.NormalizeWhitespace`, and so every
+  `Title` and `Description`) returns text whose only whitespace is single spaces as is, after two
+  vectorized scans, instead of running the `\s+` regex, which built a new string even when nothing
+  changed. Output is unchanged; a test checks all 65,536 chars against the regex.
 
 ### Website
 

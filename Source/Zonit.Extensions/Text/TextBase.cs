@@ -17,7 +17,7 @@ public abstract partial class TextBase<T>(string text) where T : TextBase<T>
         Derive(SpecialCharRegex().Replace(text, string.Empty));
 
     public T NormalizeWhitespace =>
-        Derive(WhitespaceRegex().Replace(text.Trim(), " "));
+        Derive(TextNormalizer.NormalizeWhitespace(text.Trim()));
 
     /// <summary>
     /// Factory method that subclasses must implement to construct a new instance with the given text.
@@ -95,7 +95,4 @@ public abstract partial class TextBase<T>(string text) where T : TextBase<T>
 
     [GeneratedRegex(@"[^\w\s]", RegexOptions.Compiled)]
     private static partial Regex SpecialCharRegex();
-
-    [GeneratedRegex(@"\s+", RegexOptions.Compiled)]
-    private static partial Regex WhitespaceRegex();
 }

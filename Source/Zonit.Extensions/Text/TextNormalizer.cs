@@ -1,17 +1,12 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Buffers;
+using System.Text.RegularExpressions;
 
 namespace Zonit.Extensions.Text;
 
 public static partial class TextNormalizer
 {
     // Zachowujemy stare metody statyczne dla wstecznej kompatybilności
-    public static string Whitespace(string input)
-    {
-        if (string.IsNullOrEmpty(input))
-            return input;
-
-        return WhitespaceRegex().Replace(input, " ");
-    }
+    public static string Whitespace(string input) => NormalizeWhitespace(input);
 
     public static string HyphensToDash(string input)
     {
@@ -29,13 +24,33 @@ public static partial class TextNormalizer
         return ReplaceSmartQuotesCore(input);
     }
 
+    /// <summary>
+    /// Replaces every run of whitespace (<c>\s+</c>: tabs, line breaks, no-break and other Unicode
+    /// spaces) with a single space. Text that is already normalized is returned as is.
+    /// </summary>
     public static string NormalizeWhitespace(this string input)
     {
-        if (string.IsNullOrEmpty(input))
+        if (string.IsNullOrEmpty(input) || IsWhitespaceNormalized(input))
             return input;
 
         return WhitespaceRegex().Replace(input, " ");
     }
+
+    /// <summary>
+    /// True when <see cref="WhitespaceRegex"/> would leave <paramref name="text"/> as it is: its only
+    /// whitespace is single spaces. Most titles and descriptions are already like that, and two
+    /// vectorized scans decide it without running the regex, which rebuilds a single space as a new
+    /// string even when nothing changes.
+    /// </summary>
+    private static bool IsWhitespaceNormalized(ReadOnlySpan<char> text)
+        => !text.ContainsAny(OtherWhitespace) && !text.Contains("  ", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Every character <c>\s</c> matches except the plain space: U+0009–U+000D, U+0085 and the
+    /// Unicode separators (<c>\p{Z}</c>). A test pins this list to the regex.
+    /// </summary>
+    private static readonly SearchValues<char> OtherWhitespace = SearchValues.Create(
+        "\t\n\v\f\r\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000");
 
     public static string NormalizeHyphensToDash(this string input)
     {
