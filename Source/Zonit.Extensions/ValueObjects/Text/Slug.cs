@@ -139,7 +139,7 @@ public readonly struct Slug : IEquatable<Slug>, IComparable<Slug>, IParsable<Slu
         if (string.IsNullOrWhiteSpace(text))
             return false;
 
-        var generated = UrlSlug.Generate(text);
+        var generated = UrlSlug.Generate(text, MaxLength);
         if (!IsSlug(generated))
             return false;
 
@@ -228,10 +228,11 @@ public readonly struct Slug : IEquatable<Slug>, IComparable<Slug>, IParsable<Slu
     public static implicit operator string(Slug slug) => slug.Value;
 
     /// <summary>
-    /// Takes a <see cref="UrlSlug"/>'s value as a slug. A UrlSlug's value is always in slug form and at
-    /// most <see cref="UrlSlug.MaxLength"/> (= <see cref="MaxLength"/>) characters, so this does not fail.
-    /// <see cref="UrlSlug.Empty"/> becomes <see cref="Empty"/>.
+    /// Takes a <see cref="UrlSlug"/>'s value as a slug. A UrlSlug's value is always in slug form, but it can
+    /// be up to <see cref="UrlSlug.MaxLength"/> (200) characters. <see cref="UrlSlug.Empty"/> becomes
+    /// <see cref="Empty"/>.
     /// </summary>
+    /// <exception cref="ArgumentException">The UrlSlug is longer than <see cref="MaxLength"/>.</exception>
     public static explicit operator Slug(UrlSlug slug) => slug.HasValue ? new Slug(slug.Value) : Empty;
 
     /// <summary>

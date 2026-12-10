@@ -40,11 +40,17 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     public static readonly UrlSlug Empty = default;
 
     /// <summary>
-    /// Longest slug, in characters (all ASCII, so also bytes) — the same as <see cref="Slug.MaxLength"/>,
-    /// so every <see cref="UrlSlug"/> converts to a <see cref="Slug"/>. Longer text is cut at the last
-    /// hyphen that fits (a single longer word is cut hard); a uniqueness suffix stays within it too.
+    /// Longest slug, in characters (all ASCII, so also bytes): 200, the column width
+    /// <c>Zonit.Extensions.Databases</c> has always mapped a <see cref="UrlSlug"/> to. Longer text is cut at
+    /// the last hyphen that fits (a single longer word is cut hard); a uniqueness suffix stays within it too.
     /// </summary>
-    public const int MaxLength = Slug.MaxLength;
+    /// <remarks>
+    /// The limit is the column width, not <see cref="Slug.MaxLength"/> (120), because a read runs the same
+    /// generation as a write: a lower limit would cut a slug an earlier version stored, so the page would no
+    /// longer be found by its own address, and an update that writes every column would store the cut value.
+    /// A <see cref="UrlSlug"/> longer than <see cref="Slug.MaxLength"/> does not convert to a <see cref="Slug"/>.
+    /// </remarks>
+    public const int MaxLength = 200;
 
     private readonly string? _value;
 
@@ -97,10 +103,11 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     }
 
     /// <summary>
-    /// The full generation: transliteration, then cut to <see cref="MaxLength"/>. Also what
-    /// <see cref="Slug.FromText"/> runs, so the two produce the same slug.
+    /// The full generation: transliteration, then cut to <paramref name="maxLength"/>. Also what
+    /// <see cref="Slug.FromText"/> runs (with <see cref="Slug.MaxLength"/>), so the two produce the same slug
+    /// for text that fits both.
     /// </summary>
-    internal static string Generate(string value) => Shorten(CreateSlug(value), MaxLength);
+    internal static string Generate(string value, int maxLength = MaxLength) => Shorten(CreateSlug(value), maxLength);
 
     /// <summary>
     /// Transliterates text into slug form, without a length limit.

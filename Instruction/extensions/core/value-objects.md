@@ -46,7 +46,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Title` | `readonly struct` | 60 | throws `ArgumentException` | **throws** |
 | `Description` | `readonly struct` | 160 | throws `ArgumentException` | **throws** |
 | `Content` | `readonly struct` | — (unbounded) | throws only on null/whitespace | `Empty` on blank |
-| `UrlSlug` | `readonly struct` | 120 (output is cut to it) | never fails — `Empty` when nothing survives | never fails |
+| `UrlSlug` | `readonly struct` | 200 (output is cut to it) | never fails — `Empty` when nothing survives | never fails |
 | `Slug` | `readonly struct` | 120 (min 1) | throws `ArgumentException` | n/a (no conversion from `string`) |
 | `Url` | `struct` (not readonly) | — | throws `UriFormatException` | → `Empty` only when blank |
 | `UrlPath` | `readonly struct` | 2048 | throws `ArgumentException` | → `Empty` |
@@ -258,8 +258,8 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
         .HasConversion(v => v.Value, v => VoRead.Description(v))
         .HasMaxLength(Description.MaxLength);
 
-    // UrlSlug cuts generated text to UrlSlug.MaxLength (120) since 10.0.0-preview.30. A longer slug
-    // stored by an earlier version reads back cut at a hyphen: check max(length) before shrinking a column.
+    // UrlSlug cuts generated text to UrlSlug.MaxLength (200, the width Zonit.Extensions.Databases uses)
+    // since 10.0.0-preview.30. A column narrower than that can still receive a longer slug.
     modelBuilder.Entity<Article>()
         .Property(a => a.Slug)
         .HasConversion(v => v.Value, v => VoRead.Slug(v))

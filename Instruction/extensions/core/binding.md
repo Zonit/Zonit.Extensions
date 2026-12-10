@@ -42,7 +42,7 @@ builds its error message from them.
 | `Culture` | — | — | `Culture is invalid.` |
 | `Percent` | — | — | `Percent is required.` (blank) / `Percent is invalid.` |
 | `Content` | — | — | `Content is required.` (blank only) |
-| `UrlSlug` | — | 120 | `UrlSlug is required.` (blank) / `UrlSlug is invalid.` (nothing survives, `"!!!"`); longer text is cut, not rejected |
+| `UrlSlug` | — | 200 | `UrlSlug is required.` (blank) / `UrlSlug is invalid.` (nothing survives, `"!!!"`); longer text is cut, not rejected |
 | `Url` | — | — | **never fails** |
 
 The message ladder is: blank → `"X is required."`; **both** constants present and the trimmed length out
