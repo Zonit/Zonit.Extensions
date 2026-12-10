@@ -307,12 +307,6 @@ explicit, opt-in call in `Zonit.Extensions.Databases`; these VOs perform no I/O 
 
 ## Known limitations
 
-- **`Color` does not survive its own string round-trip.** `Color.CssOklch` (also what
-  `ColorJsonConverter` writes) emits percentage lightness — `oklch(65.31% 0.1347 242.69)` — but
-  `Color.TryParse` captures the number *without* the `%` and reads `65.31` as a 0-1 lightness, which
-  clamps to 1. `#3498DB` serialized and deserialized comes back `#AAFFFF`. Persist `Color.Hex`, or the
-  raw `L`/`C`/`H`/`Alpha` doubles, when the value has to survive storage. More in
-  `.zonit/extensions/core/assets.md`.
 - **`Culture` validation depends on the host's ICU data.** `new Culture("zz-ZZ")` succeeds on a normal
   runtime — synthetic tags are accepted — so do not rely on the constructor to reject a bad language
   tag; check the result against your own allow-list. Under globalization-invariant mode (published

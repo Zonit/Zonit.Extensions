@@ -138,8 +138,13 @@ public readonly partial struct Color : IEquatable<Color>, IParsable<Color>, IFor
     /// <summary>
     /// Gets the color as CSS oklch() string (native format).
     /// </summary>
+    /// <remarks>
+    /// Written at the precision <see cref="Equals(Color)"/> compares at — lightness and alpha to
+    /// 1e-4, chroma to 1e-4, hue to 0.01° — so <see cref="TryParse(string?, IFormatProvider?, out Color)"/>
+    /// reads it back as an equal color.
+    /// </remarks>
     public string CssOklch => Alpha < 1
-        ? $"oklch({(L * 100).ToString("0.##", CultureInfo.InvariantCulture)}% {C.ToString("0.####", CultureInfo.InvariantCulture)} {H.ToString("0.##", CultureInfo.InvariantCulture)} / {Alpha.ToString("0.##", CultureInfo.InvariantCulture)})"
+        ? $"oklch({(L * 100).ToString("0.##", CultureInfo.InvariantCulture)}% {C.ToString("0.####", CultureInfo.InvariantCulture)} {H.ToString("0.##", CultureInfo.InvariantCulture)} / {Alpha.ToString("0.####", CultureInfo.InvariantCulture)})"
         : $"oklch({(L * 100).ToString("0.##", CultureInfo.InvariantCulture)}% {C.ToString("0.####", CultureInfo.InvariantCulture)} {H.ToString("0.##", CultureInfo.InvariantCulture)})";
 
     /// <summary>
@@ -520,22 +525,38 @@ public readonly partial struct Color : IEquatable<Color>, IParsable<Color>, IFor
 
     #region Equality & Comparison
 
-    /// <inheritdoc />
-    public bool Equals(Color other) =>
-        Math.Abs(L - other.L) < 0.0001 &&
-        Math.Abs(C - other.C) < 0.0001 &&
-        Math.Abs(H - other.H) < 0.01 &&
-        Math.Abs(Alpha - other.Alpha) < 0.0001;
+    /// <summary>
+    /// Compares the components quantized to the precision <see cref="CssOklch"/> writes:
+    /// lightness, chroma and alpha to 1e-4, hue to 0.01°.
+    /// </summary>
+    /// <remarks>
+    /// <para>Quantizing (rather than comparing within a tolerance) keeps equality transitive and
+    /// <see cref="GetHashCode"/> consistent with it: both use the same buckets, so equal colors
+    /// always hash alike. Two values closer than the quantum can still fall into neighbouring
+    /// buckets — the cost of an equality that a dictionary can rely on.</para>
+    /// <para>Hue is an angle, so it is quantized modulo a full turn: 359.999° equals 0°. A color
+    /// with no chroma (a grey, black, white) has no hue at all — CSS calls it powerless — so its
+    /// hue is ignored: <c>Color.White == Color.FromHex("#FFFFFF")</c>.</para>
+    /// </remarks>
+    public bool Equals(Color other) => Quantize() == other.Quantize();
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is Color other && Equals(other);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(
-        Math.Round(L, 4),
-        Math.Round(C, 4),
-        Math.Round(H, 2),
-        Math.Round(Alpha, 4));
+    public override int GetHashCode() => Quantize().GetHashCode();
+
+    private (long L, long C, long H, long Alpha) Quantize()
+    {
+        var c = QuantizeComponent(C, 10_000);
+        var h = c == 0 ? 0 : QuantizeComponent(H, 100) % 36_000;
+
+        return (QuantizeComponent(L, 10_000), c, h, QuantizeComponent(Alpha, 10_000));
+    }
+
+    // Half away from zero, as the custom numeric format strings CssOklch uses round.
+    private static long QuantizeComponent(double value, double scale)
+        => (long)Math.Round(value * scale, MidpointRounding.AwayFromZero);
 
     /// <summary>Equality operator.</summary>
     public static bool operator ==(Color left, Color right) => left.Equals(right);
@@ -637,8 +658,8 @@ public readonly partial struct Color : IEquatable<Color>, IParsable<Color>, IFor
                 var alpha = oklchMatch.Groups[4].Success && double.TryParse(oklchMatch.Groups[4].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var a)
                     ? a
                     : 1.0;
-                // L can be percentage or 0-1
-                var l = oklchMatch.Groups[1].Value.Contains('%') ? lVal / 100 : lVal;
+                // L is a percentage (CSS "65.31%", what CssOklch writes) or a 0-1 number.
+                var l = oklchMatch.Groups["percent"].Success ? lVal / 100 : lVal;
                 result = FromOklch(l, c, hue, alpha);
                 return true;
             }
@@ -653,7 +674,10 @@ public readonly partial struct Color : IEquatable<Color>, IParsable<Color>, IFor
     [GeneratedRegex(@"^hsla?\s*\(\s*([\d.]+)\s*,\s*([\d.]+)%?\s*,\s*([\d.]+)%?\s*(?:,\s*([\d.]+))?\s*\)$", RegexOptions.IgnoreCase)]
     private static partial Regex HslRegex();
 
-    [GeneratedRegex(@"^oklch\s*\(\s*([\d.]+)%?\s+(\d*\.?\d+)\s+([\d.]+)\s*(?:/\s*([\d.]+))?\s*\)$", RegexOptions.IgnoreCase)]
+    // The lightness's '%' has its own named group: named groups are numbered after the unnamed
+    // ones, so groups 1-4 keep their meaning. Before, the '%' sat outside every group, the check
+    // for it never matched, and "65.31%" was read as a 0-1 lightness of 65.31 — clamped to white.
+    [GeneratedRegex(@"^oklch\s*\(\s*([\d.]+)(?<percent>%)?\s+(\d*\.?\d+)\s+([\d.]+)\s*(?:/\s*([\d.]+))?\s*\)$", RegexOptions.IgnoreCase)]
     private static partial Regex OklchRegex();
 
     #endregion

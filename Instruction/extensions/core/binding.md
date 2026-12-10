@@ -127,8 +127,7 @@ public sealed class HasValueAttribute : ValidationAttribute
 maps to `Identity.Empty`; a non-Guid string throws `FormatException`.
 
 `ColorTypeConverter` maps blank to `Color.Transparent` and throws `FormatException` for an unparseable
-string. Its `ConvertTo(string)` emits `CssOklch`, which the converter cannot read back to the same colour
-— bind the hex form when the value round-trips through the UI.
+string. Its `ConvertTo(string)` emits `CssOklch`, which `ConvertFrom` reads back to an equal colour.
 
 `ScheduleTypeConverter`'s `ConvertTo(string)` emits the human-readable `ToString()`
 (`"Hour=15, Minute=0"`), which `ConvertFrom` cannot parse. Round-trip a `Schedule` through `byte[]`.
