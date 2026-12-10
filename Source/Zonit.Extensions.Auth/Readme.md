@@ -41,8 +41,8 @@ builder.Services.AddAuthExtension();       // console / worker / MAUI / WASM hos
 
 ## Implementing `IAuthSource`
 
-`GetByTokenAsync` is the only member Zonit ever calls (once per HTTP request, from the `"Zonit"` cookie
-scheme in `Zonit.Extensions.Website`). `GetByIdAsync` and the optional `IUserDirectory` exist so your
+`GetByTokenAsync` is the only member Zonit ever calls (at most once per HTTP request, from the `"Zonit"`
+cookie scheme in `Zonit.Extensions.Website`; static-asset requests skip it). `GetByIdAsync` and the optional `IUserDirectory` exist so your
 own profile / admin pages have a named contract.
 
 ```csharp

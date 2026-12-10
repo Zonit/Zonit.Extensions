@@ -145,6 +145,13 @@ parameterless one.
 - **A source generator** that emits AOT-safe view-model metadata for every `T` you use with
   `PageViewBase<T>` / `PageEditBase<T>`.
 
+## What 11.0 changes in the kernel
+
+- **Static assets no longer reach `IAuthSource`.** A signed-in user's CSS/JS/font/image requests
+  (`MapStaticAssets` endpoints without authorization) skip the `Session` cookie lookup instead of
+  running `GetByTokenAsync` for every file. Pages, APIs and anything under a fallback policy still
+  authenticate. See `.zonit/extensions/website/permissions.md`.
+
 ## Upgrading from 10.0.0-preview.9
 
 - **Five components were deleted** in commit `1cfc6d8`: `<ZonitCulturesExtension />`,

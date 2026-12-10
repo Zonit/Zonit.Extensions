@@ -24,6 +24,17 @@ receiving fixes there. Every package in this repository moves together.
   so the packages no longer declare them (NuGet would prune them with NU1510). Nothing changes for
   a consumer: the types are still there, from `Microsoft.NETCore.App`.
 
+### Breaking — API
+
+- `AuthenticationSchemeService` no longer takes `IAuthSource` in its constructor; it resolves it from
+  the request scope when a lookup is needed. Only code that constructs the handler by hand notices.
+
+### Website
+
+- Static assets no longer call `IAuthSource`: the `"Zonit"` scheme returns `NoResult` without a
+  lookup for `MapStaticAssets` endpoints that carry no authorization metadata and are not covered by
+  a fallback policy. Every page, API and hook-served file still authenticates.
+
 ## 10.0.0-preview.29 — unreleased
 
 New value objects in `Zonit.Extensions`, and a security fix in `Zonit.Extensions.Website.MudBlazor`.

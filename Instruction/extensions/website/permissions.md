@@ -197,7 +197,42 @@ Unless the host already has authentication, `AddWebsite` registers:
   the principal through `IdentityClaimsBuilder`
 
 Behaviour: no cookie → `AuthenticateResult.NoResult()`; cookie present but the source returns no
-identity → `AuthenticateResult.Fail("Unauthorized")`.
+identity → `AuthenticateResult.Fail("Unauthorized")`; a `MapStaticAssets` endpoint that no
+authorization rule applies to → `NoResult()` **without calling `IAuthSource`** (below).
+
+`IAuthSource` is resolved from the request scope only when a lookup actually happens — the handler
+no longer takes it in its constructor, so a static-asset request does not even construct your data
+adapter (and its `DbContext`).
+
+### Static assets never reach `IAuthSource`
+
+`UseAuthentication()` runs before endpoints, so it used to resolve the `Session` cookie for every
+CSS, JS, font and image file a signed-in user loaded — dozens of `GetByTokenAsync` calls (and their
+database queries) per page. The handler now looks at the **matched endpoint** and skips the lookup
+when all of these hold:
+
+- the endpoint carries `StaticAssetDescriptor` — the marker `MapStaticAssets` puts on its endpoints
+  and on nothing else;
+- it has no authorization metadata of its own (`IAuthorizeData`, `AuthorizationPolicy`,
+  `IAuthorizationRequirementData`);
+- no `AuthorizationOptions.FallbackPolicy` is configured, or the endpoint allows anonymous access.
+
+The request then proceeds anonymously, exactly like a request without the cookie. Everything else —
+pages, `/_blazor`, minimal APIs, controllers, a file-serving middleware in `o.Use(...)` — still
+authenticates. The decision is deliberately **not** made from `WebsiteRequestFilter`'s extension
+list: a `.json` API or a private `.pdf` handler needs the principal, and an extension list would
+silently make them anonymous.
+
+What still authenticates an asset request:
+
+| Situation | Why |
+|---|---|
+| `FallbackPolicy` set (e.g. `RequireAuthenticatedUser()`) | the fallback policy applies to assets, so the principal is needed |
+| authorization added to the asset endpoints by a hook | the endpoint asks for it |
+| host mounts **only** sub-Sites (`UseWebsite("/admin", …)` and no root mount) | `WebApplication` then adds its own `UseAuthentication()` in front of every branch, before any Site has routed — no endpoint is known yet, so the handler cannot tell an asset from a page |
+
+A host with a root mount (sub-mounts first, root last — the order `UseWebsite` enforces) has no
+framework-added authentication in front, and assets of every mount skip the lookup.
 
 The rest of the flow per request:
 
@@ -212,7 +247,8 @@ The rest of the flow per request:
 4. `AuthStateBridge` carries the identity across the prerender → circuit boundary. See
    `.zonit/extensions/website/hydration.md`.
 
-Static assets, `/_framework/`, `/_content/` and `/lib/` skip steps 2–3 entirely.
+Static assets, `/_framework/`, `/_content/` and `/lib/` skip steps 2–3 entirely; `MapStaticAssets`
+endpoints also skip the `IAuthSource` lookup in step 1 (see above).
 
 You supply `IAuthSource` — it is the consumer contract. See `.zonit/extensions/auth/auth.md`.
 

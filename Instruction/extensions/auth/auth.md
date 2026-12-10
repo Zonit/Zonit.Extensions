@@ -61,7 +61,7 @@ public interface IAuthSource
 
 | Member | Called by the framework? |
 |---|---|
-| `GetByTokenAsync` | **Yes** — once per HTTP request, from `AuthenticationSchemeService.HandleAuthenticateAsync` in `Zonit.Extensions.Website`, with the value of the `Session` cookie. Return `Identity.Empty` for unknown/expired tokens; the request is then anonymous. |
+| `GetByTokenAsync` | **Yes** — at most once per HTTP request, from `AuthenticationSchemeService.HandleAuthenticateAsync` in `Zonit.Extensions.Website`, with the value of the `Session` cookie. Not called for static-asset requests (`MapStaticAssets` endpoints without authorization). Return `Identity.Empty` for unknown/expired tokens; the request is then anonymous. |
 | `GetByIdAsync` | **No.** Nothing in Zonit calls it. It is a required member purely so your own profile/admin pages have a named contract. |
 
 `IUserDirectory` (one member, `GetByUserNameAsync`) is optional and likewise never called by Zonit.
@@ -306,7 +306,9 @@ Installed automatically by `AddWebsite()` / `UseWebsite<TApp>()`:
 
 - the `"Zonit"` cookie scheme (`AuthenticationSchemeService`) — reads the `Session` cookie, calls your
   `IAuthSource.GetByTokenAsync`, builds a `ClaimsPrincipal`. Registered only if the consumer has not
-  already brought their own `IAuthenticationSchemeProvider`;
+  already brought their own `IAuthenticationSchemeProvider`. It resolves `IAuthSource` from the request
+  scope only when it needs it, and never for a `MapStaticAssets` endpoint that no authorization rule
+  applies to;
 - `SessionMiddleware` — projects `HttpContext.User` back into `IAuthenticatedRepository`. It does **not**
   re-query `IAuthSource` (one lookup per request), it skips static-asset requests, and it writes only
   while the scope's identity is still empty;
