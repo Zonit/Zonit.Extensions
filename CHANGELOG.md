@@ -147,6 +147,17 @@ Value-object fixes in `Zonit.Extensions`.
   reports blank as `UrlPath is required.` `UrlPath.ToHref()` (`Zonit.Extensions.Website`) renders a
   rooted path whose first segment has a colon behind `./`, so `/javascript:alert(1)` can no longer
   become a script `href` once its slash is stripped.
+- **Numeric JSON converters turned bad input into `Zero` and lost negative prices.** A garbage string
+  read as `Money.Zero`/`Price.Zero`/`Percent.Zero`, and a negative `Price` (from subtraction, `Negate`
+  or `CreateAllowNegative`) was written as `-5` and read back as `Price.Zero`. `PriceJsonConverter`,
+  `MoneyJsonConverter`, `PercentJsonConverter` and `FileSizeJsonConverter` now follow one rule: what
+  `Write` produces reads back to the same value — `-5` reads as a negative `Price`, so check the sign
+  yourself where a payload must not carry one — and anything else (text that is not a number, a number
+  outside `decimal`/`long`, an object, an array, a boolean) throws `JsonException`, which ASP.NET Core
+  answers with a 400 naming the property. `null` into a non-nullable `Price`/`Money`/`Percent` is still
+  `Zero`. An object or array used to be left half-read (`Price`/`Money`) or skipped as `Zero`
+  (`Percent`); a negative, fractional or unparsable `FileSize` threw `ArgumentOutOfRangeException` or
+  `FormatException` (a 500). Oversized strings are rejected before they are unescaped.
 
 ## 10.0.0-preview.29 — 2026-12-10
 

@@ -67,7 +67,7 @@ internal static class NumericInputNormalizer
     /// digits a <see cref="decimal"/> can hold, so it only ever rejects input that could not
     /// have parsed anyway — but it bounds the buffers below to a constant.
     /// </summary>
-    private const int MaxInputLength = 512;
+    internal const int MaxInputLength = 512;
 
     /// <summary>
     /// Inputs at or below this length are normalized on the stack. Above it we rent, because

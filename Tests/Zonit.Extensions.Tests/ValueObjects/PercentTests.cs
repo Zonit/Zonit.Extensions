@@ -465,7 +465,7 @@ public class PercentTests
     }
 
     [Fact]
-    public void Json_read_is_lenient()
+    public void Json_reads_numbers_and_percentage_text()
     {
         Assert.Equal(new Percent(23.5m), JsonSerializer.Deserialize<Percent>("23.5"));
         Assert.Equal(new Percent(23.5m), JsonSerializer.Deserialize<Percent>("23.50000"));
@@ -473,12 +473,33 @@ public class PercentTests
         Assert.Equal(new Percent(23.5m), JsonSerializer.Deserialize<Percent>("\"23,5 %\""));
         Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("0"));
 
-        // Like Price and Money: what is not a percentage reads as Zero into a non-nullable Percent.
+        // Like Price and Money: null into a non-nullable Percent is Zero.
         Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("null"));
-        Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("true"));
-        Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("\"abc\""));
-        Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("1e40"));
-        Assert.Equal(Percent.Zero, JsonSerializer.Deserialize<Percent>("\"" + new string('1', 5000) + "\""));
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("\"abc\"")]
+    [InlineData("\"\"")]
+    [InlineData("1e40")]
+    [InlineData("{}")]
+    [InlineData("[23.5]")]
+    public void Json_rejects_what_is_not_a_percentage(string json)
+        => Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Percent>(json));
+
+    [Fact]
+    public void Json_rejects_an_oversized_string()
+        => Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Percent>("\"" + new string('1', 5000) + "\""));
+
+    [Theory]
+    [InlineData(23.5)]
+    [InlineData(-3.2)]
+    [InlineData(0.0001)]
+    [InlineData(0)]
+    public void Json_round_trips(double value)
+    {
+        var percent = new Percent((decimal)value);
+        Assert.Equal(percent, JsonSerializer.Deserialize<Percent>(JsonSerializer.Serialize(percent)));
     }
 
     public static TheoryData<JsonSerializerOptions> JsonOptions => new()
@@ -524,10 +545,9 @@ public class PercentTests
     [Fact]
     public void Json_inside_an_object()
     {
-        var rate = JsonSerializer.Deserialize<Rate>("""{"Vat":{"nested":[1,2]},"Discount":null,"Name":"x"}""")!;
-        Assert.Equal(Percent.Zero, rate.Vat);
-        Assert.Null(rate.Discount);
-        Assert.Equal("x", rate.Name);
+        var error = Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize<Rate>("""{"Vat":{"nested":[1,2]},"Discount":null,"Name":"x"}"""));
+        Assert.Equal("$.Vat", error.Path);
 
         var nulls = JsonSerializer.Deserialize<Rate>("""{"Vat":null,"Discount":null,"Name":"z"}""")!;
         Assert.Equal(Percent.Zero, nulls.Vat);

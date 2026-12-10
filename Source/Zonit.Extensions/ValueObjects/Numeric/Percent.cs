@@ -572,14 +572,15 @@ public sealed class PercentTypeConverter : ValueObjectTypeConverter<Percent>
 }
 
 /// <summary>
-/// JSON converter for <see cref="Percent"/>. Writes a number in percent units (<c>23.5</c>). Reads
-/// leniently, like <see cref="PriceJsonConverter"/> and <see cref="MoneyJsonConverter"/>: a number, or a
-/// string <see cref="Percent.TryCreate"/> accepts (<c>"23,5 %"</c>); <c>null</c>, other tokens,
-/// out-of-range numbers and unparsable text become <see cref="Percent.Zero"/> instead of throwing.
+/// JSON converter for <see cref="Percent"/>. Writes a number in percent units (<c>23.5</c>). Reads, like
+/// <see cref="PriceJsonConverter"/> and <see cref="MoneyJsonConverter"/>, a number or a string
+/// <see cref="Percent.TryCreate"/> accepts (<c>"23,5 %"</c>); text that is not a percentage, a number
+/// outside <see cref="decimal"/>, an object, an array or a boolean throws <see cref="JsonException"/>.
 /// </summary>
 /// <remarks>
-/// For a value that can be absent declare <c>Percent?</c>: System.Text.Json then writes and reads
-/// <c>null</c> itself and never calls this converter for it, so <c>null</c> stays null rather than 0 %.
+/// <c>null</c> into a non-nullable <see cref="Percent"/> is <see cref="Percent.Zero"/>. For a value that
+/// can be absent declare <c>Percent?</c>: System.Text.Json then writes and reads <c>null</c> itself and
+/// never calls this converter for it, so <c>null</c> stays null rather than 0 %.
 /// </remarks>
 public sealed class PercentJsonConverter : JsonConverter<Percent>
 {
@@ -591,27 +592,33 @@ public sealed class PercentJsonConverter : JsonConverter<Percent>
     {
         switch (reader.TokenType)
         {
+            case JsonTokenType.Null:
+                return Percent.Zero;
+
             case JsonTokenType.Number:
-                return reader.TryGetDecimal(out var number) ? new Percent(number) : Percent.Zero;
+                if (reader.TryGetDecimal(out var number))
+                    return new Percent(number);
+
+                throw new JsonException("The JSON number is outside the range of Percent.");
 
             case JsonTokenType.String:
             {
                 var length = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
-                if (length > MaxEncodedLength)
-                    return Percent.Zero;
+                if (length <= MaxEncodedLength)
+                {
+                    // Unescaped text is never longer (in chars) than its encoded form (in bytes).
+                    Span<char> buffer = stackalloc char[(int)length];
+                    var written = reader.CopyString(buffer);
 
-                // Unescaped text is never longer (in chars) than its encoded form (in bytes).
-                Span<char> buffer = stackalloc char[(int)length];
-                var written = reader.CopyString(buffer);
+                    if (Percent.TryParse(buffer[..written], null, out var percent))
+                        return percent;
+                }
 
-                return Percent.TryParse(buffer[..written], null, out var percent) ? percent : Percent.Zero;
+                throw new JsonException("The JSON string is not a Percent.");
             }
 
             default:
-                // Null and booleans are a single token; Skip also steps over an object or array, so the
-                // reader stays in step with the rest of the document.
-                reader.Skip();
-                return Percent.Zero;
+                throw NumericJsonReader.UnexpectedToken(reader.TokenType, nameof(Percent));
         }
     }
 

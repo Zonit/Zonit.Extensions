@@ -204,6 +204,16 @@ JsonSerializer.Deserialize<Title>("\"" + new string('x', 200) + "\"").HasValue; 
 So a round-trip through JSON can silently drop an over-long value. Validate after deserializing when the
 field is required.
 
+The numeric value objects are the exception — `Price`, `Money`, `Percent` and `FileSize` read strictly.
+Whatever their converter writes reads back to the same value (a negative `Price` included), and anything
+else throws `JsonException`, which ASP.NET Core answers with a 400 instead of a silent `Zero` amount:
+
+```csharp
+JsonSerializer.Deserialize<Money>("\"abc\"");   // JsonException (was Money.Zero before 10.0.0-preview.30)
+JsonSerializer.Deserialize<Price>("-5");        // -5 (was Price.Zero)
+JsonSerializer.Deserialize<Price>("null");      // Price.Zero — null into a non-nullable Price/Money/Percent
+```
+
 `ValueObjectJsonConverterFactory` is public but you never need it — every type it covers already carries
 its own attribute, so registering the factory changes nothing. **Do not add it to `JsonSerializerOptions`.**
 

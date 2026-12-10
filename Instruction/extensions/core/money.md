@@ -112,11 +112,21 @@ string:
 JsonSerializer.Serialize(new Price(19.99m));        // 19.99
 JsonSerializer.Deserialize<Price>("19.99");         // 19.99
 JsonSerializer.Deserialize<Price>("\"19,99\"");     // 19.99  (string path, culture-free)
-JsonSerializer.Deserialize<Price>("-5");            // Price.Zero — negatives are dropped, not thrown
+JsonSerializer.Deserialize<Price>("-5");            // -5     — what Write produces reads back
+JsonSerializer.Deserialize<Price>("null");          // Price.Zero (a Price? reads null)
+JsonSerializer.Deserialize<Price>("\"abc\"");       // JsonException
 ```
 
-Note the last line: a negative number in a JSON payload deserializes to `Price.Zero` silently. Use
-`Money` if the field can legitimately be negative.
+The rule: whatever `Write` produces reads back to the same value, and anything else throws
+`JsonException` — text that is not a number, a number outside `decimal`, an object, an array, a
+boolean. ASP.NET Core answers that with a 400 naming the property, where before 10.0.0-preview.30 the
+value silently became `Zero`. `null` into a non-nullable `Price`/`Money` is still `Zero`; declare
+`Price?`/`Money?` to keep it apart.
+
+A negative `Price` exists (`Price.CreateAllowNegative`, `Negate`, subtraction) and serializes as a
+negative number, so the reader accepts one: `-5` reads as `Price.CreateAllowNegative(-5)` (before
+10.0.0-preview.30 it became `Price.Zero`). If a payload must not carry a negative price, check
+`price.Value < 0` after reading, or bind `Money` and convert with `TryToPrice`.
 
 `Currency` serializes as its code string (`"PLN"`), and an unparseable value reads back as
 `Currency.Empty`.
