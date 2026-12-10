@@ -730,21 +730,6 @@ public readonly struct Currency : IEquatable<Currency>, IComparable<Currency>, I
 /// JSON converter for <see cref="Currency"/>. Serializes as the alphabetic code (e.g., "USD").
 /// Accepts strings on read; returns <see cref="Currency.Empty"/> for null or invalid values.
 /// </summary>
-public sealed class CurrencyJsonConverter : JsonConverter<Currency>
-{
-    /// <inheritdoc />
-    public override Currency Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        if (reader.TokenType == JsonTokenType.Null)
-            return Currency.Empty;
-
-        var value = reader.GetString();
-        return Currency.TryCreate(value, out var currency) ? currency : Currency.Empty;
-    }
-
-    /// <inheritdoc />
-    public override void Write(Utf8JsonWriter writer, Currency value, JsonSerializerOptions options)
-    {
-        writer.WriteStringValue(value.Code);
-    }
-}
+/// <remarks>See <see cref="ValueObjectJsonConverter{T}"/>. Strict like <see cref="Currency.TryCreate"/>:
+/// a stored code that is no longer listed is read through <see cref="Currency.FromStorage"/>, not JSON.</remarks>
+public sealed class CurrencyJsonConverter : ValueObjectJsonConverter<Currency>;

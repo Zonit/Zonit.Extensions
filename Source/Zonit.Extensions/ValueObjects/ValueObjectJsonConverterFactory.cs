@@ -82,134 +82,43 @@ public sealed class ValueObjectJsonConverterFactory : JsonConverterFactory
 }
 
 /// <summary>
-/// JSON converter for Title value object.
+/// JSON converter for <see cref="Title"/>: a JSON string, read through <see cref="Title.TryCreate(string?, out Title)"/>
+/// (<see cref="Title.Empty"/> when it does not parse). See <see cref="ValueObjectJsonConverter{T}"/>.
 /// </summary>
-public sealed class TitleJsonConverter : JsonConverter<Title>
-{
-    /// <inheritdoc />
-    public override Title Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var value = reader.GetString();
-        return Title.TryCreate(value, out var title) ? title : Title.Empty;
-    }
-
-    /// <inheritdoc />
-    public override void Write(Utf8JsonWriter writer, Title value, JsonSerializerOptions options)
-    {
-        writer.WriteStringValue(value.Value);
-    }
-}
+public sealed class TitleJsonConverter : ValueObjectJsonConverter<Title>;
 
 /// <summary>
-/// JSON converter for Description value object.
+/// JSON converter for <see cref="Description"/>: a JSON string, read through <see cref="Description.TryCreate(string?, out Description)"/>
+/// (<see cref="Description.Empty"/> when it does not parse). See <see cref="ValueObjectJsonConverter{T}"/>.
 /// </summary>
-public sealed class DescriptionJsonConverter : JsonConverter<Description>
-{
-    /// <inheritdoc />
-    public override Description Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var value = reader.GetString();
-        return Description.TryCreate(value, out var description) ? description : Description.Empty;
-    }
-
-    /// <inheritdoc />
-    public override void Write(Utf8JsonWriter writer, Description value, JsonSerializerOptions options)
-    {
-        writer.WriteStringValue(value.Value);
-    }
-}
+public sealed class DescriptionJsonConverter : ValueObjectJsonConverter<Description>;
 
 /// <summary>
-/// JSON converter for Url value object.
+/// JSON converter for <see cref="Url"/>: a JSON string, read through <see cref="Url.TryCreate(string?, out Url)"/>
+/// (<see cref="Url.Empty"/> when it does not parse). See <see cref="ValueObjectJsonConverter{T}"/>.
 /// </summary>
-public sealed class UrlJsonConverter : JsonConverter<Url>
-{
-    /// <inheritdoc />
-    public override Url Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var value = reader.GetString();
-        return Url.TryCreate(value, out var url) ? url : Url.Empty;
-    }
-
-    /// <inheritdoc />
-    public override void Write(Utf8JsonWriter writer, Url value, JsonSerializerOptions options)
-    {
-        writer.WriteStringValue(value.Value);
-    }
-}
+public sealed class UrlJsonConverter : ValueObjectJsonConverter<Url>;
 
 /// <summary>
-/// JSON converter for UrlPath value object.
+/// JSON converter for <see cref="UrlPath"/>: a JSON string, read through <see cref="UrlPath.TryCreate(string?, out UrlPath)"/>
+/// (<see cref="UrlPath.Empty"/> when it does not parse). See <see cref="ValueObjectJsonConverter{T}"/>.
 /// </summary>
-public sealed class UrlPathJsonConverter : JsonConverter<UrlPath>
-{
-    /// <inheritdoc />
-    public override UrlPath Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var value = reader.GetString();
-        return UrlPath.TryCreate(value, out var path) ? path : UrlPath.Empty;
-    }
-
-    /// <inheritdoc />
-    public override void Write(Utf8JsonWriter writer, UrlPath value, JsonSerializerOptions options)
-    {
-        writer.WriteStringValue(value.Value);
-    }
-}
+public sealed class UrlPathJsonConverter : ValueObjectJsonConverter<UrlPath>;
 
 /// <summary>
-/// JSON converter for UrlSlug value object.
+/// JSON converter for <see cref="UrlSlug"/>: a JSON string, read through <see cref="UrlSlug.TryCreate(string?, out UrlSlug)"/>
+/// (<see cref="UrlSlug.Empty"/> when it does not parse). See <see cref="ValueObjectJsonConverter{T}"/>.
 /// </summary>
-public sealed class UrlSlugJsonConverter : JsonConverter<UrlSlug>
-{
-    /// <inheritdoc />
-    public override UrlSlug Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var value = reader.GetString();
-        return UrlSlug.TryCreate(value, out var slug) ? slug : UrlSlug.Empty;
-    }
-
-    /// <inheritdoc />
-    public override void Write(Utf8JsonWriter writer, UrlSlug value, JsonSerializerOptions options)
-    {
-        writer.WriteStringValue(value.Value);
-    }
-}
+public sealed class UrlSlugJsonConverter : ValueObjectJsonConverter<UrlSlug>;
 
 /// <summary>
-/// JSON converter for Culture value object.
+/// JSON converter for <see cref="Culture"/>: a JSON string, read through <see cref="Culture.TryCreate(string?, out Culture)"/>
+/// (<see cref="Culture.Empty"/> when it does not parse). See <see cref="ValueObjectJsonConverter{T}"/>.
 /// </summary>
-public sealed class CultureJsonConverter : JsonConverter<Culture>
-{
-    /// <inheritdoc />
-    public override Culture Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var value = reader.GetString();
-        return Culture.TryCreate(value, out var culture) ? culture : Culture.Empty;
-    }
-
-    /// <inheritdoc />
-    public override void Write(Utf8JsonWriter writer, Culture value, JsonSerializerOptions options)
-    {
-        writer.WriteStringValue(value.Value);
-    }
-}
+public sealed class CultureJsonConverter : ValueObjectJsonConverter<Culture>;
 
 /// <summary>
-/// JSON converter for Content value object.
+/// JSON converter for <see cref="Content"/>: a JSON string, read through <see cref="Content.TryCreate(string?, out Content)"/>
+/// (<see cref="Content.Empty"/> when it does not parse). See <see cref="ValueObjectJsonConverter{T}"/>.
 /// </summary>
-public sealed class ContentJsonConverter : JsonConverter<Content>
-{
-    /// <inheritdoc />
-    public override Content Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var value = reader.GetString();
-        return Content.TryCreate(value, out var content) ? content : Content.Empty;
-    }
-
-    /// <inheritdoc />
-    public override void Write(Utf8JsonWriter writer, Content value, JsonSerializerOptions options)
-    {
-        writer.WriteStringValue(value.Value);
-    }
-}
+public sealed class ContentJsonConverter : ValueObjectJsonConverter<Content>;

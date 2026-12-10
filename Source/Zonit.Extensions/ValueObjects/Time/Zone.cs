@@ -52,7 +52,7 @@ namespace Zonit.Extensions;
 /// </remarks>
 [TypeConverter(typeof(ValueObjectTypeConverter<Zone>))]
 [JsonConverter(typeof(TimeZoneJsonConverter))]
-public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>
+public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>, ISpanParsable<Zone>
 {
     /// <summary>Empty / unset time zone (<c>default(Zone)</c>).</summary>
     public static readonly Zone Empty = default;
@@ -350,6 +350,14 @@ public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>
     public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out Zone result)
         => TryCreate(s, out result);
 
+    /// <inheritdoc />
+    public static Zone Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
+        => TryParse(s, provider, out var r) ? r : throw new FormatException($"'{s}' is not a valid Zone.");
+
+    /// <inheritdoc />
+    public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Zone result)
+        => TryCreate(s.ToString(), out result);
+
     // ---- helpers ----------------------------------------------------------------------
 
     private static int ValidateHours(int hours)
@@ -429,16 +437,5 @@ public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>
 /// <see cref="Zone.TryCreate(string?, out Zone)"/> grammar accepts; writes the
 /// canonical <see cref="Zone.Value"/>.
 /// </summary>
-public sealed class TimeZoneJsonConverter : JsonConverter<Zone>
-{
-    /// <inheritdoc />
-    public override Zone Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var value = reader.GetString();
-        return Zone.TryCreate(value, out var tz) ? tz : Zone.Empty;
-    }
-
-    /// <inheritdoc />
-    public override void Write(Utf8JsonWriter writer, Zone value, JsonSerializerOptions options)
-        => writer.WriteStringValue(value.Value);
-}
+/// <remarks>See <see cref="ValueObjectJsonConverter{T}"/>.</remarks>
+public sealed class TimeZoneJsonConverter : ValueObjectJsonConverter<Zone>;

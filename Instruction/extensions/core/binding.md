@@ -361,8 +361,10 @@ with `InvalidOperationException: Type Sku does not have a TryCreate method.`; a 
 implements `IParsable<T>` now binds through `TryParse` and writes `ToString()` — check they agree with
 `TryCreate` and `Value`.
 
-For JSON, add your own `JsonConverter<Sku>` and put `[JsonConverter(typeof(SkuJsonConverter))]` on the
-struct — do not reach for `ValueObjectJsonConverterFactory`, which only knows the built-in types.
+For JSON of a string-backed struct, `[JsonConverter(typeof(ValueObjectJsonConverter<Sku>))]` (since 11.0;
+needs `ISpanParsable<Sku>`) reads a string through `TryParse` — `default` when it does not parse, a
+`JsonException` for a non-string token — and writes `ToString()`. Otherwise add your own
+`JsonConverter<Sku>` and put `[JsonConverter(typeof(SkuJsonConverter))]` on the struct — do not reach for `ValueObjectJsonConverterFactory`, which only knows the built-in types.
 
 ## Known limitations
 

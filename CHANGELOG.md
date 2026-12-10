@@ -120,6 +120,15 @@ receiving fixes there. Every package in this repository moves together.
   before. A custom value object using the converter must implement `IParsable<T>` (a compile error
   instead of the old run-time `InvalidOperationException`), and its `TryParse`/`ToString` are what bind.
   `ConvertTo(string)` of a value of another type now falls back to the base converter instead of throwing.
+- One generic `ValueObjectJsonConverter<T>` (`Zonit.Extensions.Converters`, `T : struct, ISpanParsable<T>`)
+  replaces nine copies of the same converter: `TitleJsonConverter`, `DescriptionJsonConverter`,
+  `ContentJsonConverter`, `UrlJsonConverter`, `UrlPathJsonConverter`, `UrlSlugJsonConverter`,
+  `CultureJsonConverter`, `TimeZoneJsonConverter` and `CurrencyJsonConverter` keep their names as sealed
+  subclasses of it. It unescapes the string into a stack or pooled buffer and parses the span. Behaviour
+  is unchanged (null and unparsable text → `Empty`, a non-string token → `JsonException`, writes the
+  value); a test suite run against both the old and the new converters pins it. `Zone` now implements
+  `ISpanParsable<Zone>`. The converters with different rules (`Credential`, `Permission`, `Role` throw on
+  invalid text; `Slug`, `Country`, `IpAddress`, `UserAgent` skip non-string tokens) are unchanged.
 
 ### Website
 
