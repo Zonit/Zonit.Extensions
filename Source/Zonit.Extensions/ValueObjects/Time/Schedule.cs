@@ -490,6 +490,14 @@ public readonly record struct Schedule : IEquatable<Schedule>
     /// <param name="after">The time after which to find the next occurrence.</param>
     /// <param name="timeZone">Time zone for calendar calculations (null = Local).</param>
     /// <returns>Next occurrence, or null if no valid occurrence exists.</returns>
+    /// <remarks>
+    /// Calendar fields are wall-clock time in <paramref name="timeZone"/>, across daylight-saving
+    /// changes too: <c>EveryDay(9)</c> fires at 09:00 local on both sides of a change, and the result
+    /// carries the offset in force at that moment. A time skipped by a spring-forward gap fires
+    /// one gap-length later (02:30 becomes 03:30). In an hour repeated by a fall-back change a rule
+    /// with a fixed <see cref="Hour"/> fires once, at the first pass (a daily 02:30 does not run
+    /// twice), while a rule whose hour is a wildcard keeps firing through the second pass, as cron does.
+    /// </remarks>
     public DateTimeOffset? GetNextOccurrence(DateTimeOffset after, TimeZoneInfo? timeZone = null)
     {
         if (!HasValue)
@@ -517,34 +525,134 @@ public readonly record struct Schedule : IEquatable<Schedule>
 
     private DateTimeOffset? GetNextCalendarOccurrence(DateTimeOffset after, TimeZoneInfo timeZone)
     {
-        // Convert to local time in the target timezone
-        var local = TimeZoneInfo.ConvertTime(after, timeZone);
+        // Calendar fields describe the wall clock of the target zone, so the scan runs on wall-clock
+        // time and each match is turned into an instant with the offset in force at THAT moment.
+        // (It used to carry the offset of `after` forward, so every occurrence past a DST change
+        // came out an hour off: "daily at 09:00" fired at 10:00 or 08:00 for half the year.)
+        var localAfter = TimeZoneInfo.ConvertTime(after, timeZone);
+        var wallAfter = localAfter.DateTime;
 
-        // Start from the next second
-        var candidate = local.AddSeconds(1);
-        candidate = new DateTimeOffset(
-            candidate.Year, candidate.Month, candidate.Day,
-            candidate.Hour, candidate.Minute, candidate.Second, 0,
-            candidate.Offset);
+        // Start from the next whole second.
+        var candidate = new DateTime(
+            wallAfter.Year, wallAfter.Month, wallAfter.Day,
+            wallAfter.Hour, wallAfter.Minute, wallAfter.Second).AddSeconds(1);
 
         // Limit search to avoid infinite loops (max 4 years for yearly schedules)
-        var maxDate = local.AddYears(4);
+        var maxDate = wallAfter.AddYears(4);
 
+        DateTimeOffset? next = null;
         while (candidate < maxDate)
         {
-            if (MatchesCalendar(candidate))
+            if (MatchesCalendar(candidate) && Resolve(candidate, after, timeZone, !Hour.HasValue) is { } occurrence)
             {
-                return candidate;
+                next = occurrence;
+                break;
             }
 
             // Advance to next potential match
             candidate = AdvanceToNextPotentialMatch(candidate);
         }
 
+        // In the first pass through a repeated (fall-back) hour, the second pass through the wall
+        // times already behind us is still ahead in real time: 02:10 (+01:00) comes after
+        // 02:40 (+02:00). The forward scan cannot see those, so look at them separately.
+        if (FirstMatchInRepeatedHour(localAfter, after, timeZone) is { } repeated
+            && (next is null || repeated < next))
+        {
+            next = repeated;
+        }
+
+        return next;
+    }
+
+    /// <summary>
+    /// The instant a matching wall-clock time stands for, or <see langword="null"/> if it is not
+    /// after <paramref name="after"/>. A time skipped by a spring-forward gap is moved forward by
+    /// the gap (02:30 becomes 03:30), so a rule set inside the gap still fires that day. A time
+    /// that occurs twice resolves to its earliest instant after <paramref name="after"/> when
+    /// <paramref name="bothPasses"/>, otherwise to its first instant only.
+    /// </summary>
+    private static DateTimeOffset? Resolve(DateTime wall, DateTimeOffset after, TimeZoneInfo timeZone, bool bothPasses)
+    {
+        if (timeZone.IsInvalidTime(wall))
+        {
+            // The wall time with the offset in force before the gap is the instant one gap-length
+            // later on the clock.
+            var probe = wall;
+            do
+            {
+                probe = probe.AddMinutes(-15);
+            }
+            while (timeZone.IsInvalidTime(probe));
+
+            var shifted = TimeZoneInfo.ConvertTime(new DateTimeOffset(wall, timeZone.GetUtcOffset(probe)), timeZone);
+            return shifted > after ? shifted : null;
+        }
+
+        if (timeZone.IsAmbiguousTime(wall))
+        {
+            var offsets = timeZone.GetAmbiguousTimeOffsets(wall);
+            if (!bothPasses)
+            {
+                // The first pass carries the larger offset (the earlier instant).
+                var first = new DateTimeOffset(wall, offsets.Max());
+                return first > after ? first : null;
+            }
+
+            DateTimeOffset? earliest = null;
+            foreach (var offset in offsets)
+            {
+                var instant = new DateTimeOffset(wall, offset);
+                if (instant > after && (earliest is null || instant < earliest))
+                    earliest = instant;
+            }
+
+            return earliest;
+        }
+
+        var occurrence = new DateTimeOffset(wall, timeZone.GetUtcOffset(wall));
+        return occurrence > after ? occurrence : null;
+    }
+
+    /// <summary>
+    /// When <paramref name="localAfter"/> lies in the first pass through a repeated hour, the first
+    /// match among the wall times that the second pass repeats before it; otherwise null.
+    /// </summary>
+    private DateTimeOffset? FirstMatchInRepeatedHour(DateTimeOffset localAfter, DateTimeOffset after, TimeZoneInfo timeZone)
+    {
+        // A fixed hour fires in the first pass only.
+        if (Hour.HasValue || !timeZone.IsAmbiguousTime(localAfter))
+            return null;
+
+        var offsets = timeZone.GetAmbiguousTimeOffsets(localAfter);
+        var firstPass = offsets.Max();
+        var secondPass = offsets.Min();
+        if (localAfter.Offset != firstPass)
+            return null;
+
+        // A wall time W read with the second-pass offset is after `after` once W is later than
+        // localAfter minus the size of the shift.
+        var wallAfter = localAfter.DateTime;
+        var candidate = new DateTime(
+            wallAfter.Year, wallAfter.Month, wallAfter.Day,
+            wallAfter.Hour, wallAfter.Minute, wallAfter.Second).Add(secondPass - firstPass).AddSeconds(1);
+
+        while (candidate <= wallAfter)
+        {
+            if (MatchesCalendar(candidate) && timeZone.IsAmbiguousTime(candidate))
+            {
+                var instant = new DateTimeOffset(candidate, secondPass);
+                if (instant > after)
+                    return instant;
+            }
+
+            candidate = AdvanceToNextPotentialMatch(candidate);
+        }
+
         return null;
     }
 
-    private bool MatchesCalendar(DateTimeOffset dt)
+    private bool MatchesCalendar(DateTime dt)
     {
         // Check month
         if (Month.HasValue && dt.Month != Month.Value)
@@ -586,7 +694,7 @@ public readonly record struct Schedule : IEquatable<Schedule>
         return true;
     }
 
-    private DateTimeOffset AdvanceToNextPotentialMatch(DateTimeOffset dt)
+    private DateTime AdvanceToNextPotentialMatch(DateTime dt)
     {
         // Smart advancement based on which fields are set
         // This is a simplified version - for production, more optimization can be added
@@ -597,12 +705,12 @@ public readonly record struct Schedule : IEquatable<Schedule>
             var targetSecond = Second.Value;
             if (dt.Second < targetSecond)
             {
-                return new DateTimeOffset(dt.Year, dt.Month, dt.Day, dt.Hour, dt.Minute, targetSecond, 0, dt.Offset);
+                return new DateTime(dt.Year, dt.Month, dt.Day, dt.Hour, dt.Minute, targetSecond);
             }
             else
             {
                 // Need next minute
-                return new DateTimeOffset(dt.Year, dt.Month, dt.Day, dt.Hour, dt.Minute, 0, 0, dt.Offset).AddMinutes(1)
+                return new DateTime(dt.Year, dt.Month, dt.Day, dt.Hour, dt.Minute, 0).AddMinutes(1)
                     .AddSeconds(targetSecond);
             }
         }
@@ -672,6 +780,58 @@ public readonly record struct Schedule : IEquatable<Schedule>
             parts.Add($"Max={MaxExecutions.Value}");
 
         return parts.Count > 0 ? string.Join(", ", parts) : "Every second";
+    }
+
+    #endregion
+
+    #region Text form
+
+    /// <summary>
+    /// The text <see cref="ScheduleTypeConverter"/> writes, which it reads back to an equal schedule:
+    /// a 6-field cron string (<c>"0 30 9 * * *"</c>) when <see cref="TryParse"/> can express the
+    /// schedule, otherwise base64 of <see cref="ToBytes"/> (interval, <see cref="IsNow"/>,
+    /// <see cref="MaxExecutions"/>, last day of month); an empty string for <see cref="Empty"/>.
+    /// </summary>
+    internal string ToRoundTripString()
+    {
+        if (!HasValue)
+            return string.Empty;
+
+        if (Interval is null && !IsNow && MaxExecutions is null && DayOfMonth != -1)
+        {
+            return string.Join(' ',
+                CronField(Second), CronField(Minute), CronField(Hour),
+                CronField(DayOfMonth), CronField(Month), CronField((int?)DayOfWeek));
+        }
+
+        return Convert.ToBase64String(ToBytes());
+
+        static string CronField(int? value)
+            => value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "*";
+    }
+
+    /// <summary>
+    /// Reads base64 of exactly one <see cref="ToBytes"/> blob (the right length and format tag);
+    /// anything else is false, so cron text is never mistaken for base64.
+    /// </summary>
+    internal static bool TryFromBase64(string? text, out Schedule schedule)
+    {
+        schedule = Empty;
+
+        // 20 bytes are 28 base64 characters; leave room for whitespace, refuse anything far longer.
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 64)
+            return false;
+
+        Span<byte> buffer = stackalloc byte[48];
+        if (!Convert.TryFromBase64String(text.Trim(), buffer, out var written)
+            || written != StorageSize
+            || buffer[0] != StorageFormatTag)
+        {
+            return false;
+        }
+
+        schedule = FromBytes(buffer[..written]);
+        return true;
     }
 
     #endregion
