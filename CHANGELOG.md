@@ -8,7 +8,7 @@ Every package in this repository versions together — there is no partial upgra
 
 ---
 
-## 11.0.0-preview.1 — unreleased
+## 11.0.0-preview.1 — 2026-12-10
 
 First release of the 11.x line. **`net11.0` only** — the 10.x line stays on `net10.0` and keeps
 receiving fixes there. Every package in this repository moves together.
@@ -310,7 +310,7 @@ receiving fixes there. Every package in this repository moves together.
   lookup for `MapStaticAssets` endpoints that carry no authorization metadata and are not covered by
   a fallback policy. Every page, API and hook-served file still authenticates.
 
-## 10.0.0-preview.30 — unreleased
+## 10.0.0-preview.30 — 2026-12-10
 
 Value-object fixes in `Zonit.Extensions`.
 
