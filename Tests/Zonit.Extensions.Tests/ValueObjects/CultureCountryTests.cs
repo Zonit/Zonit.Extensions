@@ -25,10 +25,21 @@ public class CultureCountryTests
     [InlineData("zh-Hant")]     // script only
     [InlineData("es-419")]      // numeric UN M.49 region (Latin America)
     [InlineData("en-001")]      // "World"
-    [InlineData("zz-ZZ")]       // accepted by the runtime, not an ISO 3166-1 code
+    [InlineData("en-ZZ")]       // known language, region not in ISO 3166-1
     public void Country_is_Empty_without_an_ISO_region(string culture)
     {
         var parsed = new Culture(culture);
+
+        Assert.True(parsed.HasValue);
+        Assert.Equal(Country.Empty, parsed.Country);
+    }
+
+    [Fact]
+    public void Country_is_Empty_for_a_synthetic_region()
+    {
+        // new Culture("zz-ZZ") is rejected (unknown language), but a CultureInfo the runtime
+        // fabricated still converts; "ZZ" is not an ISO 3166-1 code.
+        var parsed = new Culture(new CultureInfo("zz-ZZ"));
 
         Assert.True(parsed.HasValue);
         Assert.Equal(Country.Empty, parsed.Country);

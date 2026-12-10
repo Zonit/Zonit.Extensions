@@ -150,10 +150,17 @@ var link = new Url(input);                                   // UriFormatExcepti
 Url.TryCreate(input, allowRelative: false, out var link2);   // the non-throwing form
 ```
 
-`Culture` is looser than it looks: the runtime accepts synthetic names, so `new Culture("zz-ZZ")` and
-`new Culture("en_US")` both succeed. Only genuinely malformed input (`"not a culture"`, `"1234"`) throws
-`CultureNotFoundException` — and the implicit conversion turns exactly that case into `Culture.Empty`.
+`Culture` resolves a name through the runtime's cached list of predefined cultures
+(`CultureInfo.GetCultureInfo(name, predefinedOnly: true)`), so `"pl-PL"`, `"pl-pl"` and `"zh-Hans-CN"`
+are accepted and canonicalised without building a `CultureInfo`. A name the runtime does not list is
+accepted only when its **language** is one it knows — a variant (`"ca-ES-valencia"`), a Windows sort
+suffix (`"de-DE_phoneb"` → `"de-DE"`), a POSIX underscore (`"en_US"`). A made-up language
+(`"zz-ZZ"`, `"xx"`, `"iv"`) and malformed input (`"not a culture"`, `"1234"`) throw
+`CultureNotFoundException`, and the implicit conversion turns them into `Culture.Empty`. (Before
+10.0.0-preview.30 the runtime's synthetic cultures made `new Culture("zz-ZZ")` succeed.)
 Use `Culture.Default` (`en-US`) or `ValueOrDefault` when you need a guaranteed-usable code.
+`ToCultureInfo()` still returns a new, writable `CultureInfo`; for read-only use call
+`CultureInfo.GetCultureInfo(culture.Value)`, which is cached.
 `Culture.Country` returns the region subtag as a `Country` (`"pl-PL"` → `PL`), or `Country.Empty` when
 there is none (`"en"`, `"es-419"`) — see `country.md`.
 
@@ -323,13 +330,14 @@ explicit, opt-in call in `Zonit.Extensions.Databases`; these VOs perform no I/O 
 
 ## Known limitations
 
-- **`Culture` validation depends on the host's ICU data.** `new Culture("zz-ZZ")` succeeds on a normal
-  runtime — synthetic tags are accepted — so do not rely on the constructor to reject a bad language
-  tag; check the result against your own allow-list. Under globalization-invariant mode (published
+- **`Culture` validation depends on the host's ICU data.** With ICU it accepts the cultures the runtime
+  lists plus variants of a known language (`"en-ZZ"` passes: the language is real, the region is not),
+  so check the result against your own allow-list of served cultures. Under globalization-invariant mode (published
   with `InvariantGlobalization=true`, or **any** build run with
   `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`, which is what an ICU-less container image sets) the type
   falls back to structural validation of the tag: construction, canonical casing (`"pl-pl"` → `"pl-PL"`),
-  equality, `TryCreate` and the implicit conversions all behave exactly as they do with ICU. What
+  equality, `TryCreate` and the implicit conversions all behave as they do with ICU, except that the
+  structural check also passes a well-formed made-up tag (`"qq-QQ"`). What
   degrades is culture *data*, and only there: `NativeName` and `EnglishName` return `null`, and
   `ToCultureInfo()` returns `CultureInfo.InvariantCulture`, so formatting and comparison follow
   invariant rules. Nothing throws — before 10.0.0 this mode killed the process with a

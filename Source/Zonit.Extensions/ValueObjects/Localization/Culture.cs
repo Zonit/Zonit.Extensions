@@ -83,6 +83,14 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
     /// <param name="value">Culture code in language format (e.g., "en-US", "pl-PL").</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
     /// <exception cref="CultureNotFoundException">Thrown when <paramref name="value"/> is not a valid culture code.</exception>
+    /// <remarks>
+    /// A culture the runtime knows (<c>"pl-PL"</c>, <c>"pl-pl"</c>, <c>"zh-Hans-CN"</c>) is resolved
+    /// through the runtime's cache, <see cref="CultureInfo.GetCultureInfo(string, bool)"/> with
+    /// <c>predefinedOnly: true</c>, so creating one allocates no <see cref="CultureInfo"/>. A name
+    /// it does not list is accepted only when its language is one it knows — a variant
+    /// (<c>"ca-ES-valencia"</c>), a sort suffix (<c>"de-DE_phoneb"</c>), a POSIX underscore
+    /// (<c>"en_US"</c>); a made-up language (<c>"zz-ZZ"</c>, <c>"xx"</c>) throws.
+    /// </remarks>
     public Culture(string value)
     {
         ArgumentNullException.ThrowIfNull(value, nameof(value));
@@ -101,15 +109,10 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
             return;
         }
 
-        try
-        {
-            var cultureInfo = new CultureInfo(value);
-            _value = cultureInfo.Name;
-        }
-        catch (CultureNotFoundException ex)
-        {
-            throw new CultureNotFoundException($"Culture '{value}' is not a valid culture code.", ex);
-        }
+        if (!TryLookup(value, out var cultureInfo))
+            throw new CultureNotFoundException($"Culture '{value}' is not a valid culture code.");
+
+        _value = cultureInfo.Name;
     }
 
     /// <summary>
@@ -127,10 +130,13 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
     /// Converts culture to a CultureInfo object. Returns null if empty, or CultureInfo for "en-US" as fallback.
     /// </summary>
     /// <remarks>
-    /// Under globalization-invariant mode there is no per-culture data to return, so a non-empty
+    /// <para>Under globalization-invariant mode there is no per-culture data to return, so a non-empty
     /// culture yields <see cref="CultureInfo.InvariantCulture"/> rather than throwing. Formatting
     /// and comparison then follow invariant rules — the honest outcome when the runtime carries
-    /// no ICU data; <see cref="Value"/> still round-trips the tag you supplied.
+    /// no ICU data; <see cref="Value"/> still round-trips the tag you supplied.</para>
+    /// <para>Returns a new, writable instance (with the user's overrides for the current culture), as
+    /// it always has: callers may customise it. For read-only use prefer
+    /// <see cref="CultureInfo.GetCultureInfo(string)"/> on <see cref="Value"/>, which is cached.</para>
     /// </remarks>
     public CultureInfo? ToCultureInfo()
     {
@@ -160,7 +166,7 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
         get
         {
             if (!GlobalizationInvariant)
-                return ToCultureInfo()?.TwoLetterISOLanguageName;
+                return GetCultureData()?.TwoLetterISOLanguageName;
 
             if (!HasValue)
                 return null;
@@ -219,13 +225,37 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
     /// ICU data the process does not have, and answering "Invariant Language (Invariant Country)"
     /// for every culture would be worse than admitting it is unknown.
     /// </remarks>
-    public string? NativeName => GlobalizationInvariant ? null : ToCultureInfo()?.NativeName;
+    public string? NativeName => GlobalizationInvariant ? null : GetCultureData()?.NativeName;
 
     /// <summary>
     /// Gets the display name of the culture in English.
     /// </summary>
     /// <remarks>See <see cref="NativeName"/> — <see langword="null"/> under globalization-invariant mode.</remarks>
-    public string? EnglishName => GlobalizationInvariant ? null : ToCultureInfo()?.EnglishName;
+    public string? EnglishName => GlobalizationInvariant ? null : GetCultureData()?.EnglishName;
+
+    /// <summary>
+    /// Read-only culture data for the properties above: the runtime's cached instance where there
+    /// is one, so reading <see cref="LanguageCode"/> or <see cref="NativeName"/> no longer builds a
+    /// <see cref="CultureInfo"/> per call. Not used under globalization-invariant mode.
+    /// </summary>
+    private CultureInfo? GetCultureData()
+    {
+        if (!HasValue)
+            return null;
+
+        if (TryLookup(Value, out var cultureInfo))
+            return cultureInfo;
+
+        // A name that came in through Culture(CultureInfo) and has no known language.
+        try
+        {
+            return new CultureInfo(Value);
+        }
+        catch (CultureNotFoundException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// Converts Culture to string. Returns empty string for <see cref="Empty"/>.
@@ -384,6 +414,67 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
     /// <returns>True if parsing succeeded, false otherwise.</returns>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Culture result)
         => TryCreate(s.ToString(), out result);
+
+    /// <summary>
+    /// Resolves a culture name with culture data available (not used under globalization-invariant
+    /// mode, where every lookup fails).
+    /// </summary>
+    /// <remarks>
+    /// <para>A predefined culture comes from <see cref="CultureInfo.GetCultureInfo(string, bool)"/>
+    /// with <c>predefinedOnly: true</c>: cached by the runtime, so validating "pl-PL" on every
+    /// request allocates nothing. <c>predefinedOnly</c> matters — without it the runtime fabricates
+    /// a culture for any well-formed name and caches that too, so an endpoint taking culture names
+    /// from users would grow the cache without bound.</para>
+    /// <para>A name it does not list is accepted when its language subtag is predefined, and is then
+    /// <b>constructed</b> rather than looked up, for the same reason: a variant ("ca-ES-valencia"), a
+    /// Windows sort suffix ("de-DE_phoneb"), a POSIX underscore ("en_US", which the predefined lookup
+    /// would also report in lower case), or a region the runtime does not list for the language.
+    /// A made-up language ("zz-ZZ", "xx", "iv") is rejected.</para>
+    /// </remarks>
+    private static bool TryLookup(string name, [NotNullWhen(true)] out CultureInfo? cultureInfo)
+    {
+        if (name.IndexOf('_') < 0)
+        {
+            try
+            {
+                cultureInfo = CultureInfo.GetCultureInfo(name, predefinedOnly: true);
+                return true;
+            }
+            catch (CultureNotFoundException)
+            {
+            }
+        }
+
+        var separator = name.AsSpan().IndexOfAny('-', '_');
+        var language = separator < 0 ? name : name[..separator];
+        if (language.Length > 0 && IsPredefined(language))
+        {
+            try
+            {
+                cultureInfo = new CultureInfo(name);
+                return true;
+            }
+            catch (CultureNotFoundException)
+            {
+            }
+        }
+
+        cultureInfo = null;
+        return false;
+    }
+
+    private static bool IsPredefined(string name)
+    {
+        try
+        {
+            CultureInfo.GetCultureInfo(name, predefinedOnly: true);
+            return true;
+        }
+        catch (CultureNotFoundException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// Probes once whether the runtime carries culture data.

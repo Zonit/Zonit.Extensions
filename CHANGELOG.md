@@ -201,6 +201,16 @@ Value-object fixes in `Zonit.Extensions`.
   the byte count — format with `ToString(format, provider)` for display. The `B` format grouped digits
   with the current culture whatever provider was passed; it now uses the provider
   (`"1.234.567 B"` for de-DE), as `KB`–`TB` already did.
+- **`Culture` built a `CultureInfo` per call and accepted made-up languages.** The constructor,
+  `TryCreate` and the implicit conversion validated with `new CultureInfo(value)`, and `LanguageCode`,
+  `NativeName` and `EnglishName` built another one on every read. They now use the runtime's cached
+  `CultureInfo.GetCultureInfo(name, predefinedOnly: true)`. A name the runtime does not list is still
+  accepted when its language is a known one (`"ca-ES-valencia"`, `"de-DE_phoneb"`, `"en_US"`), and is
+  constructed rather than cached, so user-supplied names cannot grow the runtime's culture cache. A
+  made-up language that ICU used to fabricate a culture for (`"zz-ZZ"`, `"xx"`, `"iv"`) now throws
+  `CultureNotFoundException` / makes `TryCreate` return `false`. `ToCultureInfo()` still returns a new,
+  writable instance. Globalization-invariant mode is covered by a test that runs in a child process
+  with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`.
 
 ## 10.0.0-preview.29 — 2026-12-10
 

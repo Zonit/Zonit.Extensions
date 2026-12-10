@@ -297,14 +297,21 @@ public class UserAgentInfoTests
         foreach (var agent in agents)
             agent.GetInfo();   // warm-up: static tables, JIT
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 50; round++)
+        // Tiered compilation promotes hot methods while the loop runs, and that bookkeeping can
+        // allocate on this thread depending on how busy the rest of the test run is. Code that
+        // allocates does so on every attempt; take the best of a few.
+        var allocated = long.MaxValue;
+        for (var attempt = 0; attempt < 5 && allocated != 0; attempt++)
         {
-            foreach (var agent in agents)
-                agent.GetInfo();
-        }
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var round = 0; round < 50; round++)
+            {
+                foreach (var agent in agents)
+                    agent.GetInfo();
+            }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
 
         Assert.Equal(0, allocated);
     }

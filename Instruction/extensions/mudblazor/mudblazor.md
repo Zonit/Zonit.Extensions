@@ -381,9 +381,9 @@ false.
   the reflection path AOT cannot see through.
 - **No extension point for your own value objects.** `ValueObjectConverter<T, TValueObject>` is
   `internal` and the type list is a private switch. Six types, take it or leave it.
-- **`Culture` validates format, not existence.** It is built on `new CultureInfo(value)`, and under
-  ICU a well-formed synthetic tag such as `xx-YY` is accepted; only a malformed identifier
-  (`"not a culture"`) is rejected.
+- **`Culture` checks the language, not the region.** A name the runtime lists is accepted, and so is
+  any name whose language it knows (`"en-ZZ"`); a made-up language (`"xx-YY"`) and a malformed
+  identifier (`"not a culture"`) are rejected. Before 10.0.0-preview.30 any well-formed tag passed.
 - **`UrlSlug` never reports an error.** Its constructor cannot fail for non-null input — it
   transliterates and strips instead. A user who types nothing but punctuation ends up with an
   empty slug and no message.

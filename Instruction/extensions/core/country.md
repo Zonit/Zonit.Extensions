@@ -91,7 +91,7 @@ new Culture("en").Country;           // Country.Empty — no region
 new Culture("es-419").Country;       // Country.Empty — numeric UN M.49 region, not a country
 ```
 
-It is `Empty` whenever the name has no two-letter region or the region is not in the set (`"zz-ZZ"`).
+It is `Empty` whenever the name has no two-letter region or the region is not in the set (`"en-ZZ"`).
 A culture says which conventions a user picked, not where they are — for location, use geo-IP or an
 explicit field.
 
