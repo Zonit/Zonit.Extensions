@@ -51,6 +51,29 @@ behaviour to browsers and crawlers without a list of API paths to exclude.
 URL prefix → `lang` cookie → `Accept-Language` (first entry) → **`Tenant.Settings.Site.Language`**
 → `CultureOption.DefaultCulture`.
 
+### The language cookie
+
+The middleware keeps the resolved language in a cookie that renews itself while the visitor keeps
+coming back, within a limit counted from the choice. These are the numbers a privacy policy declares:
+
+```csharp
+o.Cultures.CookieName       = "lang";
+o.Cultures.CookieLifetime   = TimeSpan.FromDays(180);  // kept 180 days after the last visit
+o.Cultures.CookieRenewAfter = null;                     // renewed when the last write is 1/6 of that old (30 days)
+o.Cultures.CookieMaxAge     = TimeSpan.FromDays(395);   // never more than 13 months after the choice; null = no limit
+```
+
+A browser sends a cookie back without its expiry, so the value carries its own stamps:
+`pl-pl|1765368000|1765368000` (last write, first write, Unix seconds). A response gets a
+`Set-Cookie` only when the language changed or the last write is `CookieRenewAfter` old, so pages
+stay cacheable. **Client JavaScript that reads `lang` must decode it and take the text before the
+first `|`**, `decodeURIComponent(raw).split('|')[0]`: ASP.NET Core writes the value URL-encoded
+(`pl-pl%7C1765368000%7C1765368000`). In .NET use `SlidingCookie.ReadValue(value)`. A value without stamps (written before 11.0, or by your
+own code) is still honoured and gets stamped on the next request.
+
+`ICookieProvider.SetSlidingAsync(name, value, lifetime, renewAfter, maxAge)` writes a cookie of your
+own the same way; read it back with `GetSlidingValue(name)`.
+
 The tenant sits above the framework default because in a multi-site host each brand has its own.
 `TenantMiddleware` therefore runs **before** `CultureMiddleware` and before routing; it resolves
 off `Request.Host` alone, so nothing there needs routing or an authenticated principal.

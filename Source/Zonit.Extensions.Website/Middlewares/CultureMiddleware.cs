@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using System.Globalization;
@@ -63,8 +64,6 @@ internal sealed class CultureMiddleware(
     LocalizedRouteTable routes,
     SiteOptions site)
 {
-    private const string CookieName = "lang";
-
     private readonly RequestDelegate _next = next;
 
     // IOptionsMonitor, not IOptions: middleware is a singleton, so IOptions.Value would freeze
@@ -195,7 +194,7 @@ internal sealed class CultureMiddleware(
         var culture = ResolveFromRequest(context, options, tenant);
 
         Apply(culture, cultureManager);
-        PersistCookieIfChanged(context, culture);
+        PersistCookie(context, culture);
         AddVary(context);
 
         InstallFeature(context, culture, segment: string.Empty, routePath: path, localizedPath: path);
@@ -235,7 +234,7 @@ internal sealed class CultureMiddleware(
         context.Request.Path = routePath;
 
         Apply(found.Culture, cultureManager);
-        PersistCookieIfChanged(context, found.Culture);
+        PersistCookie(context, found.Culture);
 
         InstallFeature(context, found.Culture, found.Segment, routePath, localizedPath, sitePathBase);
         return _next(context);
@@ -261,7 +260,7 @@ internal sealed class CultureMiddleware(
         var culture = ResolveFromRequest(context, options, tenant);
 
         Apply(culture, cultureManager);
-        PersistCookieIfChanged(context, culture);
+        PersistCookie(context, culture);
         AddVary(context);
 
         InstallFeature(context, culture, segment: string.Empty, routePath: path, localizedPath: path);
@@ -336,11 +335,12 @@ internal sealed class CultureMiddleware(
         => $"{context.Request.Scheme}://{context.Request.Host.Value}";
 
     /// <summary>Cookie → <c>Accept-Language</c> → configured default, first supported wins.</summary>
-    private static string ResolveFromRequest(HttpContext context, CultureOption options, ITenantProvider tenant)
+    private string ResolveFromRequest(HttpContext context, CultureOption options, ITenantProvider tenant)
     {
         // Trust the cookie when supported; ignore otherwise. Stale or forged values must never
-        // select a language the app cannot actually render.
-        var cookie = context.Request.Cookies[CookieName];
+        // select a language the app cannot actually render. The value carries renewal stamps since
+        // 11.0 (pl-pl|last|first); one written before has none and reads as it is.
+        var cookie = SlidingCookie.ReadValue(context.Request.Cookies[_site.Cultures.CookieName]);
         if (!string.IsNullOrWhiteSpace(cookie) && TryNormalize(cookie, options, out var fromCookie))
             return fromCookie;
 
@@ -371,17 +371,40 @@ internal sealed class CultureMiddleware(
         cultureManager.SetCulture(culture);
     }
 
-    private static void PersistCookieIfChanged(HttpContext context, string resolved)
+    /// <summary>
+    /// Writes the language cookie when it changed, carries no stamps yet, or is due for renewal; see
+    /// <see cref="SlidingCookie"/>. Otherwise the response gets no <c>Set-Cookie</c>, so it stays
+    /// cacheable: a regular visitor causes one write about every <c>CookieRenewAfter</c>.
+    /// </summary>
+    /// <remarks>
+    /// Up to 10.x the cookie was written only when the value changed, so it expired one year after the
+    /// choice however often the visitor came back. Renewal keeps it while it is in use, and
+    /// <c>CookieMaxAge</c> bounds that from the choice, so the retention period a privacy policy
+    /// declares stays true.
+    /// </remarks>
+    private void PersistCookie(HttpContext context, string resolved)
     {
-        if (string.Equals(context.Request.Cookies[CookieName], resolved, StringComparison.OrdinalIgnoreCase))
+        var options = _site.Cultures;
+        var now = (context.RequestServices?.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
+
+        if (SlidingCookie.Plan(
+                context.Request.Cookies[options.CookieName],
+                resolved,
+                options.CookieLifetime,
+                options.CookieRenewAfter,
+                options.CookieMaxAge,
+                now,
+                StringComparison.OrdinalIgnoreCase) is not { } write)
+        {
             return;
+        }
 
         context.Response.Cookies.Append(
-            CookieName,
-            resolved,
+            options.CookieName,
+            write.Text,
             new CookieOptions
             {
-                Expires = DateTimeOffset.UtcNow.AddYears(1),
+                Expires = write.Expires,
                 IsEssential = true,   // i18n is a functional concern, not tracking
                 SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Lax,
                 HttpOnly = false,     // a client-side language switcher reads it

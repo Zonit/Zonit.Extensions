@@ -94,7 +94,15 @@ public class SiteOptions
     internal void InvokeOnConfiguring(IServiceProvider services) => OnConfiguring(services);
 
     /// <summary>Friend-only entry point used by <c>WebsiteServiceCollectionExtensions</c>.</summary>
-    internal void InvokeOnConfigured(IServiceProvider services) => OnConfigured(services);
+    internal void InvokeOnConfigured(IServiceProvider services)
+    {
+        OnConfigured(services);
+
+        // Each cookie setting is checked when it is set; the pair is checked here, once both are final,
+        // so a renewal threshold longer than the lifetime fails the mount instead of every request.
+        SlidingCookie.ValidateRenewAfter(Cultures.CookieRenewAfter, Cultures.CookieLifetime, "Cultures.CookieRenewAfter");
+        SlidingCookie.ValidateRenewAfter(Appearance.CookieRenewAfter, Appearance.CookieLifetime, "Appearance.CookieRenewAfter");
+    }
 
     /// <summary>
     /// URL prefix at which this Site is mounted as a strongly-typed

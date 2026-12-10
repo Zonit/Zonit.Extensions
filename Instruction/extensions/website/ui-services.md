@@ -359,8 +359,9 @@ the repository, but the browser did **not** get it — re-issue from
         }
     }
 
+    // A preference cookie that renews itself while in use, at most 13 months from the choice.
     private Task UseDarkAsync()
-        => Cookie.SetAsync("theme", "dark", TimeSpan.FromDays(365));
+        => Cookie.SetSlidingAsync("my-pref", "dark", TimeSpan.FromDays(180), maxAge: TimeSpan.FromDays(395));
 }
 ```
 

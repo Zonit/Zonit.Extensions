@@ -38,6 +38,13 @@ namespace Zonit.Extensions.Website;
 /// has always executed by then. A site with no Blazor global (or with enhanced navigation off)
 /// simply never registers the handler and keeps the old behaviour.</para>
 ///
+/// <para><b>Renewal.</b> The cookie carries two stamps, <c>dark|last|first</c> (see
+/// <see cref="SlidingCookie"/>): a choice is written with both set to now, and a page load renews it
+/// once the last write is <see cref="AppearanceOptions.CookieRenewAfter"/> old, keeping the first, until
+/// <see cref="AppearanceOptions.CookieMaxAge"/> after the choice. The renewal happens here rather than on
+/// the server because the server never reads this cookie, which is what lets one cached response serve
+/// every visitor. A value without stamps, written before 11.0, is stamped on the next page load.</para>
+///
 /// <para>Everything configurable is emitted through <see cref="JavaScriptEncoder"/>. The values
 /// come from server configuration rather than from a request, but a configuration value that can
 /// terminate a script literal is a code-injection primitive regardless of who wrote it.</para>
@@ -66,6 +73,15 @@ public static class AppearanceScript
         };
         const string colorScheme = "r.style.colorScheme=v;";
 
+        // Whole seconds, as max-age and the stamps count them. The renewal threshold was checked
+        // against the lifetime when the Site was mounted.
+        var lifetime = Seconds(options.CookieLifetime);
+        var renewAfter = Seconds(SlidingCookie.ValidateRenewAfter(options.CookieRenewAfter, options.CookieLifetime));
+        // The limit on renewal, counted from the first write: max-age never reaches past it.
+        var limit = options.CookieMaxAge is { } maxAge
+            ? $"if(f+{Seconds(maxAge)}-n<g)g=f+{Seconds(maxAge)}-n;"
+            : string.Empty;
+
         // 'class' is special-cased because Tailwind's stock dark mode toggles a class rather than
         // an attribute, and setting an attribute literally named "class" would wipe every other
         // class on <html>.
@@ -79,16 +95,23 @@ public static class AppearanceScript
         (function(){var r=document.documentElement;
         function m(){return window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)')}
         function s(){var q=m();return q?(q.matches?'dark':'light'):'light'}
-        function c(){var x=document.cookie.match(/(?:^|;\s*){{{cookie}}}=([^;]*)/);return x?decodeURIComponent(x[1]):''}
+        function k(){var x=document.cookie.match(/(?:^|;\s*){{{cookie}}}=([^;]*)/);return x?decodeURIComponent(x[1]):''}
+        function c(){return k().split('|')[0]}
+        function t(){return Math.floor(Date.now()/1000)}
+        function w(v,f){var n=t(),g={{{lifetime}}};{{{limit}}}if(g>0)document.cookie='{{{cookie}}}='+v+'|'+n+'|'+f+';path=/;max-age='+g+';SameSite=Lax'}
         function e(v){return v==='dark'||v==='light'?v:{{{fallback}}}}
         function a(v){v=e(v);{{{applyAttribute}}}{{{colorScheme}}}}
+        (function(){var p=k().split('|'),v=p[0],l=+p[1],f=+p[2];if(v!=='dark'&&v!=='light')return;if(!(l>=0&&f>=0))w(v,t());else if(t()-l>={{{renewAfter}}})w(v,f)})();
         a(c());
         window['{{{global}}}']={get:function(){return c()||'system'},effective:function(){return e(c())},
-        set:function(v){document.cookie=v==='dark'||v==='light'?'{{{cookie}}}='+v+';path=/;max-age=31536000;SameSite=Lax':'{{{cookie}}}=;path=/;max-age=0;SameSite=Lax';a(v)},
+        set:function(v){if(v==='dark'||v==='light')w(v,t());else document.cookie='{{{cookie}}}=;path=/;max-age=0;SameSite=Lax';a(v)},
         toggle:function(){this.set(e(c())==='dark'?'light':'dark')}};
         var q=m();if(q&&q.addEventListener)q.addEventListener('change',function(){if(!c())a('')});
         function h(){var B=window.Blazor;if(B&&B.addEventListener)try{B.addEventListener('enhancedload',function(){a(c())})}catch(x){}}
         if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',h);else h();})();
         """;
     }
+
+    private static string Seconds(TimeSpan value)
+        => ((long)value.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

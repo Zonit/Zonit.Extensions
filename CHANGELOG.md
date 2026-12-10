@@ -35,6 +35,27 @@ receiving fixes there. Every package in this repository moves together.
 
 ### Website
 
+- **Breaking for client JavaScript: the `lang` and `theme` cookie values carry two stamps**,
+  `pl-pl|1765368000|1765368000` (last write, first write, Unix seconds). JavaScript that reads either
+  cookie must take the text before the first `|`, after `decodeURIComponent` (the server writes
+  `lang` URL-encoded, `pl-pl%7C…`); .NET code reads it with `SlidingCookie.ReadValue`
+  (`ThemeSwitcherBase` already does). Values written by 10.x have no stamps and keep working: they
+  are stamped on the next request (`lang`) or page load (`theme`).
+- **The language and theme cookies renew themselves and are kept 180 days, not one year** (#28, #29).
+  Up to 10.x `lang` was written only when the language changed, so it expired one year after the
+  choice however often the visitor returned, and its period was hard-coded. Now a request renews it
+  once its last write is 30 days old, and renewal stops 13 months after the choice, so the period a
+  privacy policy declares stays true. New per-Site options `o.Cultures.CookieName`, `CookieLifetime`
+  (180 days), `CookieRenewAfter` (a sixth of the lifetime) and `CookieMaxAge` (395 days; `null` for
+  no limit), and the same timing on `o.Appearance`. Only renewing responses carry a `Set-Cookie`, so
+  pages stay cacheable; the theme cookie is renewed by the bootstrap script in the browser. A
+  renewal threshold longer than the lifetime fails the mount. The settings are code, beside the
+  cookie names, not `CultureOption`: that package has no HTTP.
+- `ICookieProvider.SetSliding`/`SetSlidingAsync(name, value, lifetime, renewAfter, maxAge)` and
+  `GetSlidingValue(name)` (default interface members, so own implementations still compile) write and
+  read a cookie of your own the same way; `SlidingCookie.Plan` does it for a server-side
+  `Response.Cookies` write.
+
 - Antiforgery checked against .NET 11's automatic, header-based CSRF middleware
   (`Sec-Fetch-Site` / `Origin`): no code change. `AntiForgery = true` (default) behaves exactly as
   before on every mount — the token result is authoritative, even over a cross-site header.

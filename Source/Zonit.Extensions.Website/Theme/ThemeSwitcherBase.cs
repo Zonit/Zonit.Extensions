@@ -73,7 +73,8 @@ public abstract class ThemeSwitcherBase : ComponentBase
     {
         get
         {
-            var raw = Http.HttpContext?.Request.Cookies[Options.CookieName];
+            // The value carries renewal stamps since 11.0 (dark|last|first).
+            var raw = SlidingCookie.ReadValue(Http.HttpContext?.Request.Cookies[Options.CookieName]);
             return raw switch
             {
                 "dark" => ColorScheme.Dark,
