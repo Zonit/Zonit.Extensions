@@ -42,6 +42,12 @@ receiving fixes there. Every package in this repository moves together.
   tokens rendered) instead of an exception; on a sub-mounted Site a form post still throws, because
   the framework injects its middleware only into the top-level pipeline. Covered by
   `AntiforgeryTests`.
+- Fixed (#36): a relative share image or logo on a Site mounted under a path lost the mount.
+  `SocialImageUrl = "img/share.png"` on a Site at `/docs` produced
+  `og:image`/`twitter:image`/JSON-LD `image` = `https://example.com/img/share.png` (404); it is now
+  `https://example.com/docs/img/share.png`. `LogoUrl` in the `Organization` node follows the same
+  rule, which is the one assets use: a relative path is rooted at the mount, a leading slash means
+  host-absolute, an absolute URL is kept. `SchemaContext` gains `SitePathBase` (optional).
 - Fixed: on a culture-prefixed Site a JS initializer (`*.lib.module.js` from any RCL) was imported
   from `/pl/_content/…`, which 404s, and Blazor stopped starting — the page stayed static. The
   framework imports initializers by their fingerprinted path relative to `document.baseURI`, a

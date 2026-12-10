@@ -14,6 +14,9 @@ namespace Zonit.Extensions.Website.Schema;
 /// <param name="Canonical">Absolute canonical URL of the page being rendered.</param>
 /// <param name="Image">Absolute share image — the page.s own, else the tenant default.</param>
 /// <param name="IsHome">Whether this is the Site's home page in the active culture.</param>
+/// <param name="SitePathBase">
+/// The Site's mount (<c>""</c> for a root Site, <c>/docs</c>), which a relative logo path is rooted at.
+/// </param>
 public readonly record struct SchemaContext(
     SiteSettingsModel Site,
     string? Title,
@@ -23,7 +26,8 @@ public readonly record struct SchemaContext(
     string Origin,
     string? Canonical,
     string? Image,
-    bool IsHome);
+    bool IsHome,
+    string SitePathBase = "");
 
 /// <summary>
 /// Builds the structured-data graph for a page out of state the framework already holds, and
@@ -173,7 +177,7 @@ public static class SchemaComposer
         {
             Name = name,
             Url = context.Origin,
-            Logo = Absolute(context.Site.LogoUrl, context.Origin),
+            Logo = SeoUrls.File(context.Site.LogoUrl, context.Origin, context.SitePathBase),
             SameAs = BuildSameAs(context.Social),
         };
     }

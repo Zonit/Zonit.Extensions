@@ -205,7 +205,7 @@ public static class SeoDocumentBuilder
             // Page image, else the tenant.s default share image. A site with one good 1200x630
             // banner gets a correct social preview on every page without a single page saying so,
             // and a page with its own still wins.
-            Image = ResolveImage(Coalesce(meta?.Image, site.SocialImageUrl), origin),
+            Image = SeoUrls.File(Coalesce(meta?.Image, site.SocialImageUrl), origin, url.SitePathBase),
             Type = meta?.Type ?? "website",
             SiteName = site.Title,
             Locale = ToOpenGraphLocale(culture),
@@ -222,8 +222,9 @@ public static class SeoDocumentBuilder
                     Breadcrumbs: breadcrumbs ?? [],
                     Origin: origin,
                     Canonical: canonical,
-                    Image: ResolveImage(Coalesce(meta?.Image, site.SocialImageUrl), origin),
-                    IsHome: url.RoutePath is "/" or "")), canonical)
+                    Image: SeoUrls.File(Coalesce(meta?.Image, site.SocialImageUrl), origin, url.SitePathBase),
+                    IsHome: url.RoutePath is "/" or "",
+                    SitePathBase: url.SitePathBase)), canonical)
                 : null,
         };
     }
@@ -393,15 +394,6 @@ public static class SeoDocumentBuilder
 
     private static string WithCulture(ICultureUrlFeature url, string culture, string path)
         => url.Policy.IsPrefixed ? url.Policy.BuildPath(culture, path) ?? path : path;
-
-    private static string? ResolveImage(string? image, string origin)
-    {
-        var trimmed = Trim(image);
-        if (trimmed is null)
-            return null;
-
-        return IsAbsolute(trimmed) ? trimmed : origin + Rooted(trimmed);
-    }
 
     /// <summary><c>pl-pl</c> → <c>pl_PL</c>. Falls back to the raw tag for anything ICU cannot parse.</summary>
     private static string? ToOpenGraphLocale(string culture)
