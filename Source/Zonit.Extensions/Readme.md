@@ -27,6 +27,7 @@ Everything below is in namespace `Zonit.Extensions`.
 | **Tenancy** | `Organization`, `Project` |
 | **Localization / time** | `Culture`, `Zone` |
 | **Money** | `Price`, `Money`, `Currency` |
+| **Network** | `IpAddress` |
 | **Text** | `Title`, `Description`, `Content`, `UrlSlug`, `Url`, `UrlPath` |
 | **Files / visual** | `Asset` (+ nested `FileName`, `MimeType`, `SignatureType`), `FileSize`, `Color` |
 | **Time** | `Schedule` |
@@ -180,6 +181,7 @@ those editors are detected) at build time:
 | `value-objects.md` | the creation contract, `Empty`/`HasValue`, JSON, the EF Core recipes |
 | `auth-value-objects.md` | `Identity`, `Permission`, `Role`, `Credential` |
 | `money.md` | `Price`, `Money`, `Currency` |
+| `ip-address.md` | `IpAddress`: strict parsing, `IsPrivate`, `Anonymize`, CIDR checks |
 | `schedule.md` | `Schedule`, the 20-byte binary format, cron parsing |
 | `assets.md` | `Asset`, `FileSize`, `Color` |
 | `binding.md` | Blazor `EditForm` and model binding |

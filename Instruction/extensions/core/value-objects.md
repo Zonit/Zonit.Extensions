@@ -52,6 +52,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Culture` | `readonly struct` | — | throws `CultureNotFoundException` | → `Empty` |
 | `Zone` | `readonly struct` | 64 | throws `ArgumentException` | → `Empty` |
 | `Currency` | `readonly struct` | 10 (min 2) | throws `ArgumentException` | → `Empty` |
+| `IpAddress` | `readonly struct` | 45 | throws `ArgumentException` | → `Empty` |
 | `Color` | `readonly struct` | — | clamps, never throws | → `Color.Transparent` |
 | `Price` / `Money` | `readonly struct` | — | `Price(-1)` throws | numeric — see `money.md` |
 | `FileSize` | `readonly struct` | — | negative throws | n/a (from `long`/`int`) |
@@ -60,8 +61,8 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Identity`, `Permission`, `Role`, `Credential` | `readonly struct` | — / 200 / 64 / 254 | throws | see `auth-value-objects.md` |
 | `Organization`, `Project` | `readonly struct` | — | `Guid.Empty` throws | n/a (from `Guid`) |
 
-`Title`, `Description`, `Permission`, `Role`, `Credential`, `Currency`, `Zone`, `UrlPath` expose a
-`public const int MaxLength`. `Content`, `UrlSlug`, `Url`, `Culture`, `Color` **do not** — do not write
+`Title`, `Description`, `Permission`, `Role`, `Credential`, `Currency`, `Zone`, `UrlPath`, `IpAddress`
+expose a `public const int MaxLength`. `Content`, `UrlSlug`, `Url`, `Culture`, `Color` **do not** — do not write
 `UrlSlug.MaxLength`, it does not compile.
 
 ## Empty vs HasValue vs default
@@ -233,6 +234,9 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 }
 ```
 
+`IpAddress` is mapped for you by `Zonit.Extensions.Databases` (`varchar(45)`); the hand-written recipe is
+in `.zonit/extensions/core/ip-address.md`.
+
 Use the **lenient `TryCreate` form on the way back from the database**, not `new Title(v)`. A row written
 before a constraint tightened, or by another system, would otherwise throw during materialization and
 take the whole query down with it. The `Guid.Empty` check on `Identity` matters for the same reason —
@@ -248,6 +252,7 @@ explicit, opt-in call in `Zonit.Extensions.Databases`; these VOs perform no I/O 
 |---|---|
 | `Identity` / `Permission` / `Role` / `Credential` | `.zonit/extensions/core/auth-value-objects.md` |
 | `Price` / `Money` / `Currency` | `.zonit/extensions/core/money.md` |
+| `IpAddress` — parsing rules, `IsPrivate`, `Anonymize`, CIDR checks | `.zonit/extensions/core/ip-address.md` |
 | `Schedule` and its binary format | `.zonit/extensions/core/schedule.md` |
 | `Asset` / `FileSize` / `Color` | `.zonit/extensions/core/assets.md` |
 | Blazor `EditForm` and model binding | `.zonit/extensions/core/binding.md` |

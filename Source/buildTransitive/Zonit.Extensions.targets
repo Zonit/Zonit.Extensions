@@ -31,6 +31,11 @@
       <Summary>Price vs Money vs Currency: non-negative intent, culture-agnostic parsing where both separators are accepted, formatting, and the length gate on user input.</Summary>
       <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\money.md</SourceFile>
     </ZonitExtDoc>
+    <ZonitExtDoc Include="ip-address">
+      <Area>core</Area>
+      <Summary>IpAddress: parsing stricter than IPAddress.TryParse (no octal, no ports), IPv4-mapped normalization, value ordering, IsPrivate/IsLoopback, Anonymize, and CIDR checks with IPNetwork.</Summary>
+      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\ip-address.md</SourceFile>
+    </ZonitExtDoc>
     <ZonitExtDoc Include="schedule">
       <Area>core</Area>
       <Summary>The Schedule value object: interval mode vs calendar mode, the factories, and the compact binary format with its EF mapping.</Summary>

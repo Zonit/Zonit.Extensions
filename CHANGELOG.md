@@ -8,6 +8,18 @@ Every package in this repository versions together — there is no partial upgra
 
 ---
 
+## 10.0.0-preview.28 — unreleased
+
+New value objects in `Zonit.Extensions`, backported from the 11.x line. Nothing else changes.
+
+### Added
+
+- `IpAddress` value object (`Zonit.Extensions`): one canonical form per address (IPv4-mapped IPv6 →
+  IPv4, zone id dropped, at most 45 chars), parsing stricter than `IPAddress.TryParse` (no octal
+  `010.0.0.1`, no `[::1]:80`), ordering by address value, `IsPrivate`/`IsLoopback`, `Anonymize()`
+  (/24, /48) and `IsIn(IPNetwork)`/`IsInAny(...)`. EF Core mapping (`varchar(45)`) ships in
+  `Zonit.Extensions.Databases`. Guide: `ip-address.md`.
+
 ## 10.0.0-preview.20 — 2026-08-11
 
 Everything here is `Zonit.Extensions.Website` and `Zonit.Extensions.Tenants`. No API is removed;

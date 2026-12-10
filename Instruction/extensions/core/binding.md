@@ -33,6 +33,7 @@ builds its error message from them.
 | `Credential` | 3 | 254 | `Credential must be at least 3 characters long.` |
 | `Currency` | 2 | 10 | `Currency cannot exceed 10 characters.` / `Currency is invalid.` |
 | `Zone` | — | 64 | `Zone is invalid.` |
+| `IpAddress` | — | 45 | `IpAddress is invalid.` |
 | `UrlPath` | — | 2048 | `UrlPath is invalid.` |
 | `Culture` | — | — | `Culture is invalid.` |
 | `Content` | — | — | `Content is required.` (blank only) |
@@ -40,8 +41,9 @@ builds its error message from them.
 | `Url` | — | — | **never fails** |
 
 The message ladder is: blank → `"X is required."`; **both** constants present and the trimmed length out
-of range → the specific length message; otherwise → `"X is invalid."`. `Zone` and `UrlPath` reject
-bad input correctly but cannot say why, because they declare `MaxLength` without a matching `MinLength`.
+of range → the specific length message; otherwise → `"X is invalid."`. `Zone`, `UrlPath` and `IpAddress`
+reject bad input correctly but cannot say why, because they declare `MaxLength` without a matching
+`MinLength`.
 
 ### 2. Converters that can never fail
 
