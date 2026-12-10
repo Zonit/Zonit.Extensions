@@ -77,7 +77,8 @@ An unauthenticated principal always fails — the handler returns without succee
 `AddWebsite` installs `PermissionPolicyProvider` with `services.Replace(...)`, so it is the app's
 one and only `IAuthorizationPolicyProvider`. `GetPolicyAsync(name)` tries, in order:
 
-1. `name` starts with `zonit:permission:` → synthesise a permission policy for the suffix.
+1. `name` starts with `zonit:permission:` → synthesise a permission policy for the suffix;
+   `name` starts with `zonit:role:` → synthesise a role policy for the suffix (11.0+).
 2. `Permission.TryCreate(name)` succeeds → synthesise a permission policy for `name`.
 3. otherwise → defer to `DefaultAuthorizationPolicyProvider` (i.e. `AddPolicy(...)` registrations).
 
@@ -110,43 +111,48 @@ correctly (`"Admin Only"` works, because of the space). If you need custom polic
 Zonit permissions, give them a name the permission grammar rejects — a space, a colon or a slash
 is enough — or express the rule as a permission token instead.
 
-## [RequireRole] — do not use it as an attribute
+## [RequireRole]
 
 ```csharp
-// BROKEN as an attribute. Throws at request/render time:
 [RequireRole("admin")]
 public partial class AdminPage { }
 ```
 
-```
-InvalidOperationException: The AuthorizationPolicy named: 'zonit:role:admin' was not found.
-```
+Works as an attribute on pages, components, endpoints and controllers since 11.0. It sets
+`Policy = "zonit:role:{role}"`, which `PermissionPolicyProvider` now resolves to the
+`RequireRoleAttribute` requirement (checked by `RoleAuthorizationHandler` against `ClaimTypes.Role`
+claims). Before 11.0 that name was unknown and the attribute threw
+`InvalidOperationException: The AuthorizationPolicy named: 'zonit:role:admin' was not found.` —
+the 10.x workaround `[Authorize(Roles = "admin")]` keeps working too.
 
-`RequireRoleAttribute` sets `Policy = "zonit:role:{token}"`, and when ASP.NET combines endpoint /
-component authorization metadata it resolves that `Policy` name through the policy provider.
-`PermissionPolicyProvider` only understands the `zonit:permission:` prefix; `zonit:role:admin`
-contains colons, so it fails the permission grammar too and the default provider has no such
-policy registered. The `[RequirePermission]` twin does not have this problem because its prefix
-*is* handled.
+`AuthorizeView Policy="zonit:role:admin"` resolves the same way. `Role` tokens are validated and
+lowercased at construction (`^[a-z0-9][a-z0-9_\-]*$`, max 64), so `new RequireRoleAttribute("bad role!")`
+throws `ArgumentException`.
 
-What does work:
+## .NET 11: `IAuthorizationRequirementData` everywhere — why the policy names stay
 
-```csharp
-// 1. Blazor / endpoints — the built-in role check reads the same ClaimTypes.Role claims.
-[Authorize(Roles = "admin")]
-public partial class AdminPage { }
-```
+.NET 11 (PR dotnet/aspnetcore#67765) adds `AuthorizationPolicy.CombineAsync(provider, IEnumerable<object> metadata)`
+and routes MVC's `AuthorizeFilter`, SignalR hub methods and Blazor's `AuthorizeRouteView` through it,
+so they honour `IAuthorizationRequirementData` the way `AuthorizationMiddleware` has since .NET 8.
+Verified in this repository's tests (`AuthorizationMetadataTests`):
 
-```csharp
-// 2. The requirement object passed directly to IAuthorizationService.
-var result = await authorization.AuthorizeAsync(
-    user, resource: null, new[] { new RequireRoleAttribute("admin") });
-```
+| Path | Reads | `[RequirePermission]` / `[RequireRole]` |
+|---|---|---|
+| page endpoint (`AuthorizationMiddleware`, SSR/first request) | `IAuthorizeData` + requirement data | enforced |
+| `AuthorizeRouteView` / `ZonitRouteView` (interactive navigation) | `IAuthorizeData` + requirement data (new in 11) | enforced; a requirement-only attribute (no `Policy`) is enforced too |
+| `<AuthorizeView Policy="…">` | **only** its `Policy` / `Roles` strings — it has no attribute to read | needs `PermissionPolicyProvider` (`"orders.read"`, `"zonit:permission:orders.read"`, `"zonit:role:admin"`) |
+| `CombineAsync(provider, IEnumerable<IAuthorizeData>)` and other `IAuthorizeData`-only readers (third-party tooling, hand-written menu filters) | `IAuthorizeData` only | enforced **only because of the synthetic `Policy`** |
 
-The `RoleAuthorizationHandler` behind `RequireRoleAttribute` is registered and correct — only the
-attribute's policy-name round trip is broken. `Role` tokens are validated and lowercased at
-construction (`^[a-z0-9][a-z0-9_\-]*$`, max 64), so `new RequireRoleAttribute("bad role!")` throws
-`ArgumentException`.
+So the synthetic `Policy` is **kept** on both attributes. Removing it would be safe for every
+framework path above, but any code that still reads only `IAuthorizeData` would see a bare
+`[Authorize]` and let **any signed-in user** through — fail-open, silently. On the .NET 11 paths an
+attribute that is both `IAuthorizeData` and `IAuthorizationRequirementData` contributes through both
+("contributes to each", per the PR), so the requirement is evaluated twice: redundant, never
+contradictory.
+
+`PermissionPolicyProvider` stays for the same reasons: `<AuthorizeView Policy="orders.read">`,
+`SiteOptions.Permission` and `[Authorize(Policy = "…")]` pass policy **names**, and only the
+provider turns a name into a requirement.
 
 ## The claim contract
 
@@ -311,9 +317,6 @@ public void MapEndpoints(IEndpointRouteBuilder endpoints)
 
 ## Known limitations
 
-- **`[RequireRole]` throws when used as an attribute** (`zonit:role:` policy names are not
-  resolvable). Use `[Authorize(Roles = "…")]`, or pass the requirement object to
-  `IAuthorizationService` directly.
 - **`PermissionPolicyProvider` shadows custom policy names** that happen to match the permission
   grammar, including ones registered through `AddAuthorization(o => o.AddPolicy(...))`. The
   registered policy is never evaluated and there is no warning.

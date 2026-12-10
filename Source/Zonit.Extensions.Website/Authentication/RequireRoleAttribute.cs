@@ -29,6 +29,10 @@ public sealed class RequireRoleAttribute
     public RequireRoleAttribute(string role)
     {
         Role = Role.Create(role);
+
+        // Synthetic policy name, resolved by PermissionPolicyProvider (11.0+) — kept for the same
+        // fail-safe reason as RequirePermissionAttribute: code that reads only IAuthorizeData must
+        // not see a bare [Authorize].
         Policy = $"zonit:role:{Role.Value}";
     }
 

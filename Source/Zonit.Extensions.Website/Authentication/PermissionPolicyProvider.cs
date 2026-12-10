@@ -7,7 +7,8 @@ namespace Zonit.Extensions.Website.Authentication;
 /// Dynamic <see cref="IAuthorizationPolicyProvider"/> that synthesizes a permission-based
 /// policy when the requested name parses as a <see cref="Permission"/> token (e.g.
 /// <c>"settings.write"</c> or <c>"orders.*"</c>) — or matches the synthetic prefix
-/// emitted by <see cref="RequirePermissionAttribute"/> (<c>"zonit:permission:&lt;token&gt;"</c>).
+/// emitted by <see cref="RequirePermissionAttribute"/> (<c>"zonit:permission:&lt;token&gt;"</c>) or
+/// <see cref="RequireRoleAttribute"/> (<c>"zonit:role:&lt;role&gt;"</c>).
 /// Falls back to <see cref="DefaultAuthorizationPolicyProvider"/> for everything else.
 /// </summary>
 /// <remarks>
@@ -23,6 +24,10 @@ namespace Zonit.Extensions.Website.Authentication;
 /// <list type="bullet">
 ///   <item>Name == <c>"zonit:permission:&lt;token&gt;"</c> → policy with
 ///         <see cref="RequirePermissionAttribute"/> requirement for the embedded token.</item>
+///   <item>Name == <c>"zonit:role:&lt;role&gt;"</c> → policy with
+///         <see cref="RequireRoleAttribute"/> requirement for the embedded role. Before 11.0 this
+///         name was unknown, so <c>[RequireRole]</c> threw "AuthorizationPolicy named
+///         'zonit:role:…' was not found" wherever it was used as an attribute.</item>
 ///   <item>Name parses as <see cref="Permission"/> via <see cref="Permission.TryCreate"/> →
 ///         policy with <see cref="RequirePermissionAttribute"/> requirement for the token.</item>
 ///   <item>Otherwise → defer to the default provider (so <c>[Authorize(Policy = "MyCustom")]</c>
@@ -36,6 +41,7 @@ namespace Zonit.Extensions.Website.Authentication;
 public sealed class PermissionPolicyProvider : IAuthorizationPolicyProvider
 {
     private const string SyntheticPrefix = "zonit:permission:";
+    private const string SyntheticRolePrefix = "zonit:role:";
 
     private readonly DefaultAuthorizationPolicyProvider _fallback;
 
@@ -58,6 +64,15 @@ public sealed class PermissionPolicyProvider : IAuthorizationPolicyProvider
             var token = policyName.AsSpan(SyntheticPrefix.Length).ToString();
             if (Permission.TryCreate(token, out _))
                 return Task.FromResult<AuthorizationPolicy?>(BuildPermissionPolicy(token));
+        }
+
+        // 1b) Exact synthetic-name match emitted by [RequireRole].
+        if (policyName.StartsWith(SyntheticRolePrefix, StringComparison.Ordinal)
+            && Role.TryCreate(policyName[SyntheticRolePrefix.Length..], out var role))
+        {
+            return Task.FromResult<AuthorizationPolicy?>(new AuthorizationPolicyBuilder()
+                .AddRequirements(new RequireRoleAttribute(role.Value))
+                .Build());
         }
 
         // 2) Plain permission token used directly as a policy name.

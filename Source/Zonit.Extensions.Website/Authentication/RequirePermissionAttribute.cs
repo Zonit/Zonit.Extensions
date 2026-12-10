@@ -49,7 +49,16 @@ public sealed class RequirePermissionAttribute
     public RequirePermissionAttribute(string permission)
     {
         Permission = Permission.Create(permission);
-        // Use a synthetic policy name so each (token) gets a distinct fallback policy entry.
+
+        // The synthetic policy name is deliberate and stays under .NET 11, even though every
+        // framework path now also reads the IAuthorizationRequirementData side of this attribute
+        // (AuthorizationMiddleware since .NET 8; AuthorizeRouteView, MVC AuthorizeFilter and
+        // SignalR since .NET 11 — AuthorizationPolicy.CombineAsync(provider, metadata)). Code that
+        // still reads only IAuthorizeData — the CombineAsync(provider, IEnumerable<IAuthorizeData>)
+        // overload, third-party tooling, hand-written menu filters — would otherwise see a bare
+        // [Authorize] and allow ANY signed-in user: fail-open. With the name, PermissionPolicyProvider
+        // turns it back into this requirement. On .NET 11 paths the attribute contributes through
+        // both interfaces, so the permission is checked twice — redundant, never contradictory.
         Policy = $"zonit:permission:{Permission.Value}";
     }
 

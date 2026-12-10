@@ -35,6 +35,12 @@ receiving fixes there. Every package in this repository moves together.
 
 ### Website
 
+- `[RequireRole]` works as an attribute: `PermissionPolicyProvider` resolves `zonit:role:<role>`
+  (it threw "AuthorizationPolicy named 'zonit:role:…' was not found" before), and
+  `<AuthorizeView Policy="zonit:role:admin">` works too. Re-checked under .NET 11, where
+  `AuthorizeRouteView`, MVC and SignalR also honour `IAuthorizationRequirementData`: the synthetic
+  `zonit:permission:` / `zonit:role:` policy names **stay**, because code that reads only
+  `IAuthorizeData` would otherwise see a bare `[Authorize]` (any signed-in user) — fail-open.
 - Interactive server circuits revalidate their `Session` token every `Auth:Session:RevalidationInterval`
   (default 5 min, `00:00:00` off), bypassing the token cache, and immediately when
   `IAuthSessionCache` invalidates their user or token: unknown token or a different user → signed
