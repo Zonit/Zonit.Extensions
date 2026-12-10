@@ -113,11 +113,29 @@ public readonly partial struct Role : IEquatable<Role>, IComparable<Role>, IPars
 /// <summary>JSON converter for <see cref="Role"/> – serializes as plain string.</summary>
 public sealed class RoleJsonConverter : JsonConverter<Role>
 {
+    /// <summary>
+    /// Reads a string through the validating constructor. <c>null</c> and blank text are
+    /// <see cref="Role.Empty"/>; an invalid value or a non-string token throws
+    /// <see cref="JsonException"/> (a 400 in ASP.NET Core, where the constructor's
+    /// <see cref="ArgumentException"/> surfaced as a 500).
+    /// </summary>
     public override Role Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null) return Role.Empty;
+        if (reader.TokenType != JsonTokenType.String)
+            throw new JsonException($"Cannot read Role from a JSON {reader.TokenType}; expected a string.");
+
         var s = reader.GetString();
-        return string.IsNullOrWhiteSpace(s) ? Role.Empty : new Role(s);
+        if (string.IsNullOrWhiteSpace(s)) return Role.Empty;
+
+        try
+        {
+            return new Role(s);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new JsonException($"Invalid Role: {ex.Message}", ex);
+        }
     }
 
     public override void Write(Utf8JsonWriter writer, Role value, JsonSerializerOptions options)

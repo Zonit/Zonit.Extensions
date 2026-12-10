@@ -82,6 +82,12 @@ JsonSerializer.Serialize(Identity.Empty);   // null
 A consumer deserializing into `Identity` must therefore accept *string or object or null*. That is
 handled for you; just do not write a schema that declares the field a plain string.
 
+An invalid value in a payload throws `JsonException`, which ASP.NET Core answers with a 400: a
+`Permission`, `Role` or `Credential` string the constructor rejects, a non-string token, an `Identity`
+id that is not a Guid, or a `name` that is not a valid `Title` (over 60 characters, say). Before
+10.0.0-preview.30 these threw `ArgumentException`/`FormatException` — a 500. `null` and blank text
+still read as `Empty`; role and permission entries inside an `Identity` that are not valid are skipped.
+
 `Organization` and `Project` follow exactly the same pattern (`Id` + `HasSnapshot`, snapshot is
 `Name`/`Slug`), with the same JSON string-or-object shape.
 
@@ -209,7 +215,4 @@ identity — it never hydrates a snapshot. Details in `.zonit/extensions/core/bi
 
 - `Permission.Implies` does not implement the AWS IAM / Casbin "trailing wildcard matches the whole
   subtree" semantics its own XML documentation claims. Depth beyond one token is not covered.
-- `Identity`'s JSON reader constructs `new Title(name)` directly, so an object payload whose `name`
-  exceeds `Title.MaxLength` (60) throws `ArgumentException` out of `JsonSerializer.Deserialize`. The
-  Id-only string form has no such failure mode.
 - `Credential.Kind` is derived, not stored. Persist `Value` only; the kind is recomputed on load.
