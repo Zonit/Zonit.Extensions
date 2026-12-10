@@ -12,7 +12,8 @@ namespace Zonit.Extensions.Website;
 /// "Auth": {
 ///   "Session": {
 ///     "CacheDuration": "00:01:00",
-///     "UnknownTokenCacheDuration": "00:00:10"
+///     "UnknownTokenCacheDuration": "00:00:10",
+///     "RevalidationInterval": "00:05:00"
 ///   }
 /// }
 /// </code>
@@ -47,4 +48,17 @@ public sealed class SessionAuthenticationOptions
     /// <see cref="Auth.IAuthSessionCache.InvalidateTokenAsync"/> and the entry is gone at once.
     /// </remarks>
     public TimeSpan UnknownTokenCacheDuration { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// How often an interactive server circuit re-checks its <c>Session</c> token against
+    /// <c>IAuthSource</c> (bypassing the cache). Default 5 minutes; <see cref="TimeSpan.Zero"/>
+    /// (or negative) turns revalidation off. A revoked session signs the circuit out, changed
+    /// roles or permissions re-render <c>&lt;AuthorizeView&gt;</c>.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Auth.IAuthSessionCache.InvalidateUserAsync"/> and
+    /// <see cref="Auth.IAuthSessionCache.InvalidateTokenAsync"/> also re-check the matching circuits
+    /// on the same node right away, without waiting for the interval.
+    /// </remarks>
+    public TimeSpan RevalidationInterval { get; set; } = TimeSpan.FromMinutes(5);
 }

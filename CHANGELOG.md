@@ -26,11 +26,21 @@ receiving fixes there. Every package in this repository moves together.
 
 ### Breaking — API
 
+- `IAuthenticatedRepository.Initialize` raises `OnChange` when the identity's snapshot changes (name,
+  roles or permissions, order-insensitive), not only when the id changes. Subscribers now also hear
+  about permission changes for the same user — which is what `<AuthorizeView>` needed.
+
 - `AuthenticationSchemeService` no longer takes `IAuthSource` in its constructor; it resolves it from
   the request scope when a lookup is needed. Only code that constructs the handler by hand notices.
 
 ### Website
 
+- Interactive server circuits revalidate their `Session` token every `Auth:Session:RevalidationInterval`
+  (default 5 min, `00:00:00` off), bypassing the token cache, and immediately when
+  `IAuthSessionCache` invalidates their user or token: unknown token or a different user → signed
+  out; changed roles/permissions → re-rendered; source error → logged, identity kept. The .NET 11
+  built-in circuit authentication refresh cannot serve this scheme (no ticket `ExpiresUtc`, and the
+  provider is not an `IHostEnvironmentAuthenticationStateProvider`).
 - Session tokens are cached: the `"Zonit"` scheme keeps what a token resolves to in HybridCache
   (`Microsoft.Extensions.Caching.Hybrid` 11.1.0, registered only when the app has none) for 60 s,
   configurable under `Auth:Session` (`CacheDuration`, `UnknownTokenCacheDuration` — unknown tokens

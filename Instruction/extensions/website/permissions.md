@@ -248,7 +248,9 @@ The rest of the flow per request:
 3. `SessionAuthenticationService` (the Blazor `AuthenticationStateProvider`) builds the cascading
    `AuthenticationState` from `IAuthenticatedProvider.Current` and re-raises it on
    `IAuthenticatedProvider.OnChange`, so a sign-in inside a live circuit updates `<AuthorizeView>`
-   without a page reload.
+   without a page reload. A circuit re-checks its token every `Auth:Session:RevalidationInterval`
+   (5 min) and right after `IAuthSessionCache` invalidations: a revoked session signs it out, changed
+   roles re-render — see "Circuits re-check their session" in `.zonit/extensions/auth/auth.md`.
 4. `AuthStateBridge` carries the identity across the prerender → circuit boundary. See
    `.zonit/extensions/website/hydration.md`.
 

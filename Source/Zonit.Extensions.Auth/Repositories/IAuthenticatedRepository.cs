@@ -14,10 +14,13 @@ public interface IAuthenticatedRepository
 
     /// <summary>
     /// Raised after <see cref="Initialize"/> when the new identity differs from the
-    /// previously stored one (compared by <see cref="Identity.Equals(Identity)"/>).
+    /// previously stored one — a different <see cref="Identity.Id"/>, <see cref="Identity.Name"/>,
+    /// or set of <see cref="Identity.Roles"/> / <see cref="Identity.Permissions"/> (order-insensitive).
+    /// Not <see cref="Identity.Equals(Identity)"/>, which compares the id alone: a role granted to
+    /// the signed-in user has to notify too.
     /// Used by Blazor's <c>AuthenticationStateProvider</c> implementation to
     /// notify <c>&lt;AuthorizeView&gt;</c> and the cascading <c>Task&lt;AuthenticationState&gt;</c>
-    /// after a sign-in / sign-out within a long-lived circuit.
+    /// after a sign-in / sign-out / permission change within a long-lived circuit.
     /// </summary>
     event Action? OnChange;
 }

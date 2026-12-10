@@ -333,10 +333,42 @@ public sealed class CircuitSignIn(IAuthSource source, IAuthenticatedRepository r
 }
 ```
 
-**`Initialize` compares by `Identity.Id` only.** Verified: re-initializing the same user with a richer
-snapshot updates `Current` but does **not** raise `OnChange`. Granting a permission to the signed-in
-user mid-circuit therefore will not refresh `<AuthorizeView>` — force a re-render yourself, or
-round-trip through a full page load.
+**`Initialize` raises `OnChange` when the snapshot changes** (11.0): a different id, name, or set of
+roles/permissions (order-insensitive). Re-initializing with an identical snapshot raises nothing.
+Before 11.0 it compared `Identity.Id` only, so a permission granted mid-circuit never reached
+`<AuthorizeView>`.
+
+### Circuits re-check their session — `RevalidationInterval`
+
+An interactive server circuit takes its identity once and keeps it while the tab is open. Since 11.0
+every circuit re-runs `IAuthSource.GetByTokenAsync` with the `Session` cookie its connection carried,
+every `Auth:Session:RevalidationInterval` (default **5 minutes**, `00:00:00` turns it off, hot-reloaded),
+**bypassing the token cache** and writing the fresh answer back into it:
+
+| Source answers | Circuit |
+|---|---|
+| `Identity.Empty` (revoked/expired) | signed out — `Initialize(Identity.Empty)`, every `<AuthorizeView>` re-renders |
+| a **different** user | signed out (never switched to another user) |
+| same user, changed name/roles/permissions | updated and notified |
+| same snapshot | nothing raised |
+| throws | logged as a warning, identity kept (a user-store outage must not sign every tab out) |
+
+`IAuthSessionCache.InvalidateUserAsync(id)` / `InvalidateTokenAsync(token)` also re-check the matching
+circuits **on the same node immediately**, without waiting for the interval — so "revoke + invalidate"
+in your auth plug-in signs open tabs out at once. Other nodes catch up on their next interval.
+
+Not re-checked: anonymous circuits, and circuits whose connection carried no `Session` cookie (an
+identity pushed in with `IAuthenticatedRepository.Initialize` after a sign-in inside the circuit —
+the next page load picks the cookie up).
+
+**Why not the .NET 11 built-in.** .NET 11 adds SignalR authentication refresh and enables it for
+`MapBlazorHub` (`HttpConnectionDispatcherOptions.EnableAuthenticationRefresh`): the client
+re-authenticates the connection and `ComponentHub.OnAuthenticationRefreshedAsync` hands the new user
+to the circuit. Verified against the 11.0.0 sources, it cannot reach this scheme: the client schedules
+a refresh only when the server reports a token lifetime (the ticket's `ExpiresUtc` or
+`MaximumAuthenticationExpiration`) and the Session ticket has none; and `CircuitHost.SetCircuitUser`
+applies the new user only to an `IHostEnvironmentAuthenticationStateProvider`, which the Zonit
+provider is not (its state comes from `IAuthenticatedProvider`). Hence the explicit revalidation.
 
 ## Non-web hosts
 

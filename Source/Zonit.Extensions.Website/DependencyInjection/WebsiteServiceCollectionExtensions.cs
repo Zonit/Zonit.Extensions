@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -185,6 +186,11 @@ public static class WebsiteServiceCollectionExtensions
         // Cascading auth state for Blazor.
         services.AddCascadingAuthenticationState();
         services.TryAddScoped<AuthenticationStateProvider, SessionAuthenticationService>();
+
+        // Periodic re-check of an interactive server circuit's Session token (revoked sessions,
+        // changed roles). The .NET 11 built-in circuit authentication refresh does not apply to
+        // this scheme — see SessionRevalidationCircuitHandler.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, SessionRevalidationCircuitHandler>());
 
         // ─── Middleware-paired services. Always wired (cheap, idempotent). Each Site
         // picks per-branch whether to actually USE the matching middleware via SiteOptions.

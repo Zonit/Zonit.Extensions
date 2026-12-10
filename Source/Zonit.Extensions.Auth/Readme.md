@@ -168,9 +168,11 @@ not enough**: call `IAuthSessionCache.InvalidateTokenAsync(token)` on sign-out a
 everywhere" — store first, cache second. Outside a web host the implementation is a no-op.
 
 Inside a live Blazor circuit the cookie write is not observed by the middleware — call
-`IAuthenticatedRepository.Initialize(identity)` to refresh `<AuthorizeView>`. Note that `Initialize`
-raises `OnChange` only when the `Identity.Id` changed (equality is by id alone), so a permission change
-for the same signed-in user does not by itself trigger a re-render.
+`IAuthenticatedRepository.Initialize(identity)` to refresh `<AuthorizeView>`. `Initialize` raises
+`OnChange` whenever the snapshot changes — id, name, or the set of roles/permissions — so a permission
+granted to the signed-in user re-renders too (before 11.0 only an id change did). With
+`Zonit.Extensions.Website`, open circuits also re-check their session every 5 minutes and immediately
+after `IAuthSessionCache.InvalidateUserAsync` / `InvalidateTokenAsync`.
 
 ## Non-web hosts
 
