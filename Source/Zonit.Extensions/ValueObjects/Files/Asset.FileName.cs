@@ -8,6 +8,13 @@ public readonly partial struct Asset
     /// Represents a file name with extension, with validation for invalid characters.
     /// Nested within Asset - not intended for standalone use.
     /// </summary>
+    /// <remarks>
+    /// Rejected: more than <see cref="MaxLength"/> characters; <c>&lt; &gt; : " / \ | ? *</c>; control
+    /// characters (NUL, tab, CR/LF, DEL, C1 — they forge log lines and <c>Content-Disposition</c>
+    /// headers); a name made only of dots (<c>"."</c>, <c>".."</c> — path segments, not file names);
+    /// and the Windows reserved device names (<c>CON</c>, <c>NUL</c>, <c>COM1</c>, …).
+    /// <see cref="Sanitize"/> turns any input into a valid name.
+    /// </remarks>
     public readonly struct FileName : IEquatable<FileName>, IComparable<FileName>, IParsable<FileName>
     {
         /// <summary>
@@ -78,16 +85,34 @@ public readonly partial struct Asset
             if (normalizedValue.Length > MaxLength)
                 throw new ArgumentException($"File name cannot exceed {MaxLength} characters.", nameof(value));
 
-            if (normalizedValue.IndexOfAny(InvalidChars) >= 0)
+            if (normalizedValue.IndexOfAny(InvalidChars) >= 0 || ContainsControlCharacter(normalizedValue))
                 throw new ArgumentException("File name contains invalid characters.", nameof(value));
 
+            // "." and ".." are path segments: joined onto a directory they name the directory itself
+            // or its parent. A name of nothing but dots is never a file.
+            if (normalizedValue.AsSpan().TrimStart('.').IsEmpty)
+                throw new ArgumentException($"'{normalizedValue}' is not a file name.", nameof(value));
+
             // Check for reserved names (Windows)
-            var nameWithoutExt = Path.GetFileNameWithoutExtension(normalizedValue).ToUpperInvariant();
-            string[] reservedNames = ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
-            if (reservedNames.Contains(nameWithoutExt))
+            if (IsReservedName(normalizedValue))
                 throw new ArgumentException($"'{normalizedValue}' is a reserved file name.", nameof(value));
 
             _value = normalizedValue;
+        }
+
+        private static readonly string[] ReservedNames =
+            ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"];
+
+        private static bool IsReservedName(string name)
+            => ReservedNames.Contains(Path.GetFileNameWithoutExtension(name).ToUpperInvariant());
+
+        private static bool ContainsControlCharacter(string value)
+        {
+            foreach (var c in value)
+                if (char.IsControl(c))
+                    return true;
+
+            return false;
         }
 
         /// <summary>
@@ -149,8 +174,14 @@ public readonly partial struct Asset
         }
 
         /// <summary>
-        /// Sanitizes a string to be a valid file name.
+        /// Sanitizes a string to be a valid file name. Never throws.
         /// </summary>
+        /// <remarks>
+        /// Invalid and control characters become <c>_</c>, leading and trailing dots and spaces are
+        /// removed (so <c>".."</c> becomes <c>"file"</c>), a reserved device name gets a <c>_</c>
+        /// prefix (<c>"CON.txt"</c> → <c>"_CON.txt"</c>), and the result is cut to
+        /// <see cref="MaxLength"/>.
+        /// </remarks>
         public static FileName Sanitize(string input)
         {
             if (string.IsNullOrWhiteSpace(input))
@@ -163,7 +194,19 @@ public readonly partial struct Asset
                 sanitized = sanitized.Replace(c, '_');
             }
 
+            if (ContainsControlCharacter(sanitized))
+            {
+                sanitized = string.Create(sanitized.Length, sanitized, static (span, source) =>
+                {
+                    for (var i = 0; i < source.Length; i++)
+                        span[i] = char.IsControl(source[i]) ? '_' : source[i];
+                });
+            }
+
             sanitized = sanitized.Trim('.', ' ');
+
+            if (sanitized.Length > 0 && IsReservedName(sanitized))
+                sanitized = "_" + sanitized;
 
             if (sanitized.Length > MaxLength)
             {
