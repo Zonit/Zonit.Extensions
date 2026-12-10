@@ -30,6 +30,7 @@ internal sealed class SessionAuthenticationMetrics
     public const string ResultTag = "zonit.session_cache.result";
     public const string InvalidationKindTag = "zonit.session_cache.invalidation.kind";
     public const string OutcomeTag = "zonit.circuit.refresh.outcome";
+    public const string TriggerTag = "zonit.circuit.refresh.trigger";
     public const string ErrorTypeTag = "error.type";
 
     private readonly Counter<long> _lookups;
@@ -46,7 +47,7 @@ internal sealed class SessionAuthenticationMetrics
         _invalidations = meter.CreateCounter<long>(CacheInvalidations, "{invalidation}",
             "IAuthSessionCache invalidations, by kind: one token, or every session of a user.");
         _refreshes = meter.CreateCounter<long>(CircuitRefreshes, "{refresh}",
-            "Re-authentications of a live interactive server circuit (authentication refresh or reconnect), by outcome.");
+            "Re-checks of a live interactive server circuit's session, by outcome and trigger: its connection re-authenticated (authentication refresh or reconnect), or an IAuthSessionCache invalidation.");
     }
 
     public void CacheHit()
@@ -73,26 +74,45 @@ internal sealed class SessionAuthenticationMetrics
             _invalidations.Add(1, new KeyValuePair<string, object?>(InvalidationKindTag, "user"));
     }
 
-    public void CircuitRefreshed(CircuitRefreshOutcome outcome)
+    public void CircuitRefreshed(CircuitRefreshOutcome outcome, CircuitRefreshTrigger trigger)
     {
         if (_refreshes.Enabled)
-            _refreshes.Add(1, new KeyValuePair<string, object?>(OutcomeTag, outcome switch
-            {
-                CircuitRefreshOutcome.Updated => "updated",
-                CircuitRefreshOutcome.Unchanged => "unchanged",
-                CircuitRefreshOutcome.SignedOut => "signed_out",
-                _ => "ignored",
-            }));
+            _refreshes.Add(1,
+                new KeyValuePair<string, object?>(OutcomeTag, outcome switch
+                {
+                    CircuitRefreshOutcome.Updated => "updated",
+                    CircuitRefreshOutcome.Unchanged => "unchanged",
+                    CircuitRefreshOutcome.SignedOut => "signed_out",
+                    _ => "ignored",
+                }),
+                new KeyValuePair<string, object?>(TriggerTag, Name(trigger)));
     }
 
-    /// <summary>A refresh request whose <c>IAuthSource</c> lookup threw; it never reached the circuit.</summary>
-    public void CircuitRefreshFailed(Exception error)
+    /// <summary>
+    /// A re-check whose <c>IAuthSource</c> lookup threw: a refresh request (it never reached the
+    /// circuit) or the lookup after an invalidation (the circuit keeps its identity).
+    /// </summary>
+    public void CircuitRefreshFailed(Exception error, CircuitRefreshTrigger trigger)
     {
         if (_refreshes.Enabled)
             _refreshes.Add(1,
                 new KeyValuePair<string, object?>(OutcomeTag, "failed"),
+                new KeyValuePair<string, object?>(TriggerTag, Name(trigger)),
                 new KeyValuePair<string, object?>(ErrorTypeTag, error.GetType().FullName));
     }
+
+    private static string Name(CircuitRefreshTrigger trigger)
+        => trigger == CircuitRefreshTrigger.Invalidation ? "invalidation" : "connection";
+}
+
+/// <summary>Why a live circuit's session was re-checked.</summary>
+internal enum CircuitRefreshTrigger
+{
+    /// <summary>Its connection re-authenticated: .NET 11's authentication refresh, or a reconnect.</summary>
+    Connection,
+
+    /// <summary>An <c>IAuthSessionCache</c> invalidation on this node pushed a re-check into it.</summary>
+    Invalidation,
 }
 
 /// <summary>What a re-authentication did to a live circuit's identity.</summary>

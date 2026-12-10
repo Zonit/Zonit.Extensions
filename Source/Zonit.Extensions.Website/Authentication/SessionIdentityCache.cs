@@ -41,8 +41,13 @@ namespace Zonit.Extensions.Website.Authentication;
 /// stampede protection), and invalidating by tag does not reach other servers' local copies
 /// anyway.</para>
 ///
+/// <para><b>Open circuits.</b> An invalidation also re-checks the live circuits on this node whose
+/// connection carried that token, or is authenticated as that user (<see cref="CircuitSessionRegistry"/>),
+/// and returns once they were handed the answer — a revoked session signs them out at once.</para>
+///
 /// <para><b>Farms.</b> Each node caches on its own. An invalidation reaches the node it runs on;
-/// other nodes see the change when their entry expires (<see cref="SessionAuthenticationOptions.CacheDuration"/>).</para>
+/// other nodes see the change when their entry expires (<see cref="SessionAuthenticationOptions.CacheDuration"/>),
+/// and their open circuits at the next authentication refresh.</para>
 ///
 /// <para><b>Hit path.</b> A hit allocates nothing: the key is written to the stack (UTF-8 bytes,
 /// hash and hex digits) and looked up as a span through <see cref="MemoryCache"/>'s alternate
@@ -67,12 +72,14 @@ namespace Zonit.Extensions.Website.Authentication;
 /// <param name="logger">Invalidation log.</param>
 /// <param name="timeProvider">The app's clock, if it registered one.</param>
 /// <param name="maxEntries">Upper bound on cached tokens; smaller in tests.</param>
+/// <param name="circuits">The live circuits an invalidation re-checks; none when absent (tests).</param>
 internal sealed class SessionIdentityCache(
         IOptionsMonitor<SessionAuthenticationOptions> options,
         SessionAuthenticationMetrics metrics,
         ILogger<SessionIdentityCache> logger,
         TimeProvider? timeProvider = null,
-        int maxEntries = SessionIdentityCache.MaxEntries)
+        int maxEntries = SessionIdentityCache.MaxEntries,
+        CircuitSessionRegistry? circuits = null)
     : IAuthSessionCache, IDisposable
 {
     internal const string KeyPrefix = "zonit:auth:session:";
@@ -154,7 +161,7 @@ internal sealed class SessionIdentityCache(
 
         metrics.TokenInvalidated();
         SessionAuthenticationLog.SessionTokenInvalidated(logger);
-        return ValueTask.CompletedTask;
+        return circuits is null ? ValueTask.CompletedTask : new ValueTask(circuits.RecheckTokenAsync(token, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -175,7 +182,7 @@ internal sealed class SessionIdentityCache(
 
         metrics.UserInvalidated();
         SessionAuthenticationLog.SessionUserInvalidated(logger, userId);
-        return ValueTask.CompletedTask;
+        return circuits is null ? ValueTask.CompletedTask : new ValueTask(circuits.RecheckUserAsync(userId, cancellationToken));
     }
 
     /// <summary>The cache key for <paramref name="token"/>: a fixed prefix and the SHA-256 of the token.</summary>

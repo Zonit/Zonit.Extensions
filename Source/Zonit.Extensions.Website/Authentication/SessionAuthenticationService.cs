@@ -36,10 +36,17 @@ namespace Zonit.Extensions.Website.Authentication;
 /// <see cref="CircuitDispatcherCapture"/> has seen the circuit open, the repository is updated on
 /// the dispatcher, so <c>OnChange</c> subscribers may render directly.</para>
 ///
+/// <para><b>Re-check on invalidation.</b> <see cref="CircuitSessionRegistry"/> hands the circuit what
+/// <see cref="Zonit.Extensions.Auth.IAuthSource"/> answers for its connection's token right after an
+/// <c>IAuthSessionCache</c> invalidation (<see cref="Recheck"/>). It is applied by exactly the rules
+/// above, so a revoked session signs the circuit out at once and a changed role updates it, without
+/// waiting for the next authentication refresh.</para>
+///
 /// <para><b>Observability.</b> Every host state after the first one — a circuit authentication
-/// refresh or a reconnect; the host does not say which — is counted on
+/// refresh or a reconnect; the host does not say which — and every re-check is counted on
 /// <c>zonit.website.circuit.refreshes</c> with its outcome (updated, unchanged, signed_out,
-/// ignored) and logged (events 1131–1135). The first one is the circuit starting, not a re-check.
+/// ignored, failed) and trigger (connection, invalidation), and logged (events 1131–1137). The first
+/// host state is the circuit starting, not a re-check.
 /// "Updated" is a change the repository reported: it raises <c>OnChange</c> only when the name,
 /// roles or permissions differ.</para>
 ///
@@ -52,6 +59,7 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
     private readonly IAuthenticatedProvider _authenticated;
     private readonly IAuthenticatedRepository _repository;
     private readonly SessionAuthenticationMetrics _metrics;
+    private readonly CircuitSessionRegistry _circuits;
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
 
@@ -63,18 +71,34 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
         IAuthenticatedProvider authenticated,
         IAuthenticatedRepository repository,
         SessionAuthenticationMetrics metrics,
+        CircuitSessionRegistry circuits,
         ILogger<SessionAuthenticationService> logger)
     {
         ArgumentNullException.ThrowIfNull(authenticated);
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(metrics);
+        ArgumentNullException.ThrowIfNull(circuits);
         ArgumentNullException.ThrowIfNull(logger);
 
         _authenticated = authenticated;
         _repository = repository;
         _metrics = metrics;
+        _circuits = circuits;
         _logger = logger;
         _authenticated.OnChange += HandleIdentityChanged;
+    }
+
+    /// <summary>
+    /// The user the circuit's connection last authenticated as; <see cref="Guid.Empty"/> for nobody, or
+    /// before the host has spoken.
+    /// </summary>
+    internal Guid HostUserId
+    {
+        get
+        {
+            lock (_gate)
+                return _host is { HasValue: true } host ? host.Id : Guid.Empty;
+        }
     }
 
     /// <summary>
@@ -100,10 +124,20 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
         ArgumentNullException.ThrowIfNull(authenticationStateTask);
 
         if (authenticationStateTask.IsCompletedSuccessfully)
-            Post(authenticationStateTask.Result);
+            Post(IdentityClaimsBuilder.Read(authenticationStateTask.Result.User), CircuitRefreshTrigger.Connection);
         else
             _ = ContinueAsync(authenticationStateTask);
     }
+
+    /// <summary>
+    /// What <see cref="Zonit.Extensions.Auth.IAuthSource"/> answers now for the token of this circuit's
+    /// connection, after an invalidation — applied like a refresh. Ignored before the host has spoken.
+    /// </summary>
+    internal void Recheck(Identity fresh) => Post(fresh, CircuitRefreshTrigger.Invalidation);
+
+    /// <summary>A re-check whose lookup threw: counted; the circuit keeps its identity.</summary>
+    internal void RecheckFailed(Exception error)
+        => _metrics.CircuitRefreshFailed(error, CircuitRefreshTrigger.Invalidation);
 
     /// <summary>The circuit's dispatcher, from <see cref="CircuitDispatcherCapture"/>.</summary>
     internal void UseDispatcher(SynchronizationContext? dispatcher)
@@ -127,42 +161,51 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
                 reauthentication = _host is not null;
 
             if (reauthentication)
-                _metrics.CircuitRefreshed(CircuitRefreshOutcome.Ignored);
+                _metrics.CircuitRefreshed(CircuitRefreshOutcome.Ignored, CircuitRefreshTrigger.Connection);
             SessionAuthenticationLog.HostStateFailed(_logger, error);
             return;
         }
 
-        Post(state);
+        Post(IdentityClaimsBuilder.Read(state.User), CircuitRefreshTrigger.Connection);
     }
 
-    private void Post(AuthenticationState state)
+    private void Post(Identity incoming, CircuitRefreshTrigger trigger)
     {
         var dispatcher = _dispatcher;
         if (dispatcher is null || SynchronizationContext.Current == dispatcher)
         {
-            Apply(state);
+            Apply(incoming, trigger);
             return;
         }
 
         dispatcher.Post(static s =>
         {
-            var (self, st) = ((SessionAuthenticationService, AuthenticationState))s!;
-            self.Apply(st);
-        }, (this, state));
+            var (self, identity, why) = ((SessionAuthenticationService, Identity, CircuitRefreshTrigger))s!;
+            self.Apply(identity, why);
+        }, (this, incoming, trigger));
     }
 
-    private void Apply(AuthenticationState state)
+    private void Apply(Identity incoming, CircuitRefreshTrigger trigger)
     {
-        var incoming = IdentityClaimsBuilder.Read(state.User);
         var current = _repository.Current;
         Identity? next;
         bool first;
+        Guid? movedTo = null;
 
         lock (_gate)
         {
             var previous = _host;
+
+            // A re-check only ever follows what the connection already said.
+            if (previous is null && trigger == CircuitRefreshTrigger.Invalidation)
+                return;
+
             _host = incoming;
             first = previous is null;
+            var before = previous is { HasValue: true } p ? p.Id : Guid.Empty;
+            var after = incoming.HasValue ? incoming.Id : Guid.Empty;
+            if (before != after)
+                movedTo = after;
 
             if (previous is not { } host)
                 next = current.HasValue ? null : incoming;           // first word: fill only while empty
@@ -174,26 +217,29 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
                 next = current.HasValue ? Identity.Empty : null;      // revoked, or another user: sign out
         }
 
+        if (movedTo is { } user)
+            _circuits.UserChanged(this, user);                        // keeps the registry's user index true
+
         var changes = Volatile.Read(ref _changes);
         if (next is { } identity)
             _repository.Initialize(identity);                         // raises OnChange only on a change
 
         if (!first)
-            Report(current, incoming, next, changed: Volatile.Read(ref _changes) != changes);
+            Report(current, incoming, next, changed: Volatile.Read(ref _changes) != changes, trigger);
     }
 
-    /// <summary>Counts and logs what a re-authentication did to the circuit's identity.</summary>
-    private void Report(Identity current, Identity incoming, Identity? next, bool changed)
+    /// <summary>Counts and logs what a re-authentication or re-check did to the circuit's identity.</summary>
+    private void Report(Identity current, Identity incoming, Identity? next, bool changed, CircuitRefreshTrigger trigger)
     {
         if (next is not { } applied)
         {
             if (!current.HasValue && !incoming.HasValue)
             {
-                _metrics.CircuitRefreshed(CircuitRefreshOutcome.Unchanged);    // still anonymous
+                _metrics.CircuitRefreshed(CircuitRefreshOutcome.Unchanged, trigger);    // still anonymous
                 return;
             }
 
-            _metrics.CircuitRefreshed(CircuitRefreshOutcome.Ignored);
+            _metrics.CircuitRefreshed(CircuitRefreshOutcome.Ignored, trigger);
             SessionAuthenticationLog.CircuitIdentityLeftAlone(_logger, current.HasValue
                 ? "the app set it inside the circuit, so it is not the connection's to change"
                 : "an anonymous circuit is never signed in by its connection");
@@ -202,9 +248,11 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
 
         if (!applied.HasValue)
         {
-            _metrics.CircuitRefreshed(CircuitRefreshOutcome.SignedOut);
+            _metrics.CircuitRefreshed(CircuitRefreshOutcome.SignedOut, trigger);
             if (incoming.HasValue)
                 SessionAuthenticationLog.CircuitSignedOutUserChanged(_logger, current.Id, incoming.Id);
+            else if (trigger == CircuitRefreshTrigger.Invalidation)
+                SessionAuthenticationLog.CircuitSignedOutSessionInvalidated(_logger, current.Id);
             else
                 SessionAuthenticationLog.CircuitSignedOutSessionGone(_logger, current.Id);
             return;
@@ -212,12 +260,12 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
 
         if (changed)
         {
-            _metrics.CircuitRefreshed(CircuitRefreshOutcome.Updated);
+            _metrics.CircuitRefreshed(CircuitRefreshOutcome.Updated, trigger);
             SessionAuthenticationLog.CircuitIdentityUpdated(_logger, applied.Id);
         }
         else
         {
-            _metrics.CircuitRefreshed(CircuitRefreshOutcome.Unchanged);
+            _metrics.CircuitRefreshed(CircuitRefreshOutcome.Unchanged, trigger);
         }
     }
 
@@ -233,5 +281,6 @@ internal sealed class SessionAuthenticationService : AuthenticationStateProvider
     public void Dispose()
     {
         _authenticated.OnChange -= HandleIdentityChanged;
+        _circuits.Untrack(this);    // also on circuit close; this covers a scope disposed without one
     }
 }

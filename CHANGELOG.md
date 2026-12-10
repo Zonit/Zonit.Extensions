@@ -33,18 +33,6 @@ receiving fixes there. Every package in this repository moves together.
 - `AuthenticationSchemeService` no longer takes `IAuthSource` in its constructor; it resolves it from
   the request scope when a lookup is needed. Only code that constructs the handler by hand notices.
 
-### Known gap — a revoked session reaches open tabs at their next refresh
-
-With the standard .NET 11 circuit authentication refresh, a revoked session (signed out elsewhere, a
-role or permission removed) reaches an **open interactive tab only at its next refresh** — at most
-`Auth:Session:TicketLifetime` / 2, about 5 minutes by default — not immediately. Calling
-`IAuthSessionCache.InvalidateUserAsync`/`InvalidateTokenAsync` makes the next ordinary request see
-the change at once on that node (within `CacheDuration`, 60 s, on the others), but nothing pushes it
-into a circuit that is already open. Until that exists: lower `TicketLifetime` where revocation must
-be faster (each open circuit costs one `IAuthSource` lookup per half-lifetime), or call
-`IAuthenticatedRepository.Initialize` from code running in the circuit. See
-`.zonit/extensions/auth/auth.md`, "Circuits re-check their session".
-
 ### Website
 
 - **Breaking for client JavaScript: the `lang` and `theme` cookie values carry two stamps**,
@@ -111,10 +99,22 @@ be faster (each open circuit costs one `IAuthSource` lookup per half-lifetime), 
   applies what the host hands it: same user → roles/permissions updated (notified only on a change);
   nobody or a different user → signed out, never switched. The circuit hub is mapped with
   `CloseOnAuthenticationExpiration`, so a connection whose refresh failed closes at expiry and
-  reconnects. A change reaches open tabs at their next refresh (≤ 5 min by default) — there is no
-  push on `IAuthSessionCache` invalidation. An `IAuthSource` that **throws** (store down) never signs
+  reconnects. Without an invalidation, a change reaches open tabs at their next refresh (≤ 5 min by
+  default); with one, at once (next bullet). An `IAuthSource` that **throws** (store down) never signs
   anyone out: the refresh or reconnect fails with a 5xx before SignalR sees it, and Blazor reconnects
   once the store answers. Only `Identity.Empty` signs out, so a source must not return it for errors.
+- **An `IAuthSessionCache` invalidation reaches open tabs at once**, as the revalidation it replaces
+  did. `InvalidateTokenAsync`/`InvalidateUserAsync` re-check the live circuits on this node whose
+  connection carried that token or is signed in as that user, and complete once each was handed the
+  answer: a revoked session signs every open tab out without a reload, a removed role disappears from
+  it. One `IAuthSource` lookup per affected session, past the cache, in a scope of its own; the answer
+  is applied by the refresh's rules, so a role change updates rather than signs out, and a source
+  that throws signs nobody out. A registry kept by a circuit handler finds the circuits without a
+  scan (indexed by token hash and user, cleaned when a circuit closes); no timer, nothing added to the
+  request path. **Other nodes still rely on the refresh** (≤ `TicketLifetime` / 2). Counted on
+  `zonit.website.circuit.refreshes` with the new attribute `zonit.circuit.refresh.trigger`
+  (`connection` | `invalidation`); logs 1136 (signed out by an invalidation) and 1137 (re-check
+  failed). Call the methods after the change is saved: they now wait for the re-check.
 - A circuit now takes its identity from its own connection, not from the prerender snapshot:
   `AuthStateBridge` defers to the host-provided principal, so a session revoked between prerender and
   connect stays revoked, and the identity reaches the circuit in trimmed/AOT apps too. Updates the

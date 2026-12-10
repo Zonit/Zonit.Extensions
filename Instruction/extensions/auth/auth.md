@@ -279,8 +279,15 @@ public async Task GrantRoleAsync(Guid userId, Role role, CancellationToken ct)
 ```
 
 Order matters: change your store **first**, invalidate **second** — the other way round, a request in
-between re-caches the old answer. Without `Zonit.Extensions.Website` the registered implementation is
-a no-op, so plug-in code can call it unconditionally.
+between re-caches the old answer, and the open tabs are re-checked against the old row. Without
+`Zonit.Extensions.Website` the registered implementation is a no-op, so plug-in code can call it
+unconditionally.
+
+**Open tabs follow at once.** On the node where it runs, each call also re-checks the live interactive
+circuits it concerns — those whose connection carried that token, or is signed in as that user — and
+returns once they were handed the answer: a revoked session is signed out of every open tab, a removed
+role disappears from it, without a reload and without waiting for the circuit's next authentication
+refresh. See "Invalidation reaches open tabs at once" below.
 
 ### The session token cache
 
@@ -373,11 +380,31 @@ re-checks its session through .NET 11's own **circuit authentication refresh**:
 default. Lower `TicketLifetime` for faster propagation; each open circuit costs one `IAuthSource` lookup
 per half-lifetime. `00:00:00` issues tickets without an expiry, which turns the refresh off.
 
-**No immediate push.** `IAuthSessionCache.InvalidateUserAsync` / `InvalidateTokenAsync` clear the cache
-so the next request sees the change, but an open tab learns of it only at its next refresh. (The
-refresh skips the cache, so a forgotten invalidation does not delay circuits — it does delay ordinary
-requests by up to `CacheDuration`.) To push a change into a circuit at once, call
-`IAuthenticatedRepository.Initialize` from code running in that circuit.
+### Invalidation reaches open tabs at once
+
+The refresh above is the floor; an `IAuthSessionCache` call does better. `InvalidateTokenAsync(token)`
+and `InvalidateUserAsync(userId)` also re-check, on the node where they run, the live circuits whose
+connection carried that token or is signed in as that user, and return once each was handed the
+answer:
+
+1. A registry kept by a circuit handler knows each circuit's `Session` token (from its connection,
+   followed across reconnects) and the user its connection authenticated as. It is indexed both ways,
+   so an invalidation finds its circuits without scanning, and a circuit leaves it when it closes.
+2. Each distinct token among them is looked up **once** in `IAuthSource`, past the cache, in a scope
+   of its own (never the circuit's, whose `DbContext` may be rendering).
+3. The answer goes through the same rules as a refresh (the table above): nobody or another user →
+   signed out; the same user → name, roles and permissions updated, notified only on a change; an
+   identity the app set inside the circuit → left alone; a source that **throws** → nobody is signed
+   out, the circuits keep their identity until their next refresh.
+
+It is a re-check, not a blind sign-out, because the same calls announce role changes: signing
+everyone out whenever a role changed would be wrong. Nothing runs on a timer and nothing is added to
+the request path; the cost is one `IAuthSource` lookup per affected session, when you invalidate.
+
+**This node only.** A circuit on another server learns of the change at its next authentication
+refresh (≤ `TicketLifetime` / 2), and that server's cache at `CacheDuration`. (The refresh skips the
+cache, so a forgotten invalidation does not delay circuits beyond it — it does delay ordinary requests
+by up to `CacheDuration`.)
 
 **Reconnects** follow the same rules: the circuit is handed whoever the new connection authenticated.
 An identity the app set itself inside the circuit (`Initialize` after a sign-in without a cookie on
@@ -437,7 +464,7 @@ lives in `Zonit.Extensions.Website`; `Zonit.Extensions.Auth` has nothing to meas
 |---|---|---|---|---|
 | `zonit.website.session_cache.lookups` | counter | `{lookup}` | `zonit.session_cache.result` = `hit` \| `miss` | how often a request is answered without `IAuthSource`, i.e. what the cache saves the store. Counts requests that reach the cache: not refreshes (they bypass it), not requests while it is off, not static assets |
 | `zonit.website.session_cache.invalidations` | counter | `{invalidation}` | `zonit.session_cache.invalidation.kind` = `token` \| `user` | whether the auth plug-in calls `IAuthSessionCache` at all — zero here while users sign out means stale answers live for `CacheDuration` |
-| `zonit.website.circuit.refreshes` | counter | `{refresh}` | `zonit.circuit.refresh.outcome` = `updated` \| `unchanged` \| `signed_out` \| `ignored` \| `failed`; `error.type` (exception type, full name) with `failed` | what re-checking live circuits does: role changes picked up, sessions ended, store failures |
+| `zonit.website.circuit.refreshes` | counter | `{refresh}` | `zonit.circuit.refresh.outcome` = `updated` \| `unchanged` \| `signed_out` \| `ignored` \| `failed`; `zonit.circuit.refresh.trigger` = `connection` \| `invalidation`; `error.type` (exception type, full name) with `failed` | what re-checking live circuits does: role changes picked up, sessions ended, store failures — and how much of it an invalidation pushed |
 
 Lookups are one counter with a result attribute, not a hit counter and a miss counter: the sum is
 meaningful (every authentication that reached the cache), and the hit ratio comes from one
@@ -450,13 +477,18 @@ Outcomes of `zonit.website.circuit.refreshes`:
 - `signed_out` — the session no longer resolves, or it resolves to another user.
 - `ignored` — not applied: the app set the identity inside the circuit, an anonymous circuit was
   handed a user (it is never signed in that way), or the host's state failed.
-- `failed` — a refresh request whose `IAuthSource` call threw. It never reaches the circuit; the
-  connection closes at expiry and reconnects (see "A store outage is not a sign-out").
+- `failed` — the `IAuthSource` call threw. For a refresh request it never reaches the circuit; the
+  connection closes at expiry and reconnects (see "A store outage is not a sign-out"). For an
+  invalidation the circuit keeps its identity.
 
-The first four are counted by the circuit's provider for every host state after the first one: an
-authentication refresh or a reconnect (the host does not say which). The circuit starting is not a
-re-check and is not counted. `failed` is counted by the scheme, for refresh requests only; a failing
-reconnect is an ordinary failed request.
+Triggers: `connection` — the circuit's connection re-authenticated (an authentication refresh or a
+reconnect; the host does not say which); `invalidation` — an `IAuthSessionCache` call on this node
+pushed a re-check into it.
+
+The first four are counted by the circuit's provider for every host state after the first one and for
+every pushed re-check. The circuit starting is not a re-check and is not counted. `failed` is counted
+by the scheme for refresh requests (a failing reconnect is an ordinary failed request), and once per
+circuit for a pushed re-check.
 
 **Deliberately not there:**
 
@@ -497,6 +529,8 @@ dotnet-counters monitor -n MyApp --counters Zonit.Extensions.Website
 | 1133 | Information | `…Authentication.SessionAuthenticationService` | a circuit signed out: its connection now belongs to another user (both ids) |
 | 1134 | Debug | `…Authentication.SessionAuthenticationService` | a re-authentication left the identity alone (reason) |
 | 1135 | Debug | `…Authentication.SessionAuthenticationService` | the host's authentication state failed and was ignored (exception) |
+| 1136 | Information | `…Authentication.SessionAuthenticationService` | a circuit signed out at once: its session was invalidated and no longer resolves (user id) |
+| 1137 | Warning | `…Authentication.CircuitSessionRegistry` | re-checking circuits after an invalidation failed because `IAuthSource` threw (circuit count, exception); nobody is signed out |
 
 ## Non-web hosts
 

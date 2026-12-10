@@ -36,6 +36,9 @@ internal static class SessionAuthenticationSetup
         // on SessionIdentityCache), so nothing else needs registering.
         services.TryAddSingleton<SessionIdentityCache>();
 
+        // The live circuits an invalidation re-checks at once (this node only).
+        services.TryAddSingleton<CircuitSessionRegistry>();
+
         // Replace the no-op AddAuthExtension() registers — but not an app's own implementation.
         var existing = services.FirstOrDefault(d => d.ServiceType == typeof(IAuthSessionCache));
         if (existing is null

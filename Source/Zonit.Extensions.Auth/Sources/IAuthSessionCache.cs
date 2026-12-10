@@ -12,13 +12,16 @@ namespace Zonit.Extensions.Auth;
 ///   <item><b>Sign-out / session revocation</b> — <see cref="InvalidateTokenAsync"/> with the
 ///         session token.</item>
 ///   <item><b>Role or permission change, user disabled or deleted, "sign out everywhere"</b> —
-///         <see cref="InvalidateUserAsync"/> with the user id. Open Blazor circuits re-check
-///         their session on their own schedule (the circuit authentication refresh), not on
-///         this call.</item>
+///         <see cref="InvalidateUserAsync"/> with the user id.</item>
 ///   <item><b>A token that starts resolving to someone</b> (a pre-authentication token upgraded
 ///         after two-factor, a token issued before its row was committed) —
 ///         <see cref="InvalidateTokenAsync"/>, because "unknown token" answers are cached too.</item>
 /// </list>
+/// <para><b>Open tabs.</b> With <c>Zonit.Extensions.Website</c>, both calls also re-check the live
+/// interactive circuits on this node that the token or user concerns — one <see cref="IAuthSource"/>
+/// lookup per session — and complete once those circuits were handed the answer: a revoked session
+/// signs them out at once, a changed role updates them. Circuits on other nodes follow at their next
+/// authentication refresh. Call them after the change is saved.</para>
 /// <para>Without <c>Zonit.Extensions.Website</c> (a worker, a console host) the registered
 /// implementation does nothing, so calling it is always safe.</para>
 /// </remarks>

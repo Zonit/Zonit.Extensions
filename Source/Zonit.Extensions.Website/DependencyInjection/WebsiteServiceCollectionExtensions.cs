@@ -193,6 +193,10 @@ public static class WebsiteServiceCollectionExtensions
         // takes the new principal — on the circuit's dispatcher, captured here.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, CircuitDispatcherCapture>());
 
+        // An IAuthSessionCache invalidation re-checks the live circuits it concerns at once (this node
+        // only); this keeps their registry current from each connection's Session cookie.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<CircuitHandler, CircuitSessionTracker>());
+
         // ─── Middleware-paired services. Always wired (cheap, idempotent). Each Site
         // picks per-branch whether to actually USE the matching middleware via SiteOptions.
 

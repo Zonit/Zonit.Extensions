@@ -96,7 +96,7 @@ public sealed class AuthenticationSchemeService(
 
     private bool RefreshFailed(IServiceProvider services, Exception error)
     {
-        services.GetRequiredService<SessionAuthenticationMetrics>().CircuitRefreshFailed(error);
+        services.GetRequiredService<SessionAuthenticationMetrics>().CircuitRefreshFailed(error, CircuitRefreshTrigger.Connection);
         SessionAuthenticationLog.CircuitRefreshFailed(Logger, error.GetType().FullName ?? error.GetType().Name);
         return false;
     }

@@ -61,6 +61,19 @@ internal static partial class SessionAuthenticationLog
     public static partial void CircuitIdentityLeftAlone(ILogger logger, string reason);
 
     [LoggerMessage(
+        EventId = 1136,
+        Level = LogLevel.Information,
+        Message = "Signed user {UserId} out of a circuit: its session was invalidated and no longer resolves.")]
+    public static partial void CircuitSignedOutSessionInvalidated(ILogger logger, Guid userId);
+
+    /// <remarks>With the exception: nothing else logs it — the lookup ran outside any request.</remarks>
+    [LoggerMessage(
+        EventId = 1137,
+        Level = LogLevel.Warning,
+        Message = "Re-checking {CircuitCount} circuit(s) after a session invalidation failed: IAuthSource threw. Nobody is signed out; the circuits keep their identity until their next authentication refresh.")]
+    public static partial void CircuitRecheckFailed(ILogger logger, int circuitCount, Exception exception);
+
+    [LoggerMessage(
         EventId = 1135,
         Level = LogLevel.Debug,
         Message = "Ignored an authentication state the host handed the circuit: it failed.")]
