@@ -69,6 +69,18 @@ Value-object fixes in `Zonit.Extensions`.
   throw `JsonException` instead of `FormatException`/`ArgumentException`). The `byte[]` constructors,
   the implicit conversion, `TryCreate` and `AssetTypeConverter` now document that they keep the
   caller's array rather than copying it (a copy would double peak memory on every upload).
+- **`Schedule` drifted an hour across DST, and its `TypeConverter` did not round-trip.**
+  `GetNextOccurrence` carried the UTC offset of `after` forward, so a calendar rule's occurrences past a
+  daylight-saving change came out an hour off (`EveryDay(9)` fired at 10:00 or 08:00 local). The scan
+  now runs on the zone's wall clock and each match gets the offset in force at that moment. A time
+  inside a spring-forward gap fires one gap-length later (02:30 → 03:30); in a repeated fall-back hour a
+  fixed-`Hour` rule fires once and a wildcard-hour rule keeps firing through the second pass.
+  `ScheduleTypeConverter.ConvertTo(string)` wrote `ToString()` (`"Hour=9, Minute=30, Second=0"`), which
+  `ConvertFrom` could not parse; it now writes a 6-field cron string (`"0 30 9 * * *"`) when cron can
+  express the schedule and base64 of the 20-byte form otherwise, `""` for `Empty`, and `ConvertFrom`
+  reads both (other text: `FormatException` instead of `NotSupportedException`). `ToString()` is
+  unchanged. `ScheduleJsonConverter` no longer reads a digits-only cron string such as `"10 10 10 1 1"`
+  — valid base64 of 6 bytes — as `Empty`.
 
 ## 10.0.0-preview.29 — 2026-12-10
 

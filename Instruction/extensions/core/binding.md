@@ -121,7 +121,7 @@ public sealed class HasValueAttribute : ValidationAttribute
 | `Project` | `ProjectTypeConverter` | `string` (Guid), `Guid` | `string`, `Guid` |
 | `Color` | `ColorTypeConverter` | `string` (hex / rgb / hsl / oklch) | `string` (`CssOklch`) |
 | `FileSize` | `FileSizeTypeConverter` | `string` (`"1.5 MB"`), `long`, `int` | `string`, `long` |
-| `Schedule` | `ScheduleTypeConverter` | `byte[]`, cron-like `string` | `byte[]`, `string` |
+| `Schedule` | `ScheduleTypeConverter` | `byte[]`, cron-like or base64 `string` | `byte[]`, `string` (cron or base64) |
 | `Asset` | `AssetTypeConverter` | `byte[]`, `Stream`, `MemoryStream` | `byte[]`, `Stream` |
 
 `IdentityTypeConverter` produces an **Id-only** identity — it never hydrates `Name`/`Roles`. Blank input
@@ -130,8 +130,11 @@ maps to `Identity.Empty`; a non-Guid string throws `FormatException`.
 `ColorTypeConverter` maps blank to `Color.Transparent` and throws `FormatException` for an unparseable
 string. Its `ConvertTo(string)` emits `CssOklch`, which `ConvertFrom` reads back to an equal colour.
 
-`ScheduleTypeConverter`'s `ConvertTo(string)` emits the human-readable `ToString()`
-(`"Hour=15, Minute=0"`), which `ConvertFrom` cannot parse. Round-trip a `Schedule` through `byte[]`.
+`ScheduleTypeConverter`'s `ConvertTo(string)` emits text `ConvertFrom` reads back to an equal schedule:
+a 6-field cron string (`"0 0 15 * * *"`) when cron can express it, otherwise base64 of the 20-byte
+storage form (interval, `IsNow`, `MaxExecutions`, last day of month), and `""` for `Schedule.Empty`.
+Other text throws `FormatException`. Before 10.0.0-preview.30 it emitted the human-readable
+`ToString()` (`"Hour=15, Minute=0, Second=0"`), which it could not parse.
 
 All of the above are reachable from Blazor's `BindConverter`, which falls back to
 `TypeDescriptor.GetConverter(typeof(T))` for any type it does not handle natively. That is why

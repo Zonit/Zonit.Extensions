@@ -128,6 +128,13 @@ DateTimeOffset? next = Schedule.EveryDay(15, 30)
 - Second argument is the time zone for calendar evaluation; `null` means `TimeZoneInfo.Local`. Pass one
   explicitly on a server — the local zone of a container is rarely what a business rule means.
 - Interval mode simply returns `after + Interval`; it does not align to wall-clock boundaries.
+- Calendar fields are **wall-clock time in that zone, across daylight-saving changes**: `EveryDay(9)`
+  fires at 09:00 local before and after the change, and the result carries the offset in force at that
+  moment. (Before 10.0.0-preview.30 the offset of `after` was carried forward, so occurrences past a DST
+  change came out an hour off.) A time skipped by a spring-forward gap fires one gap-length later —
+  `EveryDay(2, 30)` runs at 03:30 that day. In the hour repeated by a fall-back change a rule with a
+  fixed `Hour` fires once, at the first pass; a rule whose `Hour` is a wildcard (`EveryMinute()`,
+  `EveryHour(10)`) keeps firing through the second pass, as cron does.
 - Calendar mode scans forward second by second and gives up after 4 years, returning `null`. A rule that
   can never match (e.g. `Month = 2, DayOfMonth = 30`) therefore returns `null` rather than hanging.
 - `HasValue == false` returns `null`.
@@ -230,10 +237,21 @@ are not supported** and make `TryParse` return `false`:
 Schedule.TryParse("*/5 * * * *", out _);   // false — use Schedule.EveryMinutes(5)
 ```
 
-`ScheduleTypeConverter` (used by model binding and configuration) converts from `byte[]` and from a cron
-string, and converts to `byte[]` or to `ToString()`. Note the asymmetry: `ConvertTo(string)` produces the
-human-readable form (`"Hour=15, Minute=0, Second=0"`), which `ConvertFrom` cannot read back. Round-trip
-through `byte[]`.
+`ScheduleTypeConverter` (used by model binding and configuration) converts to and from `byte[]` and
+`string`, and the string form round-trips: `ConvertTo(string)` writes a 6-field cron string when cron can
+express the schedule, and base64 of the 20 bytes (what JSON writes) when it cannot — interval, `IsNow`,
+`MaxExecutions`, last day of month. `ConvertFrom` reads a 5- or 6-field cron string or that base64, maps
+blank to `Schedule.Empty`, and throws `FormatException` for anything else:
+
+```csharp
+var converter = TypeDescriptor.GetConverter(typeof(Schedule));
+converter.ConvertToInvariantString(Schedule.EveryDay(15, 0));     // "0 0 15 * * *"
+converter.ConvertToInvariantString(Schedule.EveryMinutes(5));     // "AQBe0LIAAAAAgICAgICAAAAAAAA=" (base64)
+converter.ConvertFromInvariantString("0 15 * * *");               // == Schedule.EveryDay(15, 0)
+```
+
+`ToString()` is still the human-readable form (`"Hour=15, Minute=0, Second=0"`); it is for display and
+is not parsed back. Before 10.0.0-preview.30 the converter wrote `ToString()`.
 
 ## Comparison with cron
 
