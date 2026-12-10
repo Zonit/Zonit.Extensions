@@ -170,6 +170,9 @@ receiving fixes there. Every package in this repository moves together.
   three regexes, a lower-casing and a trim, each allocating a string. Slugs are byte-identical: a test
   runs the old pipeline side by side on a corpus (Polish diacritics, other scripts, emoji, titles past
   `MaxLength` = 200) and on every BMP character between two words.
+- `Asset.MimeType` validates and splits with span scans instead of `Split`: `IsImage`/`IsVideo`/`IsAudio`/
+  `IsText` no longer allocate, and `TryCreate` (and so the implicit `string` conversion and `TryParse`)
+  no longer throws and catches an exception for every invalid value. Same results and error messages.
 
 ### Website
 

@@ -92,28 +92,52 @@ public readonly partial struct Asset
         /// <summary>
         /// Gets the primary type (e.g., "image" from "image/png").
         /// </summary>
-        public string Type => HasValue && _value!.Contains('/')
-            ? _value.Split('/')[0]
-            : string.Empty;
+        public string Type => TypeSpan.ToString();
 
         /// <summary>
         /// Gets the subtype (e.g., "png" from "image/png").
         /// </summary>
-        public string Subtype => HasValue && _value!.Contains('/')
-            ? _value.Split('/')[1].Split(';')[0].Trim()
-            : string.Empty;
+        public string Subtype
+        {
+            get
+            {
+                if (!HasValue)
+                    return string.Empty;
+
+                var slash = _value!.IndexOf('/');
+                if (slash < 0)
+                    return string.Empty;
+
+                var subtype = SubtypeSegment(_value, slash);
+                var semicolon = subtype.IndexOf(';');
+                return (semicolon < 0 ? subtype : subtype[..semicolon]).Trim().ToString();
+            }
+        }
+
+        // The part before the first '/', without allocating it: what Split('/')[0] returned, and what
+        // the Is* checks below compare.
+        private ReadOnlySpan<char> TypeSpan
+            => HasValue && _value!.IndexOf('/') is var slash and >= 0 ? _value.AsSpan(0, slash) : default;
+
+        /// <summary>The part between the first '/' and the next one (or the end): <c>Split('/')[1]</c>.</summary>
+        private static ReadOnlySpan<char> SubtypeSegment(string value, int slash)
+        {
+            var rest = value.AsSpan(slash + 1);
+            var next = rest.IndexOf('/');
+            return next < 0 ? rest : rest[..next];
+        }
 
         /// <summary>Checks if this is an image MIME type.</summary>
-        public bool IsImage => Type.Equals("image", StringComparison.OrdinalIgnoreCase);
+        public bool IsImage => TypeSpan.Equals("image", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Checks if this is a video MIME type.</summary>
-        public bool IsVideo => Type.Equals("video", StringComparison.OrdinalIgnoreCase);
+        public bool IsVideo => TypeSpan.Equals("video", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Checks if this is an audio MIME type.</summary>
-        public bool IsAudio => Type.Equals("audio", StringComparison.OrdinalIgnoreCase);
+        public bool IsAudio => TypeSpan.Equals("audio", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Checks if this is a text MIME type.</summary>
-        public bool IsText => Type.Equals("text", StringComparison.OrdinalIgnoreCase);
+        public bool IsText => TypeSpan.Equals("text", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Checks if this is a document (PDF, DOC, DOCX, etc.).</summary>
         public bool IsDocument => Value switch
@@ -191,19 +215,42 @@ public readonly partial struct Asset
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(value, nameof(value));
 
+            _value = Normalize(value, out var error) ?? throw new ArgumentException(error, nameof(value));
+        }
+
+        // For a value Normalize has already accepted.
+        private MimeType(string normalizedValue, bool _) => _value = normalizedValue;
+
+        /// <summary>
+        /// The trimmed, lower-cased MIME type, or <see langword="null"/> with the reason in
+        /// <paramref name="error"/>. Shared by the constructor, which throws the reason, and
+        /// <see cref="TryCreate"/>, which no longer has to catch it.
+        /// </summary>
+        private static string? Normalize(string value, out string? error)
+        {
             var normalizedValue = value.Trim().ToLowerInvariant();
 
             if (normalizedValue.Length > MaxLength)
-                throw new ArgumentException($"MIME type cannot exceed {MaxLength} characters.", nameof(value));
+            {
+                error = $"MIME type cannot exceed {MaxLength} characters.";
+                return null;
+            }
 
-            if (!normalizedValue.Contains('/'))
-                throw new ArgumentException("MIME type must contain '/' separator (e.g., 'image/png').", nameof(value));
+            var slash = normalizedValue.IndexOf('/');
+            if (slash < 0)
+            {
+                error = "MIME type must contain '/' separator (e.g., 'image/png').";
+                return null;
+            }
 
-            var parts = normalizedValue.Split('/');
-            if (parts.Length < 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
-                throw new ArgumentException("MIME type must have format 'type/subtype'.", nameof(value));
+            if (normalizedValue.AsSpan(0, slash).IsWhiteSpace() || SubtypeSegment(normalizedValue, slash).IsWhiteSpace())
+            {
+                error = "MIME type must have format 'type/subtype'.";
+                return null;
+            }
 
-            _value = normalizedValue;
+            error = null;
+            return normalizedValue;
         }
 
         /// <summary>
@@ -314,16 +361,14 @@ public readonly partial struct Asset
                 return false;
             }
 
-            try
+            if (Normalize(value, out _) is { } normalized)
             {
-                mimeType = new MimeType(value);
+                mimeType = new MimeType(normalized, true);
                 return true;
             }
-            catch (ArgumentException)
-            {
-                mimeType = Empty;
-                return false;
-            }
+
+            mimeType = Empty;
+            return false;
         }
 
         public static MimeType Parse(string s, IFormatProvider? provider)
