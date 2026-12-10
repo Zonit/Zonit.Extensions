@@ -1,6 +1,7 @@
 ﻿using Diacritics.Extensions;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Zonit.Extensions.Converters;
@@ -8,16 +9,26 @@ using Zonit.Extensions.Converters;
 namespace Zonit.Extensions;
 
 /// <summary>
-/// Represents a URL-friendly slug generated from text.
+/// A URL slug <b>generated</b> from text — a title, a name: accents folded, lower-cased, words joined
+/// by single hyphens, at most <see cref="MaxLength"/> characters (<c>"Zażółć gęślą!"</c> →
+/// <c>"zazolc-gesla"</c>). For building an address; for a key that must match exactly, use
+/// <see cref="Slug"/>.
 /// </summary>
 /// <remarks>
-/// This is a DDD value object designed for:
-/// <list type="bullet">
-///   <item>Entity Framework Core (value object mapping)</item>
-///   <item>Blazor form validation (via TypeConverter)</item>
-///   <item>JSON serialization (via JsonConverter)</item>
-///   <item>Model binding in ASP.NET Core</item>
-/// </list>
+/// <para><b>Transforms, never validates.</b> The constructors, the implicit conversion,
+/// <see cref="TryCreate"/>, JSON and model binding all rewrite what they are given: <c>"Gold"</c>
+/// becomes <c>"gold"</c>, punctuation is dropped, text longer than <see cref="MaxLength"/> is cut at the
+/// last hyphen that fits. Only text from which no letter or digit survives (<c>"!!!"</c>,
+/// <c>"日本語"</c>) yields <see cref="Empty"/>, and <see cref="TryCreate"/> reports it as
+/// <see langword="false"/>.</para>
+/// <para><b>UrlSlug or <see cref="Slug"/>.</b> Use <see cref="UrlSlug"/> to make the address of a page
+/// from its title. Use <see cref="Slug"/> for a value that is stored and compared as it stands — a key,
+/// a reference to another module's key, a route value you look up: <see cref="Slug"/> validates and
+/// never transforms, so <c>"Gold"</c> is an error instead of a silent match for <c>"gold"</c>.
+/// <see cref="Slug.FromText"/> runs this type's transliteration when such a key has to be created.</para>
+/// <para><b>Uniqueness is the caller's job.</b> Two titles can produce the same slug. The
+/// <see cref="UrlSlug(string, Func{string, List{string}})"/> constructor appends <c>-1</c>,
+/// <c>-2</c>, … against the slugs you pass it; keep a unique index in the store as the final guard.</para>
 /// </remarks>
 [TypeConverter(typeof(ValueObjectTypeConverter<UrlSlug>))]
 [JsonConverter(typeof(UrlSlugJsonConverter))]
@@ -27,6 +38,13 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     /// Empty UrlSlug instance. Equivalent to default(UrlSlug).
     /// </summary>
     public static readonly UrlSlug Empty = default;
+
+    /// <summary>
+    /// Longest slug, in characters (all ASCII, so also bytes) — the same as <see cref="Slug.MaxLength"/>,
+    /// so every <see cref="UrlSlug"/> converts to a <see cref="Slug"/>. Longer text is cut at the last
+    /// hyphen that fits (a single longer word is cut hard); a uniqueness suffix stays within it too.
+    /// </summary>
+    public const int MaxLength = Slug.MaxLength;
 
     private readonly string? _value;
 
@@ -45,7 +63,9 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     public bool HasValue => !string.IsNullOrWhiteSpace(_value);
 
     /// <summary>
-    /// Creates a new slug based on the specified text.
+    /// Generates a slug from <paramref name="value"/>. Never fails for non-null input: when no letter
+    /// or digit survives (<c>"!!!"</c>) the result is <see cref="Empty"/> — use <see cref="TryCreate"/>
+    /// to have that reported.
     /// </summary>
     /// <param name="value">Text to transform into a slug.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
@@ -53,33 +73,39 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     {
         ArgumentNullException.ThrowIfNull(value, nameof(value));
 
-        string result = value.Trim().RemoveDiacritics();
-        result = UrlSlugRegexes.NonAlphanumericRegex().Replace(result, "");
-        result = UrlSlugRegexes.WhitespaceRegex().Replace(result, "-");
-        result = UrlSlugRegexes.MultipleHyphensRegex().Replace(result, "-"); // Remove excessive hyphens
-        _value = result.ToLowerInvariant().Trim('-');
+        var generated = Generate(value);
+        _value = generated.Length == 0 ? null : generated;
     }
 
     /// <summary>
-    /// Creates a new unique slug based on the specified text, considering existing slugs.
+    /// Generates a slug from <paramref name="value"/> and makes it unique against the slugs
+    /// <paramref name="getExistingUrls"/> returns, by appending <c>-1</c>, <c>-2</c>, … The suffixed slug
+    /// stays within <see cref="MaxLength"/>: when it would not fit, the base is cut at a hyphen first.
     /// </summary>
     /// <param name="value">Text to transform into a slug.</param>
-    /// <param name="getExistingUrls">Function returning a list of existing slugs.</param>
+    /// <param name="getExistingUrls">Given a base slug, returns the existing slugs that start with it.
+    /// Called with the generated slug; called again with a shorter base only when a suffix forces the
+    /// base to be cut; not called when nothing survives (the result is then <see cref="Empty"/>).</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> or <paramref name="getExistingUrls"/> is null.</exception>
     public UrlSlug(string value, Func<string, List<string>> getExistingUrls)
     {
         ArgumentNullException.ThrowIfNull(value, nameof(value));
         ArgumentNullException.ThrowIfNull(getExistingUrls, nameof(getExistingUrls));
 
-        string baseSlug = CreateSlug(value);
-        _value = EnsureUniqueSlug(baseSlug, getExistingUrls);
+        var unique = EnsureUniqueSlug(Generate(value), getExistingUrls);
+        _value = unique.Length == 0 ? null : unique;
     }
 
     /// <summary>
-    /// Creates a basic slug from text. Also what <see cref="Slug.FromText"/> runs, so the two
-    /// transliterate identically.
+    /// The full generation: transliteration, then cut to <see cref="MaxLength"/>. Also what
+    /// <see cref="Slug.FromText"/> runs, so the two produce the same slug.
     /// </summary>
-    internal static string CreateSlug(string value)
+    internal static string Generate(string value) => Shorten(CreateSlug(value), MaxLength);
+
+    /// <summary>
+    /// Transliterates text into slug form, without a length limit.
+    /// </summary>
+    private static string CreateSlug(string value)
     {
         string result = value.Trim().RemoveDiacritics();
         result = UrlSlugRegexes.NonAlphanumericRegex().Replace(result, "");
@@ -89,10 +115,33 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     }
 
     /// <summary>
+    /// Cuts a slug to <paramref name="maxLength"/> at the last hyphen that fits; a single word longer
+    /// than that is cut hard. The input is already in slug form (no leading, trailing or doubled hyphen).
+    /// </summary>
+    private static string Shorten(string slug, int maxLength)
+    {
+        if (slug.Length <= maxLength)
+            return slug;
+
+        // A hyphen right after the cut means the cut already falls between words.
+        if (slug[maxLength] == '-')
+            return slug[..maxLength];
+
+        var head = slug.AsSpan(0, maxLength);
+        var hyphen = head.LastIndexOf('-');
+        return hyphen > 0 ? new string(head[..hyphen]) : new string(head);
+    }
+
+    /// <summary>
     /// Ensures uniqueness of the slug in the context of existing slugs.
     /// </summary>
     private static string EnsureUniqueSlug(string baseSlug, Func<string, List<string>> getExistingUrls)
     {
+        // Nothing survived: there is no address to make unique, and asking the store for the slugs
+        // that start with "" would fetch all of them.
+        if (baseSlug.Length == 0)
+            return baseSlug;
+
         var existingUrls = getExistingUrls(baseSlug);
 
         if (existingUrls.Count == 0 || !existingUrls.Contains(baseSlug))
@@ -100,16 +149,24 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
             return baseSlug;
         }
 
-        int suffix = 1;
-        string uniqueSlug;
+        var queriedBase = baseSlug;
 
-        do
+        for (var suffix = 1; ; suffix++)
         {
-            uniqueSlug = $"{baseSlug}-{suffix}";
-            suffix++;
-        } while (existingUrls.Contains(uniqueSlug));
+            var tail = "-" + suffix.ToString(CultureInfo.InvariantCulture);
+            var head = Shorten(baseSlug, MaxLength - tail.Length);
 
-        return uniqueSlug;
+            if (!string.Equals(head, queriedBase, StringComparison.Ordinal))
+            {
+                // The suffix forced a shorter base, which has its own taken slugs.
+                existingUrls = getExistingUrls(head);
+                queriedBase = head;
+            }
+
+            var uniqueSlug = head + tail;
+            if (!existingUrls.Contains(uniqueSlug))
+                return uniqueSlug;
+        }
     }
 
     /// <summary>
@@ -118,7 +175,8 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     public static implicit operator string(UrlSlug slug) => slug.Value;
 
     /// <summary>
-    /// Converts string to UrlSlug. Returns Empty for null/whitespace.
+    /// Generates a UrlSlug from text. Never throws: <see cref="Empty"/> for null, whitespace, or text
+    /// from which nothing survives.
     /// </summary>
     public static implicit operator UrlSlug(string? value)
     {
@@ -177,16 +235,18 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     public override string ToString() => Value;
 
     /// <summary>
-    /// Creates a slug from the specified text.
+    /// Generates a slug from the specified text, like the constructor.
     /// </summary>
     public static UrlSlug Create(string value) => new(value);
 
     /// <summary>
-    /// Tries to create a slug from the specified text.
+    /// Generates a slug from the specified text, reporting whether one could be made.
     /// </summary>
     /// <param name="value">Text to transform into a slug.</param>
-    /// <param name="slug">Created slug or default if value is invalid.</param>
-    /// <returns>True if slug was created, false otherwise.</returns>
+    /// <param name="slug">The generated slug, or <see cref="Empty"/>.</param>
+    /// <returns><see langword="false"/> for null or blank text and for text from which no letter or
+    /// digit survives (<c>"!!!"</c>); otherwise <see langword="true"/>, with a non-empty
+    /// <paramref name="slug"/>.</returns>
     public static bool TryCreate(string? value, out UrlSlug slug)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -196,6 +256,12 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
         }
 
         slug = new UrlSlug(value);
+        if (!slug.HasValue)
+        {
+            slug = Empty;
+            return false;
+        }
+
         return true;
     }
 
@@ -205,7 +271,7 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     /// <param name="s">The string to parse.</param>
     /// <param name="provider">Format provider (not used).</param>
     /// <returns>Parsed UrlSlug.</returns>
-    /// <exception cref="FormatException">Thrown when parsing fails.</exception>
+    /// <exception cref="FormatException">No slug can be generated from <paramref name="s"/>.</exception>
     public static UrlSlug Parse(string s, IFormatProvider? provider)
     {
         if (TryParse(s, provider, out var result))

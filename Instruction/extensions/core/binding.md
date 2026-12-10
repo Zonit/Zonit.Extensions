@@ -42,7 +42,7 @@ builds its error message from them.
 | `Culture` | — | — | `Culture is invalid.` |
 | `Percent` | — | — | `Percent is required.` (blank) / `Percent is invalid.` |
 | `Content` | — | — | `Content is required.` (blank only) |
-| `UrlSlug` | — | — | **never fails** |
+| `UrlSlug` | — | 120 | `UrlSlug is required.` (blank) / `UrlSlug is invalid.` (nothing survives, `"!!!"`); longer text is cut, not rejected |
 | `Url` | — | — | **never fails** |
 
 The message ladder is: blank → `"X is required."`; **both** constants present and the trimmed length out
@@ -63,12 +63,13 @@ field, so a cleared VAT field is "no rate", never a silent 0 %.
 
 ### 2. Converters that can never fail
 
-`UrlSlug`, `Url` and `Content` accept effectively any non-blank string, so conversion never produces an
-error and the model silently holds a useless value (for a slug that must be valid as typed, bind `Slug`,
-which rejects instead of rewriting):
+`Url` and `Content` accept effectively any non-blank string, so conversion never produces an
+error and the model silently holds a useless value. `UrlSlug` rewrites instead of rejecting — it fails
+only when nothing survives (`"!!!"`, since 10.0.0-preview.30) — so `"Gold"` binds as `"gold"`; for a
+slug that must be valid as typed, bind `Slug`, which rejects instead of rewriting:
 
 ```csharp
-UrlSlug.TryCreate("!!!", out var slug);   // true, but slug.HasValue is false
+UrlSlug.TryCreate("!!!", out var slug);   // false (true before 10.0.0-preview.30)
 Url u = "total nonsense";                 // HasValue true, IsAbsolute false
 ```
 

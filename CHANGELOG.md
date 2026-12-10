@@ -114,6 +114,17 @@ Value-object fixes in `Zonit.Extensions`.
   reserved device name (`CON.txt` → `_CON.txt`) instead of throwing, as its docs promised.
   `Asset.FromStorageBytes` sanitizes a stored name that is no longer valid instead of throwing, so rows
   written by earlier versions still load.
+- **`UrlSlug.TryCreate("!!!")` returned `true`, and `UrlSlug` had no length limit.** `TryCreate` (and so
+  `TryParse`, `Parse` and model binding) succeeded for any non-blank text, even when nothing survived the
+  transliteration and the result was `Empty`; it now returns `false` (`Parse` throws `FormatException`,
+  binding reports `UrlSlug is invalid.`). The constructor and the implicit conversion still never throw
+  and give `UrlSlug.Empty`. New `UrlSlug.MaxLength` (120, equal to `Slug.MaxLength`): generated slugs
+  are cut at the last hyphen that fits, as `Slug.FromText` already did, and the uniqueness constructor
+  shortens the base so `-1`, `-2`, … stay within the limit (asking its callback again for the shorter
+  base). So `(Slug)urlSlug` no longer throws. A slug longer than 120 characters stored by an earlier
+  version reads back cut. The XML docs and guides of `Slug` and `UrlSlug` now say when to use which:
+  `Slug` validates an exact stored key and never transforms; `UrlSlug` generates an address from a
+  title, and uniqueness is the caller's.
 
 ## 10.0.0-preview.29 — 2026-12-10
 

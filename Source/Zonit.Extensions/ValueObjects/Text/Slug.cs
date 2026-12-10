@@ -17,6 +17,10 @@ namespace Zonit.Extensions;
 /// <c>"złoto"</c> are rejected, not repaired. That is the difference from <see cref="UrlSlug"/>, which
 /// rewrites any text into a slug — right for building an address from a title, wrong for a stored
 /// reference to another module's key, where a silently rewritten value would look like a match.</para>
+/// <para><b>Slug or UrlSlug.</b> Use <see cref="Slug"/> for a value stored and compared exactly as it
+/// stands — a key, a reference to a key another module owns, a route value you look up. Use
+/// <see cref="UrlSlug"/> to generate the address of a page from its title; it transforms whatever it is
+/// given, and making the result unique is the caller's job.</para>
 /// <para>To generate one from free text, use <see cref="FromText"/>: UrlSlug's transliteration, then
 /// this type's rules.</para>
 /// <para>Checked with a character loop, not a regular expression.</para>
@@ -135,7 +139,7 @@ public readonly struct Slug : IEquatable<Slug>, IComparable<Slug>, IParsable<Slu
         if (string.IsNullOrWhiteSpace(text))
             return false;
 
-        var generated = Shorten(UrlSlug.CreateSlug(text));
+        var generated = UrlSlug.Generate(text);
         if (!IsSlug(generated))
             return false;
 
@@ -224,10 +228,10 @@ public readonly struct Slug : IEquatable<Slug>, IComparable<Slug>, IParsable<Slu
     public static implicit operator string(Slug slug) => slug.Value;
 
     /// <summary>
-    /// Takes a <see cref="UrlSlug"/>'s value as a slug. A UrlSlug's value is always in slug form, so
-    /// this only fails on length. <see cref="UrlSlug.Empty"/> becomes <see cref="Empty"/>.
+    /// Takes a <see cref="UrlSlug"/>'s value as a slug. A UrlSlug's value is always in slug form and at
+    /// most <see cref="UrlSlug.MaxLength"/> (= <see cref="MaxLength"/>) characters, so this does not fail.
+    /// <see cref="UrlSlug.Empty"/> becomes <see cref="Empty"/>.
     /// </summary>
-    /// <exception cref="ArgumentException">The UrlSlug is longer than <see cref="MaxLength"/>.</exception>
     public static explicit operator Slug(UrlSlug slug) => slug.HasValue ? new Slug(slug.Value) : Empty;
 
     /// <summary>
@@ -281,23 +285,6 @@ public readonly struct Slug : IEquatable<Slug>, IComparable<Slug>, IParsable<Slu
 
         return $"'{value}' is not a slug: use lower-case ASCII letters and digits joined by single hyphens " +
                "(\"brent-crude\"), with nothing to trim. Slug.FromText generates one from free text.";
-    }
-
-    /// <summary>
-    /// Cuts generated text to <see cref="MaxLength"/>, at the last hyphen that fits when there is one.
-    /// </summary>
-    private static string Shorten(string generated)
-    {
-        if (generated.Length <= MaxLength)
-            return generated;
-
-        // A hyphen right after the cut means the cut already falls between words.
-        if (generated[MaxLength] == '-')
-            return generated[..MaxLength];
-
-        var head = generated.AsSpan(0, MaxLength);
-        var hyphen = head.LastIndexOf('-');
-        return hyphen > 0 ? new string(head[..hyphen]) : new string(head);
     }
 }
 

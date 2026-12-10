@@ -174,8 +174,9 @@ are supported too.
 Two conventions worth knowing:
 
 - **`Counter="0"` means "use the value object's `MaxLength`."** It is rewritten to `60`/`160` for
-  `Title`/`Description`. For the other four there is no `MaxLength`, so `0` keeps MudBlazor's own
-  meaning: show the current character count with no target.
+  `Title`/`Description`. For the other four `0` keeps MudBlazor's own meaning: show the current
+  character count with no target. (`UrlSlug` has a `MaxLength` since 10.0.0-preview.30, but it cuts
+  generated text rather than rejecting input, so there is nothing to type against.)
 - **`MaxLength` is set to VO max + 1 on purpose.** The browser stops the user one character *past*
   the limit so the value object throws and the error message actually appears. If it were set to
   the exact max the input would just refuse the keystroke and the user would get no explanation.
