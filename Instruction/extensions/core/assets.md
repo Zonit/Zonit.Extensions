@@ -244,13 +244,21 @@ payload over `Asset.MaxSize` throw `JsonException` (a 400 in ASP.NET Core).
 
 ### Nested types
 
-`Asset.FileName` — 255 characters max (`Asset.FileName.MaxLength`), rejects `< > : " / \ | ? *` and NUL,
-and rejects Windows reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`).
+`Asset.FileName` — 255 characters max (`Asset.FileName.MaxLength`), rejects `< > : " / \ | ? *`, every
+control character (NUL, tab, CR/LF, DEL, C1 — they forge log lines and `Content-Disposition` headers),
+a name made only of dots (`.`, `..` — path segments, not file names), and Windows reserved names
+(`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`). Dots inside a name (`a..b.txt`,
+`.gitignore`) are fine. Control characters and dots-only names were accepted before 10.0.0-preview.30;
+a name stored then is sanitized when `FromStorageBytes` reads it, so old rows still load.
 
 ```csharp
 Asset.FileName.TryCreate("a/b.txt", out _);   // false
 Asset.FileName.TryCreate("CON.txt", out _);   // false
+Asset.FileName.TryCreate("..", out _);        // false
+Asset.FileName.TryCreate("a\tb.txt", out _);  // false
 Asset.FileName.Sanitize("a/b:c.txt").Value;   // "a_b_c.txt" — never throws
+Asset.FileName.Sanitize("..").Value;          // "file"
+Asset.FileName.Sanitize("CON.txt").Value;     // "_CON.txt"
 new Asset.FileName("report", "pdf");          // "report.pdf"
 name.WithExtension("png"); name.WithSuffix("-v2"); name.MakeUnique(existingNames);
 ```

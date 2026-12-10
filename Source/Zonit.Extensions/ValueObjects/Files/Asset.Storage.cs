@@ -143,6 +143,14 @@ public readonly partial struct Asset
     }
 
     /// <summary>
+    /// A file name read back from storage: kept when it is still valid, sanitized otherwise, so a
+    /// name stored before a <see cref="FileName"/> rule tightened (control characters, <c>".."</c>)
+    /// never makes a row unreadable.
+    /// </summary>
+    private static FileName StoredFileName(string? name)
+        => FileName.TryCreate(name, out var fileName) ? fileName : FileName.Sanitize(name ?? string.Empty);
+
+    /// <summary>
     /// True when <paramref name="bytes"/> starts like a legacy blob: a positive header length that
     /// fits, a JSON object starting at offset 4 and ending where that length says.
     /// </summary>
@@ -193,7 +201,7 @@ public readonly partial struct Asset
         offset += 2;
         if (bytes.Length < offset + nameLength)
             return Empty;
-        var originalName = new FileName(Encoding.UTF8.GetString(bytes, offset, nameLength));
+        var originalName = StoredFileName(Encoding.UTF8.GetString(bytes, offset, nameLength));
         offset += nameLength;
 
         // Sha256 (44 bytes)
@@ -250,7 +258,7 @@ public readonly partial struct Asset
             var signature = Enum.TryParse<SignatureType>(headerV3.Signature, out var sig) ? sig : SignatureType.Unknown;
             return new Asset(
                 data: data,
-                originalName: new FileName(headerV3.OriginalName),
+                originalName: StoredFileName(headerV3.OriginalName),
                 mimeType: new MimeType(headerV3.MimeType),
                 signature: signature,
                 id: headerV3.Id,
@@ -267,7 +275,7 @@ public readonly partial struct Asset
             // V2 headers predate the signature; the hashes are recomputed with it.
             return new Asset(
                 data: data,
-                originalName: new FileName(headerV2.OriginalName),
+                originalName: StoredFileName(headerV2.OriginalName),
                 legacyMimeType: new MimeType(headerV2.MimeType),
                 id: headerV2.Id,
                 createdAt: headerV2.CreatedAt
@@ -276,11 +284,12 @@ public readonly partial struct Asset
 
         // Try V1 legacy format
         var legacyHeader = JsonSerializer.Deserialize(headerJson, AssetStorageJsonContext.Default.AssetStorageHeaderV1);
-        if (legacyHeader is not null)
+        // V1 always wrote both fields; a header with neither is not a V1 header (see FromStorageBytes).
+        if (legacyHeader is { Name: not null, MimeType: not null })
         {
             return new Asset(
                 data: data,
-                originalName: new FileName(legacyHeader.Name),
+                originalName: StoredFileName(legacyHeader.Name),
                 legacyMimeType: new MimeType(legacyHeader.MimeType),
                 id: Guid.NewGuid(),
                 createdAt: DateTime.UtcNow

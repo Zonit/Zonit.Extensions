@@ -66,6 +66,8 @@ public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>
     /// id (<c>"Central European Standard Time"</c>, 30 chars), with headroom for any
     /// future additions. Used by EF Core / model-binding layers to size the storage column.
     /// </summary>
+    /// <remarks>Enforced: longer input (after trimming) is rejected by the constructor and
+    /// <see cref="TryCreate"/> before any lookup, so a stored value always fits the column.</remarks>
     public const int MaxLength = 64;
 
     /// <summary>Local time zone of the current machine. Resolved at access; not cached
@@ -136,12 +138,15 @@ public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>
     ///   <item>Fixed offset — <c>"UTC"</c>, <c>"UTC+2"</c>, <c>"UTC-05:00"</c>, <c>"+02:30"</c>, <c>"-5"</c></item>
     /// </list>
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="value"/> is null/whitespace
-    /// or not a recognisable time-zone identifier.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is null/whitespace, longer than
+    /// <see cref="MaxLength"/>, or not a recognisable time-zone identifier.</exception>
     public Zone(string value)
     {
         if (string.IsNullOrWhiteSpace(value))
             throw new ArgumentException("Time zone value must not be empty.", nameof(value));
+
+        if (value.AsSpan().Trim().Length > MaxLength)
+            throw new ArgumentException($"Time zone value cannot exceed {MaxLength} characters.", nameof(value));
 
         if (!TryCreate(value, out var parsed))
             throw new ArgumentException($"'{value}' is not a recognised time zone identifier or offset.", nameof(value));
@@ -286,6 +291,14 @@ public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>
 
         var trimmed = value.Trim();
 
+        // 0. Length first: MaxLength sizes the storage column, and a megabyte of text has no
+        //    business reaching the offset parser or the OS time-zone lookup.
+        if (trimmed.Length > MaxLength)
+        {
+            timeZone = Empty;
+            return false;
+        }
+
         // 1. Bare "UTC" / "GMT" → zero-offset zone.
         if (trimmed.Equals("UTC", StringComparison.OrdinalIgnoreCase)
             || trimmed.Equals("GMT", StringComparison.OrdinalIgnoreCase))
@@ -307,6 +320,13 @@ public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>
         try
         {
             var info = BclTimeZoneInfo.FindSystemTimeZoneById(trimmed);
+            if (info.Id.Length > MaxLength)
+            {
+                // The id that would be stored is the system's, not the input; it must fit too.
+                timeZone = Empty;
+                return false;
+            }
+
             timeZone = new Zone(info.Id, isFixedOffset: false);
             return true;
         }

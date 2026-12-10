@@ -216,6 +216,16 @@ Value-object fixes in `Zonit.Extensions`.
   token per `*`, and a trailing `*` also matches none: `orders.*` covers `orders` and `orders.read` but
   not `orders.read.all`, and `*` covers only single-token permissions. The doc now says so, with
   examples; the matching is unchanged.
+- **`Zone.MaxLength` was not enforced; `Asset.FileName` accepted `..` and control characters.**
+  `Zone.MaxLength` (64) is the documented column size, but the constructor and `TryCreate` accepted any
+  length (an offset padded with zeros parsed fine). Input longer than 64 characters after trimming is
+  now rejected before any lookup — `ArgumentException` from the constructor, `false` from `TryCreate`.
+  `Asset.FileName` now rejects a name made only of dots (`.`, `..`) and every control character (tab,
+  CR/LF, ESC, DEL, C1), which forge log lines and `Content-Disposition` headers. `FileName.Sanitize`
+  replaces control characters with `_`, turns a dots-only name into `file`, and now prefixes a
+  reserved device name (`CON.txt` → `_CON.txt`) instead of throwing, as its docs promised.
+  `Asset.FromStorageBytes` sanitizes a stored name that is no longer valid instead of throwing, so rows
+  written by earlier versions still load.
 
 ## 10.0.0-preview.29 — 2026-12-10
 
