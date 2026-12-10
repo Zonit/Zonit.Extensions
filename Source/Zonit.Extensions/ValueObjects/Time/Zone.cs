@@ -106,20 +106,11 @@ public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>, ISpanParsable<Z
         _isFixedOffset = isFixedOffset;
 
         // For named zones we resolve the base offset eagerly so that .Offset is cheap.
-        // Failures here would have already been caught by the public constructor; this
-        // private path is only invoked with values that successfully resolved.
-        try
-        {
-            _offset = BclTimeZoneInfo.FindSystemTimeZoneById(id).BaseUtcOffset;
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            _offset = TimeSpan.Zero;
-        }
-        catch (InvalidTimeZoneException)
-        {
-            _offset = TimeSpan.Zero;
-        }
+        // This private path is only invoked with ids that already resolved; Zero is a
+        // fallback for a zone that disappeared from the system since.
+        _offset = BclTimeZoneInfo.TryFindSystemTimeZoneById(id, out var info)
+            ? info.BaseUtcOffset
+            : TimeSpan.Zero;
     }
 
     /// <summary>Private constructor used by the fixed-offset factory path.</summary>
@@ -317,29 +308,17 @@ public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>, ISpanParsable<Z
         // 3. IANA / Windows id — final fallback. Both `Europe/Warsaw` and
         //    `Central European Standard Time` go through the same call; .NET 6+ resolves
         //    both on every platform.
-        try
+        //    TryFindSystemTimeZoneById reports an unknown id and corrupt zone data alike as false,
+        //    which is what the TimeZoneNotFoundException / InvalidTimeZoneException catches did.
+        if (!BclTimeZoneInfo.TryFindSystemTimeZoneById(trimmed, out var info)
+            || info.Id.Length > MaxLength) // the id that would be stored is the system's, not the input; it must fit too
         {
-            var info = BclTimeZoneInfo.FindSystemTimeZoneById(trimmed);
-            if (info.Id.Length > MaxLength)
-            {
-                // The id that would be stored is the system's, not the input; it must fit too.
-                timeZone = Empty;
-                return false;
-            }
+            timeZone = Empty;
+            return false;
+        }
 
-            timeZone = new Zone(info.Id, isFixedOffset: false);
-            return true;
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            timeZone = Empty;
-            return false;
-        }
-        catch (InvalidTimeZoneException)
-        {
-            timeZone = Empty;
-            return false;
-        }
+        timeZone = new Zone(info.Id, isFixedOffset: false);
+        return true;
     }
 
     /// <inheritdoc />

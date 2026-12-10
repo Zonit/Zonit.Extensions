@@ -138,6 +138,10 @@ receiving fixes there. Every package in this repository moves together.
   `IUnaryNegationOperators`, `IMultiplyOperators`, `IDivisionOperators`, `IComparisonOperators`,
   `IEqualityOperators` — e.g. `IDivisionOperators<FileSize, FileSize, double>`), so generic code over
   `T : IAdditionOperators<T, T, T>` accepts them. No operator was added or changed.
+- `Zone.TryCreate` (and the implicit conversion, JSON, binding) resolves a named zone with
+  `TimeZoneInfo.TryFindSystemTimeZoneById` instead of catching `TimeZoneNotFoundException` /
+  `InvalidTimeZoneException`, so an unknown id from a form or a feed no longer costs two first-chance
+  exceptions. Same results.
 
 ### Website
 

@@ -32,6 +32,27 @@ public class ZoneTests
         Assert.Equal(Zone.Empty, zone);
     }
 
+    [Theory]
+    [InlineData("Mars/Olympus_Mons")]
+    [InlineData("Europe/Warszawa")]
+    [InlineData("not a zone")]
+    public void An_unknown_zone_id_is_rejected_without_throwing(string id)
+    {
+        Assert.False(Zone.TryCreate(id, out var zone));
+        Assert.Equal(Zone.Empty, zone);
+        Assert.Equal(Zone.Empty, (Zone)id);
+        Assert.Throws<ArgumentException>(() => new Zone(id));
+    }
+
+    [Theory]
+    [InlineData("Europe/Warsaw")]
+    [InlineData("America/New_York")]
+    public void A_known_zone_id_resolves_with_its_base_offset(string id)
+    {
+        Assert.True(Zone.TryCreate(id, out var zone));
+        Assert.Equal(TimeZoneInfo.FindSystemTimeZoneById(id).BaseUtcOffset, zone.Offset);
+    }
+
     [Fact]
     public void An_offset_padded_past_MaxLength_is_rejected()
     {
