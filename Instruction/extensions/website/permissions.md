@@ -200,6 +200,10 @@ Behaviour: no cookie → `AuthenticateResult.NoResult()`; cookie present but the
 identity → `AuthenticateResult.Fail("Unauthorized")`; a `MapStaticAssets` endpoint that no
 authorization rule applies to → `NoResult()` **without calling `IAuthSource`** (below).
 
+The answer is cached per token for `SessionAuthenticationOptions.CacheDuration` (60 s; HybridCache,
+SHA-256 key, tag per user) — sign-out and role changes must call `IAuthSessionCache`. See "The
+session token cache" in `.zonit/extensions/auth/auth.md`.
+
 `IAuthSource` is resolved from the request scope only when a lookup actually happens — the handler
 no longer takes it in its constructor, so a static-asset request does not even construct your data
 adapter (and its `DbContext`).
@@ -232,7 +236,8 @@ What still authenticates an asset request:
 | host mounts **only** sub-Sites (`UseWebsite("/admin", …)` and no root mount) | `WebApplication` then adds its own `UseAuthentication()` in front of every branch, before any Site has routed — no endpoint is known yet, so the handler cannot tell an asset from a page |
 
 A host with a root mount (sub-mounts first, root last — the order `UseWebsite` enforces) has no
-framework-added authentication in front, and assets of every mount skip the lookup.
+framework-added authentication in front, and assets of every mount skip the lookup. In the
+sub-Sites-only case the token cache still keeps those lookups off the database after the first one.
 
 The rest of the flow per request:
 

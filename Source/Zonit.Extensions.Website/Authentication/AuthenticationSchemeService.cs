@@ -20,6 +20,10 @@ namespace Zonit.Extensions.Website.Authentication;
 ///
 /// <para>Requests for <c>MapStaticAssets</c> endpoints that no authorization rule applies to are
 /// left anonymous without a lookup — see <see cref="StaticAssetAuthentication"/>.</para>
+///
+/// <para>The answer is cached per token (hashed) for
+/// <see cref="SessionAuthenticationOptions.CacheDuration"/> — see <see cref="SessionIdentityCache"/>
+/// and <see cref="IAuthSessionCache"/> for invalidation.</para>
 /// </remarks>
 public sealed class AuthenticationSchemeService(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -42,8 +46,10 @@ public sealed class AuthenticationSchemeService(
         if (await StaticAssetAuthentication.IsAnonymousStaticAssetAsync(Context))
             return AuthenticateResult.NoResult();
 
-        var source = Context.RequestServices.GetRequiredService<IAuthSource>();
-        var identity = await source.GetByTokenAsync(sessionValue, Context.RequestAborted);
+        // Cached for SessionAuthenticationOptions.CacheDuration; IAuthSource is resolved from this
+        // request's scope only on a miss.
+        var identity = await Context.RequestServices.GetRequiredService<SessionIdentityCache>()
+            .GetAsync(sessionValue, Context.RequestServices, Context.RequestAborted);
         if (!identity.HasValue)
             return AuthenticateResult.Fail("Unauthorized");
 

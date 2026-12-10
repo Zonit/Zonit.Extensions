@@ -17,6 +17,12 @@ says exactly which, so you can choose your publish mode with the facts.
 If you need hydration, publish untrimmed — or re-enable reflective JSON (below) and accept the
 trim risk.
 
+The session token cache (11.0) is **not** in that list: it works under every publish mode.
+HybridCache's default serializer is reflection-based `JsonSerializer`, so the kernel registers its
+own `IHybridCacheSerializer<T>` for the cached type, built on `IdentityJsonConverter` reading and
+writing a `Utf8JsonReader` / `Utf8JsonWriter` directly. If you replace `HybridCache` with another
+implementation, it uses that implementation's serializer instead.
+
 ## What warns at your call site
 
 Build a consumer with `EnableTrimAnalyzer` / `EnableAotAnalyzer` on and exactly **two** members of

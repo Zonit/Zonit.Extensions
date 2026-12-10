@@ -17,14 +17,15 @@ dotnet add package Zonit.Extensions.Auth
 
 ## What `AddAuthExtension()` registers
 
-Four scoped services, all via `TryAdd`, so it is idempotent and every slot is overridable:
+Five services, all via `TryAdd`, so it is idempotent and every slot is overridable:
 
 | Service | Implementation | Role |
 |---|---|---|
-| `IAuthenticatedRepository` | internal `AuthenticatedRepository` | write side — `Initialize(identity)` |
-| `IAuthenticatedProvider` | internal `AuthenticatedService` | read side — `Current`, `IsAuthenticated`, `OnChange` |
-| `IAuthSource` | internal `NullAuthSource` | fallback: every token → `Identity.Empty` |
-| `IUserDirectory` | internal `NullAuthSource` | fallback: every lookup → `null` |
+| `IAuthenticatedRepository` | internal `AuthenticatedRepository` (scoped) | write side — `Initialize(identity)` |
+| `IAuthenticatedProvider` | internal `AuthenticatedService` (scoped) | read side — `Current`, `IsAuthenticated`, `OnChange` |
+| `IAuthSource` | internal `NullAuthSource` (scoped) | fallback: every token → `Identity.Empty` |
+| `IUserDirectory` | internal `NullAuthSource` (scoped) | fallback: every lookup → `null` |
+| `IAuthSessionCache` | `NullAuthSessionCache` (singleton) | no-op; `AddWebsite()` swaps in the session token cache |
 
 It registers **no** authentication scheme, **no** middleware, **no** authorization handlers and **no**
 policy provider. There is no `UseAuthExtension()`.
@@ -155,9 +156,16 @@ http.Response.Cookies.Append(AuthExtensions.SessionCookieName, token, new Cookie
     HttpOnly = true, IsEssential = true, Secure = http.Request.IsHttps,
 });
 
-// sign out: delete the cookie and revoke the token server-side
+// sign out: revoke the token server-side, tell the token cache, delete the cookie
+await db.RevokeSessionAsync(token, ct);
+await sessions.InvalidateTokenAsync(token, ct);          // IAuthSessionCache
 http.Response.Cookies.Delete(AuthExtensions.SessionCookieName);
 ```
+
+`Zonit.Extensions.Website` caches what a token resolves to (60 s by default), so **revoking the row is
+not enough**: call `IAuthSessionCache.InvalidateTokenAsync(token)` on sign-out and
+`InvalidateUserAsync(userId)` after a role/permission change, a disabled account or "sign out
+everywhere" — store first, cache second. Outside a web host the implementation is a no-op.
 
 Inside a live Blazor circuit the cookie write is not observed by the middleware — call
 `IAuthenticatedRepository.Initialize(identity)` to refresh `<AuthorizeView>`. Note that `Initialize`

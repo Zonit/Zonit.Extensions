@@ -36,6 +36,11 @@ public static class ServiceCollectionExtensions
         // services.AddScoped<IAuthSource, MyAuthSource>() and TryAdd skips this default.
         services.TryAddScoped<IAuthSource, NullAuthSource>();
         services.TryAddScoped<IUserDirectory, NullAuthSource>();
+
+        // Invalidation hooks for the session-token cache. Nothing is cached without
+        // Zonit.Extensions.Website, so the default is a no-op that AddWebsite() replaces —
+        // an auth plug-in can call it unconditionally, from a web host or a worker.
+        services.TryAddSingleton<IAuthSessionCache>(NullAuthSessionCache.Instance);
         return services;
     }
 }

@@ -31,6 +31,14 @@ receiving fixes there. Every package in this repository moves together.
 
 ### Website
 
+- Session tokens are cached: the `"Zonit"` scheme keeps what a token resolves to in HybridCache
+  (`Microsoft.Extensions.Caching.Hybrid` 11.1.0, registered only when the app has none) for 60 s,
+  configurable under `Auth:Session` (`CacheDuration`, `UnknownTokenCacheDuration` — unknown tokens
+  10 s, local only; `00:00:00` turns either off; hot-reloaded). Key = SHA-256 of the token, tag per
+  user. New `IAuthSessionCache` (`Zonit.Extensions.Auth`, no-op without Website) with
+  `InvalidateTokenAsync` / `InvalidateUserAsync` — **auth plug-ins must call it on sign-out and on
+  role/permission changes**, or the old answer lives until it expires. The cached value uses its own
+  `IHybridCacheSerializer<T>`, so it works in trimmed/AOT apps.
 - Static assets no longer call `IAuthSource`: the `"Zonit"` scheme returns `NoResult` without a
   lookup for `MapStaticAssets` endpoints that carry no authorization metadata and are not covered by
   a fallback policy. Every page, API and hook-served file still authenticates.

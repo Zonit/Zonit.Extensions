@@ -26,14 +26,15 @@ Everything web — the `"Zonit"` cookie scheme, `SessionMiddleware`, `[RequirePe
 
 ## What `AddAuthExtension()` actually registers
 
-Exactly four services, all `TryAdd`, all scoped. Verified by dumping the `IServiceCollection`:
+Exactly five services, all `TryAdd`. Verified by dumping the `IServiceCollection`:
 
-| Service | Implementation | Role |
-|---|---|---|
-| `IAuthenticatedRepository` | `AuthenticatedRepository` (internal) | write side — `Initialize(identity)` |
-| `IAuthenticatedProvider` | `AuthenticatedService` (internal) | read side — `Current`, `IsAuthenticated`, `OnChange` |
-| `IAuthSource` | `NullAuthSource` (internal) | fallback: every token → `Identity.Empty` |
-| `IUserDirectory` | `NullAuthSource` (internal) | fallback: every lookup → `null` |
+| Service | Implementation | Lifetime | Role |
+|---|---|---|---|
+| `IAuthenticatedRepository` | `AuthenticatedRepository` (internal) | scoped | write side — `Initialize(identity)` |
+| `IAuthenticatedProvider` | `AuthenticatedService` (internal) | scoped | read side — `Current`, `IsAuthenticated`, `OnChange` |
+| `IAuthSource` | `NullAuthSource` (internal) | scoped | fallback: every token → `Identity.Empty` |
+| `IUserDirectory` | `NullAuthSource` (internal) | scoped | fallback: every lookup → `null` |
+| `IAuthSessionCache` | `NullAuthSessionCache` | singleton | no-op; `AddWebsite()` replaces it with the token cache |
 
 It registers **no** authentication scheme, **no** middleware, **no** `IAuthorizationHandler`, **no**
 `IAuthorizationPolicyProvider`, and nothing Blazor. There is no `UseAuthExtension()` counterpart.
@@ -61,7 +62,7 @@ public interface IAuthSource
 
 | Member | Called by the framework? |
 |---|---|
-| `GetByTokenAsync` | **Yes** — at most once per HTTP request, from `AuthenticationSchemeService.HandleAuthenticateAsync` in `Zonit.Extensions.Website`, with the value of the `Session` cookie. Not called for static-asset requests (`MapStaticAssets` endpoints without authorization). Return `Identity.Empty` for unknown/expired tokens; the request is then anonymous. |
+| `GetByTokenAsync` | **Yes** — at most once per HTTP request, and only on a token-cache miss (60 s by default — see "The session token cache"), from `AuthenticationSchemeService.HandleAuthenticateAsync` in `Zonit.Extensions.Website`, with the value of the `Session` cookie. Not called for static-asset requests (`MapStaticAssets` endpoints without authorization). Return `Identity.Empty` for unknown/expired tokens; the request is then anonymous. |
 | `GetByIdAsync` | **No.** Nothing in Zonit calls it. It is a required member purely so your own profile/admin pages have a named contract. |
 
 `IUserDirectory` (one member, `GetByUserNameAsync`) is optional and likewise never called by Zonit.
@@ -242,6 +243,74 @@ public static IResult SignOut(HttpContext http)
 
 `AuthExtensions` is a class of **constants only** — despite the name it has no extension methods.
 
+### Tell the token cache when a session changes — `IAuthSessionCache`
+
+In a web host the `"Zonit"` scheme caches what a token resolves to (60 s by default, see the next
+section), so revoking a session row in your database is **not** enough on its own: the cached answer
+keeps the user signed in until it expires. Call `IAuthSessionCache` (namespace `Zonit.Extensions.Auth`)
+whenever what a token resolves to changes:
+
+| Event | Call |
+|---|---|
+| sign-out, session revoked, token rotated | `InvalidateTokenAsync(token)` |
+| role or permission granted/removed, user disabled/deleted, "sign out everywhere" | `InvalidateUserAsync(userId)` |
+| a token that starts resolving (pre-auth token upgraded after 2FA, row committed after the cookie was written) | `InvalidateTokenAsync(token)` — unknown answers are cached too |
+
+```csharp
+public static async Task<IResult> SignOut(HttpContext http, MyDb db, IAuthSessionCache sessions, CancellationToken ct)
+{
+    if (http.Request.Cookies[AuthExtensions.SessionCookieName] is { Length: > 0 } token)
+    {
+        await db.RevokeSessionAsync(token, ct);           // your store first
+        await sessions.InvalidateTokenAsync(token, ct);   // then the cache
+    }
+
+    http.Response.Cookies.Delete(AuthExtensions.SessionCookieName);
+    return Results.Redirect("/");
+}
+
+public async Task GrantRoleAsync(Guid userId, Role role, CancellationToken ct)
+{
+    await _db.AddRoleAsync(userId, role, ct);
+    await _sessions.InvalidateUserAsync(userId, ct);      // every session of that user, at once
+}
+```
+
+Order matters: change your store **first**, invalidate **second** — the other way round, a request in
+between re-caches the old answer. Without `Zonit.Extensions.Website` the registered implementation is
+a no-op, so plug-in code can call it unconditionally.
+
+### The session token cache
+
+`AddWebsite()` puts a [HybridCache](https://learn.microsoft.com/aspnet/core/performance/caching/hybrid)
+in front of `IAuthSource.GetByTokenAsync`:
+
+| | |
+|---|---|
+| key | `zonit:auth:session:` + lowercase hex **SHA-256** of the token — the raw token never reaches the cache (an L2 such as Redis is shared, monitored and dumped) |
+| tag | `zonit:auth:user:{id:N}` on every positive entry — what `InvalidateUserAsync` removes |
+| `CacheDuration` | default **60 s**; `00:00:00` turns the cache off (one lookup per request, the pre-11.0 behaviour) |
+| `UnknownTokenCacheDuration` | default **10 s**, local memory only, never written to L2; `00:00:00` turns negative caching off |
+| configuration | section `Auth:Session`, re-read on every lookup (hot reload); code: `services.Configure<SessionAuthenticationOptions>(…)` |
+| HybridCache | `AddHybridCache()` is called only when the app has not registered a `HybridCache`; an app-provided one (and its L2) is used as is |
+
+```json
+"Auth": { "Session": { "CacheDuration": "00:01:00", "UnknownTokenCacheDuration": "00:00:10" } }
+```
+
+Why unknown tokens are cached: a browser holding an expired cookie keeps sending it on every request
+until it signs in again, and each of those would otherwise query your database. The window is short
+and local-only because a token can start resolving later — see the table above.
+
+What the cache does **not** do:
+
+- **No cross-request coalescing.** Your `IAuthSource` is scoped and may depend on request state (the
+  tenant, a `DbContext`), so a miss is loaded in the request's own scope. Two simultaneous first
+  requests with the same token both query the source — exactly what happened before the cache existed.
+- **No farm-wide L1 eviction.** Invalidation removes the L2 entry and this node's local copy; other
+  nodes' local copies expire within `CacheDuration`. Keep it short on a farm.
+- **Errors are not cached.** An exception from `GetByTokenAsync` propagates as before.
+
 ### Refreshing a live Blazor circuit
 
 A cookie write does not reach an already-running circuit; the middleware only runs on HTTP requests.
@@ -309,6 +378,8 @@ Installed automatically by `AddWebsite()` / `UseWebsite<TApp>()`:
   already brought their own `IAuthenticationSchemeProvider`. It resolves `IAuthSource` from the request
   scope only when it needs it, and never for a `MapStaticAssets` endpoint that no authorization rule
   applies to;
+- the session token cache (HybridCache, `Auth:Session`) and the real `IAuthSessionCache` — see
+  "The session token cache" above;
 - `SessionMiddleware` — projects `HttpContext.User` back into `IAuthenticatedRepository`. It does **not**
   re-query `IAuthSource` (one lookup per request), it skips static-asset requests, and it writes only
   while the scope's identity is still empty;

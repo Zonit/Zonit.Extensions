@@ -186,6 +186,8 @@ Calling any of these again after `AddWebsite` is a double-registration bug, not 
 - `AddAntiforgery()`, `AddProblemDetails()`, `AddHsts(...)`, `AddResponseCompression(...)`, `Configure<ForwardedHeadersOptions>`, `Configure<WebEncoderOptions>(UnicodeRanges.All)`
 - `AddHttpContextAccessor()`, the five prerender→circuit state bridges, `WebsiteMountRegistry`, `ICurrentSite`
 - the `"Zonit"` authentication scheme — **only if the app has no `IAuthenticationSchemeProvider` yet**
+- the session token cache: `SessionAuthenticationOptions` (section `Auth:Session`), `IAuthSessionCache`,
+  and `AddHybridCache()` — **only if the app has no `HybridCache` yet** (register yours first to supply an L2)
 
 `UseCookiesExtension()` is legacy: `UseWebsite` already installs `CookieMiddleware` in every
 branch, so calling it inside a Zonit host double-populates the cookie snapshot.

@@ -8,6 +8,13 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Session token cache (SessionIdentityCache). Registered only when the app has no HybridCache. -->
+    <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Zonit.Extensions.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- All four legacy NuGet *.Abstractions packages have been consolidated (E2-E5)
          into in-tree projects under ../Zonit.Extensions.{Cultures,Auth,Organizations,Projects}.
          The legacy NuGet packages are no longer referenced. -->
