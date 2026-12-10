@@ -216,8 +216,15 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// <summary>
     /// Creates Asset with just data (auto-generates GUID name).
     /// </summary>
-    /// <param name="data">File content bytes.</param>
+    /// <param name="data">File content bytes. Kept, not copied — see remarks.</param>
     /// <param name="mimeType">MIME type (defaults to application/octet-stream).</param>
+    /// <remarks>
+    /// <b>Takes ownership of <paramref name="data"/>: the array is kept, not copied.</b> Copying would
+    /// double peak memory on every upload of a type that accepts payloads up to <see cref="MaxSize"/>.
+    /// Do not modify, reuse or return the array to a pool afterwards — <see cref="Sha256"/>,
+    /// <see cref="Size"/> and <see cref="Signature"/> describe the bytes as they were here. Pass
+    /// <c>data.ToArray()</c> if you must keep the buffer.
+    /// </remarks>
     public Asset(byte[] data, MimeType? mimeType = null)
         : this(data, (string?)null, mimeType, null, null)
     {
@@ -226,9 +233,16 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// <summary>
     /// Creates Asset with data and optional name.
     /// </summary>
-    /// <param name="data">File content bytes.</param>
+    /// <param name="data">File content bytes. Kept, not copied — see remarks.</param>
     /// <param name="name">Original filename (null = GUID generated).</param>
     /// <param name="mimeType">MIME type (auto-detected from name if not provided).</param>
+    /// <remarks>
+    /// <b>Takes ownership of <paramref name="data"/>: the array is kept, not copied.</b> Copying would
+    /// double peak memory on every upload of a type that accepts payloads up to <see cref="MaxSize"/>.
+    /// Do not modify, reuse or return the array to a pool afterwards — <see cref="Sha256"/>,
+    /// <see cref="Size"/> and <see cref="Signature"/> describe the bytes as they were here. Pass
+    /// <c>data.ToArray()</c> if you must keep the buffer.
+    /// </remarks>
     public Asset(byte[] data, string? name, MimeType? mimeType = null)
         : this(data, name, mimeType, null, null)
     {
@@ -237,9 +251,16 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// <summary>
     /// Creates Asset with data and FileName.
     /// </summary>
-    /// <param name="data">File content bytes.</param>
+    /// <param name="data">File content bytes. Kept, not copied — see remarks.</param>
     /// <param name="name">Original filename.</param>
     /// <param name="mimeType">MIME type (auto-detected from name if not provided).</param>
+    /// <remarks>
+    /// <b>Takes ownership of <paramref name="data"/>: the array is kept, not copied.</b> Copying would
+    /// double peak memory on every upload of a type that accepts payloads up to <see cref="MaxSize"/>.
+    /// Do not modify, reuse or return the array to a pool afterwards — <see cref="Sha256"/>,
+    /// <see cref="Size"/> and <see cref="Signature"/> describe the bytes as they were here. Pass
+    /// <c>data.ToArray()</c> if you must keep the buffer.
+    /// </remarks>
     public Asset(byte[] data, FileName name, MimeType? mimeType = null)
         : this(data, name.HasValue ? name.Value : null, mimeType, null, null)
     {
@@ -269,11 +290,7 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// </remarks>
     private Asset(byte[] data, string? name, MimeType? mimeType, Guid? id, DateTime? createdAt)
     {
-        ArgumentNullException.ThrowIfNull(data, nameof(data));
-
-        var size = new FileSize(data.Length);
-        if (size > MaxSize)
-            throw new ArgumentException($"File size ({size}) exceeds maximum allowed ({MaxSize}).", nameof(data));
+        var size = CheckSize(data);
 
         _data = data;
         Id = id ?? Guid.NewGuid();
@@ -281,8 +298,8 @@ public readonly partial struct Asset : IEquatable<Asset>
         Size = size;
 
         // Compute hashes once (small - ~44 bytes each)
-        _sha256 = data.Length > 0 ? Convert.ToBase64String(SHA256.HashData(data)) : string.Empty;
-        _md5 = data.Length > 0 ? Convert.ToBase64String(MD5.HashData(data)) : string.Empty;
+        _sha256 = ComputeSha256(data);
+        _md5 = ComputeMd5(data);
 
         // Detect signature from magic bytes (small - enum)
         Signature = DetectSignatureFromData(data);
@@ -321,27 +338,35 @@ public readonly partial struct Asset : IEquatable<Asset>
     }
 
     /// <summary>
-    /// Internal constructor for deserialization (legacy format without signature/mimeType).
-    /// Recomputes MimeType from signature.
+    /// Internal constructor for deserialization of a payload whose metadata is not trusted (JSON
+    /// from a client, legacy V1/V2 storage). Keeps <paramref name="id"/> and
+    /// <paramref name="createdAt"/>; recomputes the hashes, the signature and the MIME type.
     /// </summary>
+    /// <remarks>
+    /// The hashes are always computed from <paramref name="data"/>: a hash that arrives with the
+    /// payload is a claim, and trusting it let a client pair any bytes with someone else's
+    /// <see cref="Sha256"/> — defeating deduplication and <see cref="VerifyHash(string)"/>.
+    /// Enforces <see cref="MaxSize"/> like the public constructors. Takes ownership of
+    /// <paramref name="data"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The payload exceeds <see cref="MaxSize"/>.</exception>
+    // id and createdAt lead so this overload cannot be confused with the private
+    // (data, name, mimeType, id?, createdAt?) one that WithName calls.
     internal Asset(
-        byte[] data,
-        FileName originalName,
-        MimeType legacyMimeType,
         Guid id,
         DateTime createdAt,
-        string? sha256,
-        string? md5)
+        byte[] data,
+        FileName originalName,
+        MimeType legacyMimeType)
     {
+        Size = CheckSize(data);
         _data = data;
         Id = id;
         OriginalName = originalName;
         CreatedAt = createdAt;
-        Size = new FileSize(data.Length);
 
-        // Compute hashes only if not provided (small - ~44 bytes each)
-        _sha256 = sha256 ?? (data.Length > 0 ? Convert.ToBase64String(SHA256.HashData(data)) : string.Empty);
-        _md5 = md5 ?? (data.Length > 0 ? Convert.ToBase64String(MD5.HashData(data)) : string.Empty);
+        _sha256 = ComputeSha256(data);
+        _md5 = ComputeMd5(data);
 
         // Detect signature (small - enum)
         Signature = DetectSignatureFromData(data);
@@ -359,6 +384,13 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// Internal constructor for full deserialization (with all precomputed values).
     /// Base64 and DataUrl are NOT stored - they are computed on-demand.
     /// </summary>
+    /// <remarks>
+    /// Only for metadata this library wrote itself (<see cref="ToStorageBytes"/>, legacy V3
+    /// storage): the stored hashes are kept so reading a row does not rehash its payload, but a
+    /// blank one (a V3 header without a hash) is computed. Enforces <see cref="MaxSize"/> like the
+    /// public constructors. Takes ownership of <paramref name="data"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The payload exceeds <see cref="MaxSize"/>.</exception>
     internal Asset(
         byte[] data,
         FileName originalName,
@@ -369,17 +401,35 @@ public readonly partial struct Asset : IEquatable<Asset>
         string sha256,
         string md5)
     {
+        Size = CheckSize(data);
         _data = data;
         Id = id;
         OriginalName = originalName;
         MediaType = mimeType;
         Signature = signature;
         CreatedAt = createdAt;
-        Size = new FileSize(data.Length);
-        _sha256 = sha256;
-        _md5 = md5;
+        _sha256 = string.IsNullOrEmpty(sha256) ? ComputeSha256(data) : sha256;
+        _md5 = string.IsNullOrEmpty(md5) ? ComputeMd5(data) : md5;
         // Note: Base64 and DataUrl are computed on-demand (properties)
     }
+
+    /// <summary>The payload's size, or <see cref="ArgumentException"/> past <see cref="MaxSize"/>.</summary>
+    private static FileSize CheckSize(byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data, nameof(data));
+
+        var size = new FileSize(data.Length);
+        if (size > MaxSize)
+            throw new ArgumentException($"File size ({size}) exceeds maximum allowed ({MaxSize}).", nameof(data));
+
+        return size;
+    }
+
+    private static string ComputeSha256(byte[] data)
+        => data.Length > 0 ? Convert.ToBase64String(SHA256.HashData(data)) : string.Empty;
+
+    private static string ComputeMd5(byte[] data)
+        => data.Length > 0 ? Convert.ToBase64String(MD5.HashData(data)) : string.Empty;
 
     private static FileName GenerateFileName(MimeType mimeType)
     {
@@ -429,6 +479,8 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// <summary>
     /// Implicit conversion from byte[] to Asset.
     /// </summary>
+    /// <remarks>Takes ownership of <paramref name="data"/> like <see cref="Asset(byte[], MimeType?)"/>:
+    /// the array is kept, not copied, so do not modify or reuse it afterwards.</remarks>
     public static implicit operator Asset(byte[] data) => new(data);
 
     /// <summary>
@@ -551,6 +603,8 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// <summary>
     /// Tries to create Asset, returning false if validation fails.
     /// </summary>
+    /// <remarks>On success takes ownership of <paramref name="data"/> like
+    /// <see cref="Asset(byte[], string?, MimeType?)"/>: the array is kept, not copied.</remarks>
     public static bool TryCreate(byte[]? data, string? name, [NotNullWhen(true)] out Asset result)
     {
         result = Empty;

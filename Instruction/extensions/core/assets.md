@@ -38,9 +38,11 @@ including for a zero-length array, which is never a valid `Asset`.
 
 ### The byte-array ownership contract
 
-The internal constructor stores your array **as-is**; cloning would double peak memory for a type that
-accepts 100 MB payloads. Nothing on the public surface hands it back — but nothing stops *you* from
-holding on to it either:
+Every `byte[]` entry point — the constructors, the implicit conversion, `TryCreate(byte[], …)` and
+`AssetTypeConverter` — stores your array **as-is**, and says so in its XML docs. This is deliberate:
+cloning would double peak memory for a type that accepts 100 MB payloads, on the hot path of every
+upload. Nothing on the public surface hands it back — but nothing stops *you* from holding on to it
+either:
 
 ```csharp
 byte[] buffer = ReadUpload();
@@ -55,6 +57,7 @@ asset.AsSpan()[0];         // 0xFF — the payload really did change
 Rules that follow from this:
 
 - Treat the array as consumed the moment you pass it in. Do not reuse a pooled or rented buffer.
+  If you must keep it, pass `buffer.ToArray()`.
 - Do not build an `Asset` from a buffer you are still writing into.
 - `WithName(...)` deliberately shares the payload between old and new instance — that is safe, because
   neither can hand the array out.
@@ -211,7 +214,14 @@ Asset.Empty.ToStorageBytes().Length;                // 0
 ```
 
 `FromStorageBytes` also reads three legacy JSON-header formats (V1-V3) for backward compatibility;
-`ToStorageBytes` only ever writes V4.
+`ToStorageBytes` only ever writes V4. A legacy blob starts with its header length and a `{`; that is
+tested before the V4 version byte, so a legacy header 260, 516, … bytes long (whose first byte is also
+4) is no longer misread as V4.
+
+`FromStorageBytes` keeps the `Sha256` stored in a V3/V4 header — it reads what `ToStorageBytes` wrote,
+and rehashing every row on load would cost a full pass over each payload. So never feed it bytes from
+an untrusted source. A missing hash (a V3 header with `null`) and every V1/V2 hash are recomputed. A
+stored payload over `Asset.MaxSize` throws `ArgumentException`, like the constructors.
 
 EF Core:
 
@@ -225,6 +235,12 @@ modelBuilder.Entity<Attachment>()
 `signature`, `extension`, `sizeBytes`, `size`, `createdAt`, `sha256`, `md5`, `category`, `data`) with the
 payload base64-encoded in `data`, and reads either that object or a bare base64 string. Do not put a
 100 MB asset in a JSON response.
+
+Reading the object keeps `id` and `createdAt` — parsed with the invariant culture and normalized to
+UTC, so a round-trip under `th-TH` or `fa-IR` no longer shifts the date — but **recomputes `sha256`,
+`md5` and the signature from `data`**: a hash sent with the payload is a claim, and trusting it let a
+client pair any bytes with someone else's hash. Invalid base64, an invalid name or MIME type and a
+payload over `Asset.MaxSize` throw `JsonException` (a 400 in ASP.NET Core).
 
 ### Nested types
 

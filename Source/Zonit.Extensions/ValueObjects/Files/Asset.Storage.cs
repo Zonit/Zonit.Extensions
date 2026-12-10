@@ -101,17 +101,60 @@ public readonly partial struct Asset
     /// Deserializes Asset from storage bytes with embedded header.
     /// Supports both binary V4 format and legacy JSON formats (V1-V3).
     /// </summary>
+    /// <remarks>
+    /// <para>Reads what <see cref="ToStorageBytes"/> wrote: the stored <see cref="Sha256"/> is kept
+    /// rather than recomputed, so do not feed it bytes from an untrusted source.</para>
+    /// <para>A payload over <see cref="MaxSize"/> throws <see cref="ArgumentException"/>, like the
+    /// constructors; a blob that is not an asset at all reads as <see cref="Empty"/>.</para>
+    /// </remarks>
     public static Asset FromStorageBytes(byte[]? bytes)
     {
         if (bytes is null || bytes.Length < 4)
             return Empty;
 
+        // A legacy (V1-V3) blob is a 4-byte little-endian header length followed by a JSON object,
+        // so it is tested first: a header 260, 516, ... bytes long also puts 4 in bytes[0], and
+        // testing the V4 version byte first misread those blobs as V4.
+        if (HasLegacyHeader(bytes))
+        {
+            if (bytes[0] != CurrentStorageVersion)
+                return FromStorageBytesLegacy(bytes);
+
+            // bytes[4] of a V4 blob is a byte of the random Id, so it can be '{' too. Both readings
+            // are possible only by a long chance; keep the legacy one only if its header parses.
+            try
+            {
+                var legacy = FromStorageBytesLegacy(bytes);
+                if (legacy.HasValue)
+                    return legacy;
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException)
+            {
+                // Not a legacy header after all: read it as V4 below.
+            }
+        }
+
         // Check if V4 binary format (version byte = 4)
-        if (bytes[0] == 4)
+        if (bytes[0] == CurrentStorageVersion)
             return FromStorageBytesV4(bytes);
 
         // Legacy JSON format (V1-V3) - first 4 bytes are header length
         return FromStorageBytesLegacy(bytes);
+    }
+
+    /// <summary>
+    /// True when <paramref name="bytes"/> starts like a legacy blob: a positive header length that
+    /// fits, a JSON object starting at offset 4 and ending where that length says.
+    /// </summary>
+    private static bool HasLegacyHeader(byte[] bytes)
+    {
+        if (bytes.Length < 6 || bytes[4] != (byte)'{')
+            return false;
+
+        var headerLength = BitConverter.ToInt32(bytes, 0);
+        return headerLength >= 2
+            && headerLength <= bytes.Length - 4
+            && bytes[4 + headerLength - 1] == (byte)'}';
     }
 
     /// <summary>
@@ -221,14 +264,13 @@ public readonly partial struct Asset
         var headerV2 = JsonSerializer.Deserialize(headerJson, AssetStorageJsonContext.Default.AssetStorageHeaderV2);
         if (headerV2 is not null && headerV2.Version >= 2)
         {
+            // V2 headers predate the signature; the hashes are recomputed with it.
             return new Asset(
                 data: data,
                 originalName: new FileName(headerV2.OriginalName),
                 legacyMimeType: new MimeType(headerV2.MimeType),
                 id: headerV2.Id,
-                createdAt: headerV2.CreatedAt,
-                sha256: headerV2.Sha256,
-                md5: headerV2.Md5
+                createdAt: headerV2.CreatedAt
             );
         }
 
@@ -241,9 +283,7 @@ public readonly partial struct Asset
                 originalName: new FileName(legacyHeader.Name),
                 legacyMimeType: new MimeType(legacyHeader.MimeType),
                 id: Guid.NewGuid(),
-                createdAt: DateTime.UtcNow,
-                sha256: null,
-                md5: null
+                createdAt: DateTime.UtcNow
             );
         }
 
