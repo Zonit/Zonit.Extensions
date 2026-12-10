@@ -4,6 +4,34 @@ namespace Zonit.Extensions.Tests.ValueObjects;
 
 public class PermissionTests
 {
+    // ===== Implies: the documented wildcard semantics =====
+
+    [Theory]
+    [InlineData("orders.*", "orders.read", true)]
+    [InlineData("orders.*", "orders", true)]                 // a trailing * may match nothing
+    [InlineData("orders.*", "orders.read.all", false)]       // ...but never more than one token
+    [InlineData("orders.*.*", "orders.read.all", true)]
+    [InlineData("orders.*.*", "orders", true)]
+    [InlineData("orders.*.read", "orders.eu.read", true)]
+    [InlineData("orders.*.read", "orders.eu.write", false)]
+    [InlineData("orders.*.read", "orders", false)]           // a * in the middle must match a token
+    [InlineData("orders.read", "orders.*", false)]           // wildcards are read on the granting side only
+    [InlineData("orders.*", "orders.*", true)]
+    [InlineData("*", "admin", true)]
+    [InlineData("*", "admin.settings", false)]               // "*" is not a super-user grant
+    [InlineData("admin", "admin.settings", false)]
+    [InlineData("admin.*", "billing.read", false)]
+    public void Implies_matches_one_token_per_wildcard(string granted, string required, bool expected)
+        => Assert.Equal(expected, new Permission(granted).Implies(new Permission(required)));
+
+    [Fact]
+    public void Implies_with_empty_permissions()
+    {
+        Assert.True(new Permission("orders.read").Implies(Permission.Empty));
+        Assert.False(Permission.Empty.Implies(new Permission("orders.read")));
+        Assert.False(Permission.Empty.Implies(Permission.Empty));
+    }
+
     // ===== JSON =====
 
     [Theory]

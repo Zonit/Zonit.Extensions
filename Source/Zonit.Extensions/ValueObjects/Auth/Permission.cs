@@ -87,9 +87,19 @@ public readonly partial struct Permission : IEquatable<Permission>, IComparable<
     /// E.g. <c>"orders.*"</c>.Implies(<c>"orders.read"</c>) → true.
     /// </summary>
     /// <remarks>
-    /// <b>Wildcard semantics</b> (industry-standard, matches AWS IAM / K8s RBAC / Casbin default):
-    /// a trailing <c>*</c> matches zero or more sub-tokens. Therefore
-    /// <c>"admin.*".Implies("admin")</c> returns <see langword="true"/>. See audit AUDIT_2026_05 §1.11.
+    /// <para><b>Wildcard semantics.</b> A <c>*</c> token matches exactly one token at its position, and
+    /// a <c>*</c> at the end may also match nothing. It never matches more than one token, so this is
+    /// <b>not</b> the AWS IAM / Casbin "rest of the tree" wildcard:</para>
+    /// <list type="bullet">
+    ///   <item><c>"orders.*"</c> implies <c>"orders.read"</c> and <c>"orders"</c>, but not
+    ///   <c>"orders.read.all"</c> — grant <c>"orders.*.*"</c> to cover two levels.</item>
+    ///   <item><c>"orders.*.read"</c> implies <c>"orders.eu.read"</c>, not <c>"orders.eu.write"</c>.</item>
+    ///   <item><c>"*"</c> implies any single-token permission (<c>"admin"</c>), not
+    ///   <c>"admin.settings"</c>; it is not a super-user grant.</item>
+    ///   <item>Wildcards are only read on this side: <c>"orders.read"</c> does not imply <c>"orders.*"</c>.</item>
+    /// </list>
+    /// <para>An empty <paramref name="other"/> is implied by every non-empty permission; an empty
+    /// permission implies nothing. See audit AUDIT_2026_05 §1.11.</para>
     /// <para><b>Performance</b>: the implementation walks both values via <see cref="ReadOnlySpan{T}"/>
     /// token enumeration — no <c>string.Split</c> allocations, no intermediate arrays. This matters
     /// because <see cref="Implies"/> sits on the hot path of every <c>[Authorize&lt;RequirePermission&gt;]</c>

@@ -44,8 +44,8 @@ new RequirePermissionAttribute("Not A Token")         // ArgumentException: Perm
 
 Wildcards are evaluated by `Permission.Implies`. **A `*` matches exactly one token**, except that
 a trailing `*` may also match zero — it is *not* the "matches any remaining depth" wildcard people
-expect from AWS IAM, and the XML doc on `Permission.Implies` overstates it as "zero or more
-sub-tokens". Measured:
+expect from AWS IAM (the XML doc on `Permission.Implies` claimed "zero or more sub-tokens" before
+10.0.0-preview.30; it now matches this table). Measured:
 
 | Granted | Required | Result |
 |---|---|---|
