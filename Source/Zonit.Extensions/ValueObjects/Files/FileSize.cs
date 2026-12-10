@@ -291,7 +291,7 @@ public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, I
     /// <param name="format">
     /// Format specifier:
     /// <list type="bullet">
-    ///   <item><c>B</c> - Bytes only (e.g., "1234567 B")</item>
+    ///   <item><c>B</c> - Bytes only, grouped per culture (e.g., "1,234,567 B" in en-US)</item>
     ///   <item><c>KB</c> - Kilobytes (e.g., "1205.6 KB")</item>
     ///   <item><c>MB</c> - Megabytes (e.g., "1.18 MB")</item>
     ///   <item><c>GB</c> - Gigabytes (e.g., "0.001 GB")</item>
@@ -306,7 +306,7 @@ public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, I
 
         return format?.ToUpperInvariant() switch
         {
-            "B" => $"{_bytes:N0} B",
+            "B" => string.Create(formatProvider, $"{_bytes:N0} B"),
             "KB" => string.Create(formatProvider, $"{Kilobytes:N2} KB"),
             "MB" => string.Create(formatProvider, $"{Megabytes:N2} MB"),
             "GB" => string.Create(formatProvider, $"{Gigabytes:N2} GB"),
@@ -317,7 +317,7 @@ public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, I
 
     private string FormatAuto(IFormatProvider formatProvider) => _bytes switch
     {
-        < BytesPerKilobyte => $"{_bytes} B",
+        < BytesPerKilobyte => string.Create(formatProvider, $"{_bytes} B"),
         < BytesPerMegabyte => string.Create(formatProvider, $"{Kilobytes:N1} KB"),
         < BytesPerGigabyte => string.Create(formatProvider, $"{Megabytes:N1} MB"),
         < BytesPerTerabyte => string.Create(formatProvider, $"{Gigabytes:N2} GB"),
@@ -388,6 +388,13 @@ public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, I
 /// <summary>
 /// TypeConverter for FileSize (ASP.NET model binding, property grid).
 /// </summary>
+/// <remarks>
+/// <c>ConvertTo(string)</c> writes the exact byte count as an invariant integer (<c>"1572864"</c>), so
+/// <c>ConvertFrom</c> reads back the same size. It wrote the rounded display text (<c>"1.5 MB"</c>)
+/// before 10.0.0-preview.30, which lost bytes on the way back. <c>ConvertFrom</c> still accepts the
+/// display forms (<c>"1.5 MB"</c>, <c>"500 KB"</c>) in the given culture. Use
+/// <see cref="FileSize.ToString(string?, IFormatProvider?)"/> for display.
+/// </remarks>
 public sealed class FileSizeTypeConverter : TypeConverter
 {
     public override bool CanConvertFrom(ITypeDescriptorContext? context, Type sourceType) =>
@@ -412,7 +419,7 @@ public sealed class FileSizeTypeConverter : TypeConverter
         if (value is FileSize size)
         {
             if (destinationType == typeof(string))
-                return size.ToString(null, culture);
+                return size.Bytes.ToString(CultureInfo.InvariantCulture);
             if (destinationType == typeof(long))
                 return size.Bytes;
         }

@@ -193,6 +193,14 @@ Value-object fixes in `Zonit.Extensions`.
   reads both (other text: `FormatException` instead of `NotSupportedException`). `ToString()` is
   unchanged. `ScheduleJsonConverter` no longer reads a digits-only cron string such as `"10 10 10 1 1"`
   — valid base64 of 6 bytes — as `Empty`.
+- **`FileSizeTypeConverter` lost bytes, and `FileSize.ToString("B", provider)` ignored the provider.**
+  `ConvertTo(string)` wrote the rounded display text (`"1.5 MB"`), so a size bound through a form field
+  or configuration came back changed (`1_572_865` → `1_572_864`). It now writes the exact byte count as
+  an invariant integer (`"1572865"`), which `ConvertFrom` reads back unchanged; `ConvertFrom` still
+  accepts the display forms (`"1.5 MB"`, `"500 KB"`) in the given culture. A bound `<input>` now shows
+  the byte count — format with `ToString(format, provider)` for display. The `B` format grouped digits
+  with the current culture whatever provider was passed; it now uses the provider
+  (`"1.234.567 B"` for de-DE), as `KB`–`TB` already did.
 
 ## 10.0.0-preview.29 — 2026-12-10
 
