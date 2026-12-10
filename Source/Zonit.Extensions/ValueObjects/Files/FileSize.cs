@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Zonit.Extensions.Text;
 
 namespace Zonit.Extensions;
 
@@ -33,7 +34,7 @@ namespace Zonit.Extensions;
 /// </remarks>
 [TypeConverter(typeof(FileSizeTypeConverter))]
 [JsonConverter(typeof(FileSizeJsonConverter))]
-public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, IParsable<FileSize>, IFormattable
+public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, IParsable<FileSize>, IFormattable, ISpanFormattable, IUtf8SpanFormattable
 {
     #region Constants
 
@@ -301,28 +302,43 @@ public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, I
     /// </param>
     /// <param name="formatProvider">Format provider (culture).</param>
     public string ToString(string? format, IFormatProvider? formatProvider = null)
-    {
-        formatProvider ??= CultureInfo.CurrentCulture;
+        => Utf8Formatting.ToString(this, format, formatProvider);
 
-        return format?.ToUpperInvariant() switch
+    /// <summary>
+    /// Formats the size into <paramref name="destination"/> without allocating; the formats are those of
+    /// <see cref="ToString(string?, IFormatProvider?)"/>.
+    /// </summary>
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        provider ??= CultureInfo.CurrentCulture;
+
+        if (format.Equals("B", StringComparison.OrdinalIgnoreCase))
+            return destination.TryWrite(provider, $"{_bytes:N0} B", out charsWritten);
+        if (format.Equals("KB", StringComparison.OrdinalIgnoreCase))
+            return destination.TryWrite(provider, $"{Kilobytes:N2} KB", out charsWritten);
+        if (format.Equals("MB", StringComparison.OrdinalIgnoreCase))
+            return destination.TryWrite(provider, $"{Megabytes:N2} MB", out charsWritten);
+        if (format.Equals("GB", StringComparison.OrdinalIgnoreCase))
+            return destination.TryWrite(provider, $"{Gigabytes:N2} GB", out charsWritten);
+        if (format.Equals("TB", StringComparison.OrdinalIgnoreCase))
+            return destination.TryWrite(provider, $"{Terabytes:N2} TB", out charsWritten);
+
+        return _bytes switch
         {
-            "B" => string.Create(formatProvider, $"{_bytes:N0} B"),
-            "KB" => string.Create(formatProvider, $"{Kilobytes:N2} KB"),
-            "MB" => string.Create(formatProvider, $"{Megabytes:N2} MB"),
-            "GB" => string.Create(formatProvider, $"{Gigabytes:N2} GB"),
-            "TB" => string.Create(formatProvider, $"{Terabytes:N2} TB"),
-            _ => FormatAuto(formatProvider)
+            < BytesPerKilobyte => destination.TryWrite(provider, $"{_bytes} B", out charsWritten),
+            < BytesPerMegabyte => destination.TryWrite(provider, $"{Kilobytes:N1} KB", out charsWritten),
+            < BytesPerGigabyte => destination.TryWrite(provider, $"{Megabytes:N1} MB", out charsWritten),
+            < BytesPerTerabyte => destination.TryWrite(provider, $"{Gigabytes:N2} GB", out charsWritten),
+            _ => destination.TryWrite(provider, $"{Terabytes:N2} TB", out charsWritten)
         };
     }
 
-    private string FormatAuto(IFormatProvider formatProvider) => _bytes switch
-    {
-        < BytesPerKilobyte => string.Create(formatProvider, $"{_bytes} B"),
-        < BytesPerMegabyte => string.Create(formatProvider, $"{Kilobytes:N1} KB"),
-        < BytesPerGigabyte => string.Create(formatProvider, $"{Megabytes:N1} MB"),
-        < BytesPerTerabyte => string.Create(formatProvider, $"{Gigabytes:N2} GB"),
-        _ => string.Create(formatProvider, $"{Terabytes:N2} TB")
-    };
+    /// <summary>
+    /// Formats the size as UTF-8 into <paramref name="utf8Destination"/>; the formats are those of
+    /// <see cref="ToString(string?, IFormatProvider?)"/>.
+    /// </summary>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => Utf8Formatting.TryFormat(this, utf8Destination, out bytesWritten, format, provider);
 
     #endregion
 

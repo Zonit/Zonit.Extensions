@@ -302,7 +302,9 @@ FileSize.TenMegabytes.ToString("KB", CultureInfo.InvariantCulture);      // "10,
 ```
 
 Format specifiers: `B`, `KB`, `MB`, `GB`, `TB`, and `A`/null for automatic. Every specifier honours the
-provider — `B` used the current culture before 10.0.0-preview.30. Parsing accepts both a bare byte count
+provider — `B` used the current culture before 10.0.0-preview.30. `FileSize` (like `Color`) implements
+`ISpanFormattable` and `IUtf8SpanFormattable` since 11.0, so interpolation writes the same text without an
+intermediate string. Parsing accepts both a bare byte count
 and a suffixed value:
 
 ```csharp

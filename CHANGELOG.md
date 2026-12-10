@@ -129,6 +129,10 @@ receiving fixes there. Every package in this repository moves together.
   value); a test suite run against both the old and the new converters pins it. `Zone` now implements
   `ISpanParsable<Zone>`. The converters with different rules (`Credential`, `Permission`, `Role` throw on
   invalid text; `Slug`, `Country`, `IpAddress`, `UserAgent` skip non-string tokens) are unchanged.
+- `Money`, `Price`, `FileSize` and `Color` implement `ISpanFormattable` and `IUtf8SpanFormattable`, so
+  string interpolation, `string.Create` and UTF-8 writers format them into a span instead of calling
+  `ToString`. The text is exactly what `ToString(format, provider)` returns (tests compare all three
+  forms); `FileSize.ToString` now formats through the span path, and `Color` copies its cached CSS string.
 
 ### Website
 

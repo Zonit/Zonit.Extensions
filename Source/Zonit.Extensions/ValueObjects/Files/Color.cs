@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Zonit.Extensions.Text;
 
 namespace Zonit.Extensions;
 
@@ -23,7 +24,7 @@ namespace Zonit.Extensions;
 /// </remarks>
 [TypeConverter(typeof(ColorTypeConverter))]
 [JsonConverter(typeof(ColorJsonConverter))]
-public readonly partial struct Color : IEquatable<Color>, IParsable<Color>, IFormattable
+public readonly partial struct Color : IEquatable<Color>, IParsable<Color>, IFormattable, ISpanFormattable, IUtf8SpanFormattable
 {
     /// <summary>
     /// Transparent (no color).
@@ -578,16 +579,32 @@ public readonly partial struct Color : IEquatable<Color>, IParsable<Color>, IFor
     /// </summary>
     /// <param name="format">Format: "hex", "rgb", "hsl", "oklch" (default), or null for default.</param>
     /// <param name="formatProvider">Format provider (not used).</param>
-    public string ToString(string? format, IFormatProvider? formatProvider)
+    public string ToString(string? format, IFormatProvider? formatProvider) => Select(format);
+
+    /// <summary>
+    /// Writes the text <see cref="ToString(string?, IFormatProvider?)"/> returns for <paramref name="format"/>
+    /// into <paramref name="destination"/>.
+    /// </summary>
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => Utf8Formatting.TryCopy(Select(format), destination, out charsWritten);
+
+    /// <summary>
+    /// Writes the text <see cref="ToString(string?, IFormatProvider?)"/> returns for <paramref name="format"/>
+    /// as UTF-8 into <paramref name="utf8Destination"/>.
+    /// </summary>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => Utf8Formatting.TryFormat(this, utf8Destination, out bytesWritten, format, provider);
+
+    private string Select(ReadOnlySpan<char> format)
     {
-        return format?.ToLowerInvariant() switch
-        {
-            "hex" or "x" => Hex,
-            "rgb" => CssRgb,
-            "hsl" => CssHsl,
-            "oklch" or null or "" => CssOklch,
-            _ => CssOklch
-        };
+        if (format.Equals("hex", StringComparison.OrdinalIgnoreCase) || format.Equals("x", StringComparison.OrdinalIgnoreCase))
+            return Hex;
+        if (format.Equals("rgb", StringComparison.OrdinalIgnoreCase))
+            return CssRgb;
+        if (format.Equals("hsl", StringComparison.OrdinalIgnoreCase))
+            return CssHsl;
+
+        return CssOklch; // "oklch", empty, or anything else
     }
 
     /// <summary>

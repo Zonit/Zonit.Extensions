@@ -12,7 +12,7 @@ namespace Zonit.Extensions;
 /// In Blazor, use InputNumber which binds directly to decimal - no string conversion needed.
 /// </summary>
 [JsonConverter(typeof(PriceJsonConverter))]
-public readonly struct Price : IEquatable<Price>, IComparable<Price>, IParsable<Price>, IFormattable
+public readonly struct Price : IEquatable<Price>, IComparable<Price>, IParsable<Price>, IFormattable, ISpanFormattable, IUtf8SpanFormattable
 {
     private const int InternalPrecision = 8;
     private const int DisplayPrecision = 2;
@@ -204,6 +204,20 @@ public readonly struct Price : IEquatable<Price>, IComparable<Price>, IParsable<
     /// <param name="format">Format string (e.g., "C" for currency, "N2" for number with 2 decimals, "F" for fixed-point). If null or empty, defaults to "F2".</param>
     /// <returns>Formatted string representation of the display value.</returns>
     public string ToString(string? format) => ToString(format, System.Globalization.CultureInfo.CurrentCulture);
+
+    /// <summary>
+    /// Formats the display value into <paramref name="destination"/> without allocating, as
+    /// <see cref="ToString(string?, IFormatProvider?)"/> does: an empty <paramref name="format"/> means <c>"F2"</c>.
+    /// </summary>
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => DisplayValue.TryFormat(destination, out charsWritten, format.IsEmpty ? "F2" : format, provider);
+
+    /// <summary>
+    /// Formats the display value as UTF-8 into <paramref name="utf8Destination"/>, as
+    /// <see cref="ToString(string?, IFormatProvider?)"/> does: an empty <paramref name="format"/> means <c>"F2"</c>.
+    /// </summary>
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => DisplayValue.TryFormat(utf8Destination, out bytesWritten, format.IsEmpty ? "F2" : format, provider);
 
     /// <summary>
     /// Returns the full precision value as string.
