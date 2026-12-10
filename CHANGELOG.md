@@ -62,6 +62,12 @@ receiving fixes there. Every package in this repository moves together.
   relative URL that is all of it, apart from the host of a protocol-relative one. A `HashSet<Url>` or a
   dictionary key that relied on the old rule now keeps both spellings; `CompareTo` returns 0 exactly
   when `Equals` is true.
+- `Url` is a `readonly struct` and no longer caches its `Uri`. The lazily written `_uri` field made it a
+  mutable struct: a `Url` in a `readonly` field, an `in` parameter or another `readonly struct` was
+  copied on every property read and the cache was lost anyway, and threads sharing an instance raced on
+  the field. `Url.Uri` (and `Scheme`, `Host`, `Port`, `Path`, `Query`, `IsHttps`, `IsAbsolute`, which
+  read it) now parses on every access and returns a new `Uri` each time — keep it in a local when you
+  read several parts. `Url` was already a struct, so `Url?`, `== null` and `is null` mean what they did.
 
 ### Website
 

@@ -19,17 +19,8 @@ namespace Zonit.Extensions;
 /// </remarks>
 [TypeConverter(typeof(ValueObjectTypeConverter<Url>))]
 [JsonConverter(typeof(UrlJsonConverter))]
-public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanParsable<Url>
+public readonly struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanParsable<Url>
 {
-    // NOTE: This struct is intentionally NOT `readonly`. The `_uri` field is a lazy
-    // cache populated on first access of any URI-derived property (Scheme, Host, …).
-    // Holding a Url instance in a `readonly` field on the caller side will trigger
-    // defensive copies and defeat the cache — store Url in a mutable field / variable
-    // when repeated URI-property access matters (audit AUDIT_2026_05 §2.4 — revised).
-    //
-    // All public APIs still treat Url as a value object: equality, hash code and JSON
-    // serialisation depend only on the canonical string value, never on the cached Uri.
-
     /// <summary>
     /// Empty URL instance. Equivalent to default(Url).
     /// </summary>
@@ -49,7 +40,6 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     public const int MaxLength = 2048;
 
     private readonly string? _value;
-    private Uri? _uri;
 
     /// <summary>
     /// The URL value. Never null - returns empty string for default/Empty.
@@ -58,18 +48,24 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// This ensures that <c>default(Url).Value</c> returns <see cref="string.Empty"/> instead of null,
     /// making it safe to use in EF Core and other scenarios without null checks.
     /// </remarks>
-    public readonly string Value => _value ?? string.Empty;
+    public string Value => _value ?? string.Empty;
 
     /// <summary>
     /// Indicates whether the URL has a meaningful value (not empty or whitespace).
     /// </summary>
-    public readonly bool HasValue => !string.IsNullOrWhiteSpace(_value);
+    public bool HasValue => !string.IsNullOrWhiteSpace(_value);
 
     /// <summary>
-    /// Gets the <see cref="System.Uri"/> representation of this URL. Lazily parsed on first
-    /// access and cached on the instance — subsequent calls return the same reference.
+    /// Gets the <see cref="System.Uri"/> representation of this URL, or <see langword="null"/> for
+    /// <see cref="Empty"/>.
     /// </summary>
-    public Uri? Uri => _uri ??= HasValue && TryParseUri(_value!, allowRelative: true, out var uri)
+    /// <remarks>
+    /// Parsed on every access (a <see cref="Url"/> holds only its string), and so is every property that
+    /// reads it: <see cref="Scheme"/>, <see cref="Host"/>, <see cref="Port"/>, <see cref="Path"/>,
+    /// <see cref="Query"/>, <see cref="IsHttps"/>, <see cref="IsAbsolute"/>. Keep the <see cref="System.Uri"/>
+    /// in a local when you read several of its parts.
+    /// </remarks>
+    public Uri? Uri => HasValue && TryParseUri(_value!, allowRelative: true, out var uri)
         ? uri
         : null;
 
@@ -127,7 +123,6 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
         }
 
         _value = Canonical(uri);
-        _uri = uri; // ctor already paid for parsing — prime the lazy cache.
     }
 
     /// <summary>
@@ -149,7 +144,6 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
         }
 
         _value = Canonical(uri);
-        _uri = uri; // ctor already paid for parsing — prime the lazy cache.
     }
 
     /// <summary>The stored form of <paramref name="uri"/>; <see cref="UriFormatException"/> past <see cref="MaxLength"/>.</summary>
@@ -200,13 +194,6 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
            && (value[0] is '/' or '\\'
                || (value.Length >= 3 && char.IsAsciiLetter(value[0]) && value[1] is ':' or '|' && value[2] is '/' or '\\'));
 
-    /// <summary>Builds a <see cref="Url"/> from a parsed <see cref="System.Uri"/> and its checked stored form.</summary>
-    private Url(Uri parsed, string canonical)
-    {
-        _value = canonical;
-        _uri = parsed;
-    }
-
     /// <summary>
     /// Creates a URL from a Uri object.
     /// </summary>
@@ -217,7 +204,6 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     {
         ArgumentNullException.ThrowIfNull(uri, nameof(uri));
         _value = Canonical(uri);
-        _uri = uri; // caller already produced the Uri — reuse it.
     }
 
     /// <summary>
@@ -316,13 +302,13 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// <c>https://example.com/a</c>, but not <c>https://example.com/A</c>. A relative URL has no host,
     /// so all of it compares exactly — except the host of a protocol-relative one (<c>//cdn.example.com/x</c>).
     /// </remarks>
-    public readonly bool Equals(Url other) => Compare(Value, other.Value) == 0;
+    public bool Equals(Url other) => Compare(Value, other.Value) == 0;
 
     /// <inheritdoc />
-    public override readonly bool Equals(object? obj) => obj is Url other && Equals(other);
+    public override bool Equals(object? obj) => obj is Url other && Equals(other);
 
     /// <inheritdoc />
-    public override readonly int GetHashCode()
+    public override int GetHashCode()
     {
         var value = Value;
         var parts = Parts.Of(value);
@@ -422,7 +408,7 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
 
     /// <inheritdoc />
     /// <remarks>Uses the case rules of <see cref="Equals(Url)"/>: zero exactly when the two are equal.</remarks>
-    public readonly int CompareTo(Url other) => Compare(Value, other.Value);
+    public int CompareTo(Url other) => Compare(Value, other.Value);
 
     /// <summary>
     /// Compares two URLs for less than.
@@ -445,7 +431,7 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     public static bool operator >=(Url left, Url right) => left.CompareTo(right) >= 0;
 
     /// <inheritdoc />
-    public override readonly string ToString() => Value;
+    public override string ToString() => Value;
 
     /// <summary>
     /// Creates a URL from the specified address.
@@ -479,13 +465,13 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     {
         if (string.IsNullOrWhiteSpace(value)
             || !TryParseUri(value.Trim(), allowRelative, out var uri)
-            || CanonicalOrNull(uri) is not { } canonical)
+            || CanonicalOrNull(uri) is null)
         {
             url = Empty;
             return false;
         }
 
-        url = new Url(uri, canonical);
+        url = new Url(uri);
         return true;
     }
 

@@ -48,7 +48,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Content` | `readonly struct` | — (unbounded) | throws only on null/whitespace | `Empty` on blank |
 | `UrlSlug` | `readonly struct` | 200 (output is cut to it) | never fails — `Empty` when nothing survives | never fails |
 | `Slug` | `readonly struct` | 120 (min 1) | throws `ArgumentException` | n/a (no conversion from `string`) |
-| `Url` | `struct` (not readonly) | 2048 (stored form) | throws `UriFormatException` | → `Empty` only when blank or too long |
+| `Url` | `readonly struct` | 2048 (stored form) | throws `UriFormatException` | → `Empty` only when blank or too long |
 | `UrlPath` | `readonly struct` | 2048 | throws `ArgumentException` | → `Empty` |
 | `Culture` | `readonly struct` | — | throws `CultureNotFoundException` | → `Empty` |
 | `Country` | `readonly struct` | 2 (min 2) | throws `ArgumentException` | → `Empty` |
@@ -198,9 +198,10 @@ non-ASCII into `?`, cuts at 512). `TryCreate` never repairs: it accepts only tex
 normalized, so `UserAgent.TryCreate(" Mozilla/5.0", out _)` is false. Request headers go through
 `FromHeader` — see `user-agent.md`.
 
-`Url` is deliberately **not** a `readonly struct` — it lazily caches the parsed `Uri`. Storing one in a
-`readonly` field forces a defensive copy on every property read and throws the cache away. Use a normal
-field or a local if you read `Scheme`/`Host`/`Path` repeatedly.
+`Url` is a `readonly struct` holding only its string (since 11.0; it used to be a mutable struct with a
+lazily cached `Uri`, which a `readonly` field or an `in` parameter silently threw away). `Uri`, and every
+property that reads it — `Scheme`, `Host`, `Port`, `Path`, `Query`, `IsHttps`, `IsAbsolute` — parses
+on each access: keep `url.Uri` in a local when you read several parts.
 
 ## JSON: zero registration
 
