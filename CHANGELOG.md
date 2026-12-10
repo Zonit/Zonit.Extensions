@@ -46,6 +46,14 @@ receiving fixes there. Every package in this repository moves together.
   `C:\x` and `\\server\share`, which used to become `file:///C:/x` and `file://server/share`; write the
   `file:` URL out when you mean one — rows stored that way read back unchanged. `Url.Uri` and
   `Combine` follow the same rule.
+- **Breaking: `Url.MaxLength` = 2048.** The column width `Zonit.Extensions.Databases` has always mapped a
+  `Url` to is now enforced on the stored form (after percent-encoding: `"ł"` counts as 6). The
+  constructors, `Url(Uri)`, the implicit conversion from `Uri`, `Combine` and `WithQueryParameter`
+  throw `UriFormatException` for a longer URL; `TryCreate` returns `false`, so the implicit conversion
+  from `string`, JSON and model binding give `Url.Empty`. Before, such a URL was accepted and failed at
+  `SaveChanges`. A row read from a `Url` column always fits; a longer URL that an earlier version wrote
+  somewhere else (a JSON document, a wider column you configured) now reads as `Url.Empty` — a long
+  `data:` URL, for example.
 
 ### Website
 

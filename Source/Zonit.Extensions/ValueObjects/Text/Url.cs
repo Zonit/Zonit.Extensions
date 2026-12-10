@@ -35,6 +35,19 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// </summary>
     public static readonly Url Empty = default;
 
+    /// <summary>
+    /// Longest <see cref="Value"/>, in characters: 2048, the column width <c>Zonit.Extensions.Databases</c>
+    /// has always mapped a <see cref="Url"/> to. Counted on the stored form — percent-encoding can make it
+    /// longer than the input (<c>"ł"</c> is <c>"%C5%82"</c>).
+    /// </summary>
+    /// <remarks>
+    /// Every way in enforces it: the constructors and <see cref="Combine"/> or
+    /// <see cref="WithQueryParameter"/> throw <see cref="UriFormatException"/>, <see cref="TryCreate(string?, out Url)"/>
+    /// returns <see langword="false"/>, so the implicit conversion, JSON and model binding give
+    /// <see cref="Empty"/>. A row read from such a column always fits.
+    /// </remarks>
+    public const int MaxLength = 2048;
+
     private readonly string? _value;
     private Uri? _uri;
 
@@ -101,7 +114,7 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// </summary>
     /// <param name="value">URL address.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
-    /// <exception cref="UriFormatException">Thrown when <paramref name="value"/> is not a valid URL.</exception>
+    /// <exception cref="UriFormatException">Thrown when <paramref name="value"/> is not a valid URL, or its stored form is longer than <see cref="MaxLength"/>.</exception>
     public Url(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value, nameof(value));
@@ -113,7 +126,7 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
             throw new UriFormatException($"'{trimmedValue}' is not a valid absolute URL.");
         }
 
-        _value = uri.AbsoluteUri;
+        _value = Canonical(uri);
         _uri = uri; // ctor already paid for parsing — prime the lazy cache.
     }
 
@@ -123,7 +136,7 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// <param name="value">URL address.</param>
     /// <param name="allowRelative">Whether to accept relative URLs.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
-    /// <exception cref="UriFormatException">Thrown when <paramref name="value"/> is not a valid URL.</exception>
+    /// <exception cref="UriFormatException">Thrown when <paramref name="value"/> is not a valid URL, or its stored form is longer than <see cref="MaxLength"/>.</exception>
     public Url(string value, bool allowRelative)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value, nameof(value));
@@ -135,9 +148,26 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
             throw new UriFormatException($"'{trimmedValue}' is not a valid URL.");
         }
 
-        _value = uri.IsAbsoluteUri ? uri.AbsoluteUri : uri.OriginalString;
+        _value = Canonical(uri);
         _uri = uri; // ctor already paid for parsing — prime the lazy cache.
     }
+
+    /// <summary>The stored form of <paramref name="uri"/>; <see cref="UriFormatException"/> past <see cref="MaxLength"/>.</summary>
+    private static string Canonical(Uri uri)
+    {
+        var value = CanonicalOrNull(uri);
+        return value ?? throw new UriFormatException(
+            $"A URL cannot be longer than {MaxLength} characters; this one is {Form(uri).Length}.");
+    }
+
+    /// <summary>The stored form of <paramref name="uri"/>, or <see langword="null"/> past <see cref="MaxLength"/>.</summary>
+    private static string? CanonicalOrNull(Uri uri)
+    {
+        var value = Form(uri);
+        return value.Length <= MaxLength ? value : null;
+    }
+
+    private static string Form(Uri uri) => uri.IsAbsoluteUri ? uri.AbsoluteUri : uri.OriginalString;
 
     /// <summary>
     /// The single place a string becomes a <see cref="System.Uri"/>: the constructors throw on
@@ -170,10 +200,10 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
            && (value[0] is '/' or '\\'
                || (value.Length >= 3 && char.IsAsciiLetter(value[0]) && value[1] is ':' or '|' && value[2] is '/' or '\\'));
 
-    /// <summary>Builds a <see cref="Url"/> from a <see cref="System.Uri"/> that <see cref="TryParseUri"/> produced.</summary>
-    private Url(Uri parsed, bool _)
+    /// <summary>Builds a <see cref="Url"/> from a parsed <see cref="System.Uri"/> and its checked stored form.</summary>
+    private Url(Uri parsed, string canonical)
     {
-        _value = parsed.IsAbsoluteUri ? parsed.AbsoluteUri : parsed.OriginalString;
+        _value = canonical;
         _uri = parsed;
     }
 
@@ -182,10 +212,11 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// </summary>
     /// <param name="uri">Uri object.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="uri"/> is null.</exception>
+    /// <exception cref="UriFormatException">Thrown when the URL is longer than <see cref="MaxLength"/>.</exception>
     public Url(Uri uri)
     {
         ArgumentNullException.ThrowIfNull(uri, nameof(uri));
-        _value = uri.IsAbsoluteUri ? uri.AbsoluteUri : uri.OriginalString;
+        _value = Canonical(uri);
         _uri = uri; // caller already produced the Uri — reuse it.
     }
 
@@ -219,6 +250,7 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// <param name="value">Parameter value.</param>
     /// <returns>New URL with the added parameter.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the URL has no value.</exception>
+    /// <exception cref="UriFormatException">Thrown when the result is longer than <see cref="MaxLength"/>.</exception>
     public Url WithQueryParameter(string key, string value)
     {
         if (Uri is null)
@@ -355,13 +387,15 @@ public struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, ISpanPars
     /// <returns>True if URL was created, false otherwise.</returns>
     public static bool TryCreate(string? value, bool allowRelative, out Url url)
     {
-        if (string.IsNullOrWhiteSpace(value) || !TryParseUri(value.Trim(), allowRelative, out var uri))
+        if (string.IsNullOrWhiteSpace(value)
+            || !TryParseUri(value.Trim(), allowRelative, out var uri)
+            || CanonicalOrNull(uri) is not { } canonical)
         {
             url = Empty;
             return false;
         }
 
-        url = new Url(uri, _: true);
+        url = new Url(uri, canonical);
         return true;
     }
 

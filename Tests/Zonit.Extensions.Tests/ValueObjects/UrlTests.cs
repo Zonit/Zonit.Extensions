@@ -85,4 +85,55 @@ public class UrlTests
 
         Assert.Equal("https://example.com/shop/cart?id=1", url.Value);
     }
+
+    // ===== MaxLength =====
+
+    private const string Origin = "https://example.com/";
+
+    [Fact]
+    public void A_URL_of_MaxLength_characters_is_accepted()
+    {
+        var input = Origin + new string('a', Url.MaxLength - Origin.Length);
+
+        Assert.True(Url.TryCreate(input, out var url));
+        Assert.Equal(Url.MaxLength, url.Value.Length);
+        Assert.Equal(input, new Url(input).Value);
+    }
+
+    [Fact]
+    public void A_URL_longer_than_MaxLength_is_rejected()
+    {
+        var input = Origin + new string('a', Url.MaxLength - Origin.Length + 1);
+
+        Assert.False(Url.TryCreate(input, out var url));
+        Assert.Equal(Url.Empty, url);
+        Assert.Throws<UriFormatException>(() => new Url(input));
+        Assert.Throws<UriFormatException>(() => new Url(new Uri(input)));
+        Assert.Equal(Url.Empty, JsonSerializer.Deserialize<Url>("\"" + input + "\""));
+    }
+
+    [Fact]
+    public void MaxLength_counts_the_stored_form_after_percent_encoding()
+    {
+        // 1 000 "ł" are 1 000 characters as written and 6 000 once percent-encoded.
+        var input = Origin + new string('ł', 1000);
+
+        Assert.True(input.Length < Url.MaxLength);
+        Assert.False(Url.TryCreate(input, out _));
+    }
+
+    [Fact]
+    public void A_relative_URL_longer_than_MaxLength_is_rejected()
+    {
+        Assert.True(Url.TryCreate("/" + new string('a', Url.MaxLength - 1), out _));
+        Assert.False(Url.TryCreate("/" + new string('a', Url.MaxLength), out _));
+    }
+
+    [Fact]
+    public void WithQueryParameter_past_MaxLength_throws()
+    {
+        var url = new Url(Origin + new string('a', Url.MaxLength - Origin.Length - 4));
+
+        Assert.Throws<UriFormatException>(() => url.WithQueryParameter("key", "value"));
+    }
 }

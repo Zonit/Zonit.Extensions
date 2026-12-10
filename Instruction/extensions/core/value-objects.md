@@ -48,7 +48,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Content` | `readonly struct` | — (unbounded) | throws only on null/whitespace | `Empty` on blank |
 | `UrlSlug` | `readonly struct` | 200 (output is cut to it) | never fails — `Empty` when nothing survives | never fails |
 | `Slug` | `readonly struct` | 120 (min 1) | throws `ArgumentException` | n/a (no conversion from `string`) |
-| `Url` | `struct` (not readonly) | — | throws `UriFormatException` | → `Empty` only when blank |
+| `Url` | `struct` (not readonly) | 2048 (stored form) | throws `UriFormatException` | → `Empty` only when blank or too long |
 | `UrlPath` | `readonly struct` | 2048 | throws `ArgumentException` | → `Empty` |
 | `Culture` | `readonly struct` | — | throws `CultureNotFoundException` | → `Empty` |
 | `Country` | `readonly struct` | 2 (min 2) | throws `ArgumentException` | → `Empty` |
@@ -66,8 +66,8 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Organization`, `Project` | `readonly struct` | — | `Guid.Empty` throws | n/a (from `Guid`) |
 
 `Title`, `Description`, `Permission`, `Role`, `Credential`, `Currency`, `Zone`, `UrlPath`, `IpAddress`,
-`Country`, `Slug`, `UrlSlug` (since 10.0.0-preview.30), `UserAgent` expose a `public const int MaxLength`.
-`Content`, `Url`, `Culture`, `Color` **do not**. `Percent` has no length; it exposes `Precision` (18) and
+`Country`, `Slug`, `UrlSlug` (since 10.0.0-preview.30), `UserAgent`, `Url` (since 11.0) expose a
+`public const int MaxLength`. `Content`, `Culture`, `Color` **do not**. `Percent` has no length; it exposes `Precision` (18) and
 `Scale` (4) for its column instead.
 
 ## Empty vs HasValue vs default
