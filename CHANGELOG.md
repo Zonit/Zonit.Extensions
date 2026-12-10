@@ -90,6 +90,9 @@ receiving fixes there. Every package in this repository moves together.
   "off" and is now an error. An invalid value stops the host; an invalid reload is rejected with a
   logged error (event 1101) and the previous values stay in force, so a bad `appsettings.json` edit
   cannot break sign-in.
+- New `core/observability.md`: the naming rules every Zonit package follows for meters, instruments and
+  namespaced attribute keys, and the registry of log event id ranges (Website 1000–1999, Databases
+  2000–2999, ...) and meters.
 - Metrics and log events for the session token cache and the circuit re-check, on the
   meter `Zonit.Extensions.Website` (through `IMeterFactory`): `zonit.website.session_cache.lookups`
   `{lookup}` with `zonit.session_cache.result` (hit/miss), `zonit.website.session_cache.invalidations`

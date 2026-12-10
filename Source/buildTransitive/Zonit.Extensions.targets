@@ -78,6 +78,11 @@
       <Glob>**/*Exception.cs</Glob>
       <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\exceptions.md</SourceFile>
     </ZonitExtDoc>
+    <ZonitExtDoc Include="observability">
+      <Area>core</Area>
+      <Summary>Observability conventions across Zonit packages: meter and instrument naming, namespaced attribute keys, the cost rule, and the registry of log event id ranges and meters.</Summary>
+      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\observability.md</SourceFile>
+    </ZonitExtDoc>
   </ItemGroup>
 
   <!--

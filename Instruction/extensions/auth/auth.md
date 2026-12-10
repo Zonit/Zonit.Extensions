@@ -481,7 +481,8 @@ builder.Services.AddOpenTelemetry()
 dotnet-counters monitor -n MyApp --counters Zonit.Extensions.Website
 ```
 
-**Log events** (source-generated, stable ids; no message ever carries a session token or its hash):
+**Log events** (source-generated, stable ids from the Website range 1000–1999 in
+`.zonit/extensions/core/observability.md`; no message ever carries a session token or its hash):
 
 | id | level | category | when |
 |---|---|---|---|
