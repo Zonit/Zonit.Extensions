@@ -59,15 +59,6 @@
     -->
     <PackageVersion Include="MudBlazor" Version="9.15.0" />
     <!--
-      Security floor for Zonit.Extensions.Website.MudBlazor, not an API we use. Every MudBlazor 9.x
-      (9.8.0 through 9.15.0) depends on Microsoft.AspNetCore.Components.Web 10.0.1, which brings
-      Microsoft.Extensions.Validation 10.0.1 through Components.Forms: GHSA-rqwp-67g9-2w53, every
-      10.0.0-10.0.15, fixed in 10.0.16. Referencing Components.Web directly lifts the whole Components
-      family (Components, Forms, Validation) to one patched servicing release, and the floor travels
-      to consumers in our nuspec. Drop it once MudBlazor depends on 10.0.16 or later.
-    -->
-    <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
-    <!--
       Framework-agnostic Microsoft.Extensions.* packages used by the pure-core domain
       projects (Cultures / Auth / Organizations / Projects) so they no longer require
       a FrameworkReference on Microsoft.AspNetCore.App and stay consumable from
