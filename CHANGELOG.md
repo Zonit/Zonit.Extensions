@@ -77,7 +77,8 @@ receiving fixes there. Every package in this repository moves together.
   user. New `IAuthSessionCache` (`Zonit.Extensions.Auth`, no-op without Website) with
   `InvalidateTokenAsync` / `InvalidateUserAsync` — **auth plug-ins must call it on sign-out and on
   role/permission changes**, or the old answer lives until it expires. The cached value uses its own
-  `IHybridCacheSerializer<T>`, so it works in trimmed/AOT apps.
+  `IHybridCacheSerializer<T>`, so it works in trimmed/AOT apps; registering HybridCache does add 13
+  framework-internal ILC warnings to a `PublishAot` build (see aot.md).
 - Static assets no longer call `IAuthSource`: the `"Zonit"` scheme returns `NoResult` without a
   lookup for `MapStaticAssets` endpoints that carry no authorization metadata and are not covered by
   a fallback policy. Every page, API and hook-served file still authenticates.
