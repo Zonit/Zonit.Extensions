@@ -8,7 +8,7 @@ Every package in this repository versions together — there is no partial upgra
 
 ---
 
-## 10.0.0-preview.30 — unreleased
+## 10.0.0-preview.30 — 2026-12-10
 
 Value-object fixes in `Zonit.Extensions`.
 
