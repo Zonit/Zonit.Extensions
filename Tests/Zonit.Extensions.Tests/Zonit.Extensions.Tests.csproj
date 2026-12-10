@@ -11,6 +11,12 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!--
+      An executable with our own Program.Main: some checks run this assembly in a child process
+      with a different runtime environment (globalization-invariant mode is fixed at startup).
+    -->
+    <OutputType>Exe</OutputType>
+    <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
 
   <ItemGroup>
