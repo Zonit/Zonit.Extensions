@@ -290,15 +290,23 @@ output:
 FileSize.FromMegabytes(1.5).ToString();                                  // "1.5 MB" / "1,5 MB"
 FileSize.TenMegabytes.ToString("KB", CultureInfo.InvariantCulture);      // "10,240.00 KB"
 ((FileSize)1023L).ToString();                                            // "1023 B"
+((FileSize)1_234_567L).ToString("B", CultureInfo.GetCultureInfo("de-DE")); // "1.234.567 B"
 ```
 
-Format specifiers: `B`, `KB`, `MB`, `GB`, `TB`, and `A`/null for automatic. Parsing accepts both a bare
-byte count and a suffixed value:
+Format specifiers: `B`, `KB`, `MB`, `GB`, `TB`, and `A`/null for automatic. Every specifier honours the
+provider — `B` used the current culture before 10.0.0-preview.30. Parsing accepts both a bare byte count
+and a suffixed value:
 
 ```csharp
 FileSize.Parse("1.5 MB", CultureInfo.InvariantCulture).Bytes;   // 1572864
 FileSize.TryParse("500 KB", null, out var limit);
 ```
+
+`FileSizeTypeConverter` writes the exact byte count as an invariant integer (`"1572864"`) and reads it
+back unchanged; it still accepts the display forms (`"1.5 MB"`, `"500 KB"`) in the given culture. Before
+10.0.0-preview.30 it wrote the rounded display text, so a round-trip through a form field or
+configuration lost bytes (`1_572_865` came back as `1_572_864`). Use `ToString(format, provider)` for
+display.
 
 JSON serializes as a plain number of bytes and reads that number back, or size text with the invariant
 culture (`"1.5 MB"`). A negative or fractional number, other text, `null`, an object or an array throws

@@ -120,7 +120,7 @@ public sealed class HasValueAttribute : ValidationAttribute
 | `Organization` | `OrganizationTypeConverter` | `string` (Guid), `Guid` | `string`, `Guid` |
 | `Project` | `ProjectTypeConverter` | `string` (Guid), `Guid` | `string`, `Guid` |
 | `Color` | `ColorTypeConverter` | `string` (hex / rgb / hsl / oklch) | `string` (`CssOklch`) |
-| `FileSize` | `FileSizeTypeConverter` | `string` (`"1.5 MB"`), `long`, `int` | `string`, `long` |
+| `FileSize` | `FileSizeTypeConverter` | `string` (`"1572864"`, `"1.5 MB"`), `long`, `int` | `string` (exact byte count), `long` |
 | `Schedule` | `ScheduleTypeConverter` | `byte[]`, cron-like or base64 `string` | `byte[]`, `string` (cron or base64) |
 | `Asset` | `AssetTypeConverter` | `byte[]`, `Stream`, `MemoryStream` | `byte[]`, `Stream` |
 
