@@ -115,8 +115,12 @@ Title.TryParse(input, provider: null, out var title4);
 var title5 = Title.Parse(input, provider: null);   // FormatException on failure
 ```
 
-`Title` and `Description` trim and collapse internal whitespace, and measure `MaxLength` in **graphemes**,
-not UTF-16 chars — `new Title("ábc").Length` is 3 even when the accent is a combining mark.
+`Title` and `Description` trim and collapse internal whitespace, and measure `MaxLength` in **UTF-16
+chars** (`Value.Length`) since 11.0 — the unit of their `nvarchar(60)`/`nvarchar(160)` columns, of HTML
+`maxlength` and of a text-field counter. `Length` still counts graphemes, what a reader sees:
+`new Title("ábc").Length` is 3 even when the accent is a combining mark (4 chars). Letters, digits and
+punctuation — Polish diacritics included — are one char each; an emoji is two or more, so 31 emoji no
+longer fit a `Title`.
 
 ### The VOs that never fail (and why that bites)
 

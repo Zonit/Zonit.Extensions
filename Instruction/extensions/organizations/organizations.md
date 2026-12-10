@@ -116,7 +116,7 @@ value object. The projection is total — it never throws — which means every 
 | Field | Rule | What happens otherwise |
 | --- | --- | --- |
 | `Id` | non-empty `Guid` | `Guid.Empty` → `Organization.Empty`: the UI reads "no organization selected" and `SwitchOrganizationAsync` can never address the row |
-| `Name` | non-blank, ≤ 60 graphemes (`Title.MaxLength`) | blank → `Title.Empty` (an unlabelled entry in the switcher); longer → whitespace-normalized and cut at the 60th grapheme |
+| `Name` | non-blank, ≤ 60 UTF-16 chars (`Title.MaxLength`) | blank → `Title.Empty` (an unlabelled entry in the switcher); longer → whitespace-normalized and cut at the last grapheme boundary within 60 chars |
 | everything else | free-form | carried verbatim, and only reachable through `IWorkspaceManager` |
 
 Keep the legal entity name in `FullName` and a short display label in `Name`.
@@ -217,7 +217,7 @@ internal sealed class AcmeOrganizationSource(
     private static OrganizationModel Map(OrganizationRow o) => new()
     {
         Id = o.Id,                                       // never Guid.Empty
-        Name = o.DisplayName,                            // non-blank, <= 60 graphemes
+        Name = o.DisplayName,                            // non-blank, <= 60 UTF-16 chars
         FullName = o.LegalName,
         CreatedDate = o.CreatedUtc,
     };

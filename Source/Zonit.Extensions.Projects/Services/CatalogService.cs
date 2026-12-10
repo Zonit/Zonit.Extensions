@@ -19,7 +19,7 @@ namespace Zonit.Extensions.Projects.Services;
 /// <para><b>Mapping is total, never throwing.</b> <see cref="ProjectModel"/> is a plain
 /// consumer-owned DTO with no validation, while the value objects it feeds are strict
 /// (<see cref="Extensions.Project"/> rejects <see cref="Guid.Empty"/>, <see cref="Title"/> rejects
-/// blank text and anything over <see cref="Title.MaxLength"/> graphemes). One malformed row must
+/// blank text and anything over <see cref="Title.MaxLength"/> UTF-16 code units). One malformed row must
 /// not be able to take down the page that renders the list.</para>
 /// </remarks>
 internal sealed class CatalogService : ICatalogProvider, IDisposable
@@ -76,8 +76,9 @@ internal sealed class CatalogService : ICatalogProvider, IDisposable
     /// Non-throwing <see cref="string"/> → <see cref="Title"/> projection for consumer-supplied names.
     /// </summary>
     /// <remarks>
-    /// Blank collapses to <see cref="Title.Empty"/>. Over-long text is cut at the grapheme boundary
-    /// <see cref="Title"/> itself enforces, because that 60-grapheme cap is a <i>display</i>
+    /// Blank collapses to <see cref="Title.Empty"/>. Over-long text is cut at the last grapheme boundary
+    /// within the <see cref="Title.MaxLength"/> UTF-16 code units <see cref="Title"/> itself enforces,
+    /// because that cap is a <i>display</i>
     /// constraint: a shortened label still identifies the project in a switcher, an empty one does
     /// not, and neither may cost the user their page.
     /// </remarks>
@@ -89,14 +90,33 @@ internal sealed class CatalogService : ICatalogProvider, IDisposable
         if (string.IsNullOrWhiteSpace(name))
             return Title.Empty;
 
-        // Normalize first so the 60-grapheme budget is spent on characters that survive
-        // Title's own normalization, rather than on whitespace it is about to collapse.
+        // Normalize first so the budget is spent on characters that survive Title's own
+        // normalization, rather than on whitespace it is about to collapse.
         var normalized = name.Trim().NormalizeWhitespace();
-        var info = new StringInfo(normalized);
-        if (info.LengthInTextElements > Title.MaxLength)
-            normalized = info.SubstringByTextElements(0, Title.MaxLength);
+        if (normalized.Length > Title.MaxLength)
+            normalized = normalized[..GraphemePrefixLength(normalized, Title.MaxLength)];
 
         return Title.TryCreate(normalized, out title) ? title : Title.Empty;
+    }
+
+    /// <summary>
+    /// Length of the longest prefix of <paramref name="text"/> that fits <paramref name="maxLength"/>
+    /// UTF-16 code units (Title's unit) and ends on a grapheme boundary, so an emoji or a letter with
+    /// its combining mark is never cut in half.
+    /// </summary>
+    private static int GraphemePrefixLength(string text, int maxLength)
+    {
+        var end = 0;
+        while (end < text.Length)
+        {
+            var next = end + StringInfo.GetNextTextElementLength(text, end);
+            if (next > maxLength)
+                break;
+
+            end = next;
+        }
+
+        return end;
     }
 
     private void HandleStateChanged()

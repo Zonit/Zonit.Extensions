@@ -122,7 +122,7 @@ and never throws (that changed in 10.0.0), but it degrades:
 |---|---|
 | `Id == Guid.Empty` | current selection reads as `Project.Empty`; the row is **dropped** from `Visible` |
 | `Name` blank / whitespace | `Project.Name` is `Title.Empty` (`HasValue == false`) |
-| `Name` > 60 graphemes (`Title.MaxLength`) | whitespace-normalized and cut at the 60th grapheme |
+| `Name` > 60 UTF-16 chars (`Title.MaxLength`) | whitespace-normalized and cut at the last grapheme boundary within 60 chars |
 
 If you want strict rejection instead of a silently truncated label, validate inside your source.
 
@@ -209,7 +209,7 @@ internal sealed class ProjectLabels(ICatalogProvider catalog, ICatalogManager ma
         foreach (var project in catalog.Visible)
             yield return (
                 project.Id,
-                project.Name.Value,                                  // <= 60 graphemes, may be cut
+                project.Name.Value,                                  // <= 60 UTF-16 chars, may be cut
                 raw.TryGetValue(project.Id, out var row) ? row.Name : string.Empty);
     }
 }

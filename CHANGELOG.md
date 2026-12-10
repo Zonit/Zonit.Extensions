@@ -92,6 +92,19 @@ receiving fixes there. Every package in this repository moves together.
   not part of this change.
 - `Description` caches its grapheme count like `Title`: `Length` no longer walks the string with
   `StringInfo` on every read, and `TryCreate` no longer normalizes and counts twice. No behaviour change.
+- **Breaking: `Title.MaxLength` (60) and `Description.MaxLength` (160) count UTF-16 chars, not
+  graphemes.** The limit counted graphemes, but the columns `Zonit.Extensions.Databases` creates are
+  `nvarchar(60)` / `nvarchar(160)`, which count UTF-16 code units — so 31 emoji (31 graphemes, 62 chars)
+  passed `Title` and then failed the insert. UTF-16 was chosen over widening the columns because it is the
+  unit every other layer already uses: the database, HTML `maxlength`, the MudBlazor counter and the
+  `TypeConverter` error message. Text of letters (Polish diacritics included), digits and punctuation is
+  unaffected; only emoji and decomposed combining marks count more. `Length` still reports graphemes.
+  **Stored values:** every row of those columns still reads. A value stored elsewhere (JSON, a cache, a
+  cookie) that was ≤ the limit in graphemes but over it in chars now reads as `Empty` through
+  `TryCreate`/JSON and throws through the constructor, the implicit conversion and the `Identity` /
+  `Organization` / `Project` JSON converters (`JsonException`). The non-throwing name projections in
+  `Zonit.Extensions.Organizations` and `Zonit.Extensions.Projects` now cut at the last grapheme boundary
+  within 60 chars.
 
 ### Website
 

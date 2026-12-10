@@ -166,7 +166,7 @@ that depends on request state.
 ```csharp
 new NavGroup
 {
-    Title    = "Shop",        // Title VO — throws past 60 graphemes, so keep labels short
+    Title    = "Shop",        // Title VO — throws past 60 UTF-16 chars, so keep labels short
     Icon     = "shopping_cart",
     Position = "sidebar",     // free-form; the layout decides what positions exist
     Order    = 10,

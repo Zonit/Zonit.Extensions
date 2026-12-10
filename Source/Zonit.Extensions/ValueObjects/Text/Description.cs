@@ -9,7 +9,7 @@ namespace Zonit.Extensions;
 
 /// <summary>
 /// Represents a description for content (articles, products, categories, etc.).
-/// Maximum length of 160 characters (based on typical display constraints).
+/// Maximum length of 160 UTF-16 code units, the width of its database column.
 /// </summary>
 /// <remarks>
 /// This is a DDD value object designed for:
@@ -25,8 +25,15 @@ namespace Zonit.Extensions;
 public readonly struct Description : IEquatable<Description>, IComparable<Description>, IParsable<Description>, ISpanParsable<Description>
 {
     /// <summary>
-    /// Maximum allowed length for a description.
+    /// Maximum allowed length for a description, in UTF-16 code units (<see cref="string.Length"/> of
+    /// <see cref="Value"/>) — the unit of a SQL Server <c>nvarchar(160)</c> column, of HTML
+    /// <c>maxlength</c> and of a text-field counter.
     /// </summary>
+    /// <remarks>
+    /// Before 11.0 the limit counted graphemes (<see cref="Length"/>), so a value with emoji or combining
+    /// marks could pass and then not fit the column. Text of letters, digits and punctuation counts the
+    /// same either way; an emoji counts 2 or more.
+    /// </remarks>
     public const int MaxLength = 160;
 
     /// <summary>
@@ -61,7 +68,8 @@ public readonly struct Description : IEquatable<Description>, IComparable<Descri
     public bool HasValue => !string.IsNullOrWhiteSpace(_value);
 
     /// <summary>
-    /// Gets the length of the description in text elements (graphemes), correctly handling Unicode.
+    /// Gets the length of the description in text elements (graphemes), correctly handling Unicode — what a
+    /// reader counts. <see cref="MaxLength"/> limits <c>Value.Length</c> instead, which is equal or larger.
     /// </summary>
     /// <remarks>Precomputed in the constructor — O(1) per call.</remarks>
     public int Length => _value is null ? 0 : _length;
@@ -79,20 +87,18 @@ public readonly struct Description : IEquatable<Description>, IComparable<Descri
 
         var normalizedValue = Normalize(value);
 
-        var graphemeLength = new StringInfo(normalizedValue).LengthInTextElements;
-
-        if (graphemeLength < MinLength)
+        if (normalizedValue.Length < MinLength)
             throw new ArgumentException($"Description must be at least {MinLength} character long.", nameof(value));
 
-        if (graphemeLength > MaxLength)
-            throw new ArgumentException($"Description cannot exceed {MaxLength} characters. Current length: {graphemeLength}.", nameof(value));
+        if (normalizedValue.Length > MaxLength)
+            throw new ArgumentException($"Description cannot exceed {MaxLength} characters. Current length: {normalizedValue.Length}.", nameof(value));
 
         _value = normalizedValue;
-        _length = graphemeLength;
+        _length = new StringInfo(normalizedValue).LengthInTextElements;
     }
 
-    // Trusted-input ctor for TryCreate, which has already normalized the value and counted and
-    // checked its graphemes — skips the second Normalize + StringInfo walk of the public ctor.
+    // Trusted-input ctor for TryCreate, which has already normalized the value, checked its length
+    // and counted its graphemes — skips the second Normalize + StringInfo walk of the public ctor.
     private Description(string normalizedValue, int graphemeLength, bool _)
     {
         _value = normalizedValue;
@@ -196,16 +202,15 @@ public readonly struct Description : IEquatable<Description>, IComparable<Descri
         }
 
         var normalizedValue = Normalize(value);
-        var graphemeLength = new StringInfo(normalizedValue).LengthInTextElements;
 
-        if (graphemeLength < MinLength || graphemeLength > MaxLength)
+        if (normalizedValue.Length < MinLength || normalizedValue.Length > MaxLength)
         {
             description = Empty;
             return false;
         }
 
         // Trusted-input ctor — value is already normalized and length-checked.
-        description = new Description(normalizedValue, graphemeLength, _: false);
+        description = new Description(normalizedValue, new StringInfo(normalizedValue).LengthInTextElements, _: false);
         return true;
     }
 

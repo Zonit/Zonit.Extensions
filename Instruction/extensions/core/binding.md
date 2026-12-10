@@ -358,10 +358,6 @@ struct — do not reach for `ValueObjectJsonConverterFactory`, which only knows 
   reflection**, guarded with `[DynamicallyAccessedMembers]` on the generic parameter. It works under
   trimming for the types in this package; a custom value object gets the same protection as long as the
   converter is referenced through the `[TypeConverter]` attribute.
-- The converter measures length in UTF-16 chars when building the *message*, while `Title` and
-  `Description` enforce `MaxLength` in graphemes. For text with combining marks or emoji the two can
-  disagree by a character or two; the accept/reject decision always comes from `TryCreate`, so only the
-  wording is affected.
 - There is no Blazor input component for value objects in this package. `Zonit.Extensions.Website` and
   `Zonit.Extensions.Website.MudBlazor` are where UI components live — see
   `.zonit/extensions/website/pages.md`.

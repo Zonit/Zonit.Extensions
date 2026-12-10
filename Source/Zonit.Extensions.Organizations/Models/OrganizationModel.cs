@@ -14,9 +14,9 @@ public class OrganizationModel
     /// </summary>
     /// <remarks>
     /// Projected to <see cref="Title"/> for <c>IWorkspaceProvider.Organization</c>, so values that
-    /// are blank or longer than <see cref="Title.MaxLength"/> graphemes cannot be represented
+    /// are blank or longer than <see cref="Title.MaxLength"/> UTF-16 code units cannot be represented
     /// faithfully. The projection never throws: blank becomes an empty title, longer text is cut at
-    /// the grapheme boundary. Keep the legal entity name in <see cref="FullName"/> and put a short
+    /// the last grapheme boundary that fits. Keep the legal entity name in <see cref="FullName"/> and put a short
     /// display label here if you need the switcher to read correctly.
     /// </remarks>
     public string Name { get; set; } = string.Empty;

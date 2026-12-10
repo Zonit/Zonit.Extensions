@@ -17,9 +17,9 @@ public class ProjectModel
     /// </summary>
     /// <remarks>
     /// Projected to <see cref="Title"/> for <see cref="ICatalogProvider"/>, so values that are blank
-    /// or longer than <see cref="Title.MaxLength"/> graphemes cannot be represented faithfully. The
-    /// projection never throws: blank becomes an empty title, longer text is cut at the grapheme
-    /// boundary.
+    /// or longer than <see cref="Title.MaxLength"/> UTF-16 code units cannot be represented faithfully.
+    /// The projection never throws: blank becomes an empty title, longer text is cut at the last
+    /// grapheme boundary that fits.
     /// </remarks>
     public string Name { get; set; } = string.Empty;
 }
