@@ -1,3 +1,7 @@
+---
+description: "IpAddress: parsing stricter than IPAddress.TryParse (no octal, no ports), IPv4-mapped normalization, value ordering, IsPrivate/IsLoopback, Anonymize, and CIDR checks with IPNetwork."
+---
+
 # IpAddress
 
 `IpAddress` is a `readonly struct` in namespace `Zonit.Extensions`. Nothing to register. It holds one IPv4

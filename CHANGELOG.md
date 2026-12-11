@@ -1,3 +1,7 @@
+---
+description: "What changed in each release — read this before assuming an API exists, was renamed, or was removed."
+---
+
 # Changelog
 
 Running index of what shipped, when. Newest first. Detailed migration notes for a release live in
@@ -5,6 +9,24 @@ Running index of what shipped, when. Newest first. Detailed migration notes for 
 new, renamed, or gone?".
 
 Every package in this repository versions together — there is no partial upgrade path.
+
+---
+
+## 11.0.0-preview.2 — 2026-12-11
+
+### Fixed — AI assistant instructions
+
+- A solution whose projects reference different Zonit.Extensions packages no longer rewrites
+  `.zonit/index.md`, the `CLAUDE.md` and `copilot-instructions.md` blocks, `zonit-extensions.mdc` and the
+  Skill on every build, each project with its own subset. The maps are built from the guides in
+  `.zonit/extensions/` and their frontmatter, the same for every project.
+- Cursor rules are valid YAML: descriptions are quoted (a summary with `: ` broke the frontmatter).
+- A generated file that a parallel build holds open is skipped instead of failing the build.
+- The configuration guide is listed as `configuration/appdata.md`; the map pointed at a
+  `configuration.md` that is not installed. Its Cursor and Copilot rules are now
+  `zonit-ext-configuration-appdata.*`: delete the old `zonit-ext-configuration-configuration.*` files.
+- The changelog is listed once, under `core/`, in every workspace (it was listed only with Website).
+- No API change.
 
 ---
 

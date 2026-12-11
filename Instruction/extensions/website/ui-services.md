@@ -1,3 +1,7 @@
+---
+description: "Navigation, breadcrumbs, toasts and cookies, plus UrlPath.ToHref() which is mandatory under a non-root mount."
+---
+
 # UI services: navigation, breadcrumbs, toasts, cookies
 
 Four small scoped providers registered by `AddWebsite()`. All four are already exposed as

@@ -1,3 +1,7 @@
+---
+description: "UserAgent: the normalized User-Agent header (lenient FromHeader vs strict TryCreate, 512 chars), and GetInfo() — device, OS family, browser and major version, in-app browser, WebView and self-declared bots — scanned on demand without allocating."
+---
+
 # UserAgent
 
 `UserAgent` is a `readonly struct` in namespace `Zonit.Extensions`. Nothing to register. It holds an HTTP

@@ -1,3 +1,7 @@
+---
+description: "Observability conventions across Zonit packages: meter and instrument naming, namespaced attribute keys, the cost rule, and the registry of log event id ranges and meters."
+---
+
 # Observability conventions — meters, attributes, log event ids
 
 Every Zonit package that publishes metrics, traces or log events follows the same rules, so one

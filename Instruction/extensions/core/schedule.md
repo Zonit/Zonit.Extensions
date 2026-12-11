@@ -1,3 +1,7 @@
+---
+description: "The Schedule value object: interval mode vs calendar mode, the factories, and the compact binary format with its EF mapping."
+---
+
 # Schedule
 
 `Zonit.Extensions.Schedule` is a `readonly record struct` describing **one** recurrence rule. For two

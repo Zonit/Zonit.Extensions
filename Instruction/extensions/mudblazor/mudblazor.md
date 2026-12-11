@@ -1,3 +1,8 @@
+---
+description: "ZonitTextField and ZonitTextArea bound to value objects, plus the PageHeader / EmptyState / LoadingSpinner primitives."
+globs: "**/*.razor"
+---
+
 # MudBlazor components (`Zonit.Extensions.Website.MudBlazor`)
 
 Two unrelated things in one package:

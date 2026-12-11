@@ -1,3 +1,7 @@
+---
+description: "What is genuinely trim- and AOT-safe in the web kernel, what is annotated instead, and how the source generator removes reflection."
+---
+
 # Trimming and Native AOT
 
 `Zonit.Extensions.Website` ships with `IsTrimmable=true` and `IsAotCompatible=true`. Read that

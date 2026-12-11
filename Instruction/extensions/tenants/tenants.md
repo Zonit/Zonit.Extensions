@@ -1,3 +1,8 @@
+---
+description: "Multi-tenancy: implementing ITenantSource, the settings storage contract, and authoring a custom Setting<T>."
+globs: "**/*Setting.cs"
+---
+
 # Tenants — per-domain settings (`Zonit.Extensions.Tenants`)
 
 A tenant is a *site identity* resolved from the request host: an id, a domain, and a bag of

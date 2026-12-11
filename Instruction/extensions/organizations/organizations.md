@@ -1,3 +1,8 @@
+---
+description: "Workspaces: implementing IOrganizationSource, reading IWorkspaceProvider, switching organizations, and what survives prerender."
+globs: "**/*OrganizationSource.cs"
+---
+
 # Workspaces and organizations (`Zonit.Extensions.Organizations`)
 
 One question per scope: **which organization is the current user working in?** The package is

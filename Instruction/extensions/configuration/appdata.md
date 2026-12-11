@@ -1,3 +1,8 @@
+---
+description: "Splitting configuration into one file per topic under AppData/Settings, the load order, the reserved .dev.json and .local.json suffixes, and per-environment folders."
+globs: "**/Program.cs"
+---
+
 # Configuration — one file per topic
 
 `Zonit.Extensions.Configuration` folds every JSON file under `AppData/Settings` into the host's

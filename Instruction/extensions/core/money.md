@@ -1,3 +1,7 @@
+---
+description: "Price vs Money vs Currency: non-negative intent, culture-agnostic parsing where both separators are accepted, formatting, and the length gate on user input."
+---
+
 # Price, Money, Currency
 
 Three `readonly struct` value objects in namespace `Zonit.Extensions`. Nothing to register.

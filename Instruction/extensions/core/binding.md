@@ -1,3 +1,8 @@
+---
+description: "Value objects in Blazor EditForm and ASP.NET model binding: which VOs validate automatically, which can never fail, and how to make your own VO participate."
+globs: "**/*.razor"
+---
+
 # Value objects in forms and model binding
 
 How Zonit value objects behave inside a Blazor `EditForm`, ASP.NET Core model binding and

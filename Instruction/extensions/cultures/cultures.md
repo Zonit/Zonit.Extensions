@@ -1,3 +1,8 @@
+---
+description: "Registering translations, T() / Translate() in Razor, switching culture and time zone, and the lookup and fallback chain."
+globs: "**/*.razor"
+---
+
 # Cultures — translations, active culture and time zone
 
 `Zonit.Extensions.Cultures` (10.0.0-preview.10) owns three things: a **process-wide translation

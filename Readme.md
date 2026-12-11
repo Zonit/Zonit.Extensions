@@ -127,9 +127,12 @@ A page:
 ## AI assistant instructions ship with the packages
 
 Every package carries its own documentation and **installs it into your repository at build time**. The
-authored docs live in [`Instruction/extensions/`](Instruction/extensions/); each package's
-`buildTransitive/*.targets` declares only its own, so you get docs for exactly what you installed —
-Cultures alone gives you the cultures guide, adding Website makes the website guides appear.
+authored docs live in [`Instruction/extensions/`](Instruction/extensions/); each package installs
+only its own folder, so you get docs for what you installed — Cultures alone gives you the cultures
+guide, adding Website makes the website guides appear. The maps below list the guides found in
+`.zonit/extensions/` (each doc's frontmatter gives its summary and file patterns), so every project of
+a solution writes the same files whichever packages it references. To drop the guides of a package you
+removed, delete its `.zonit/extensions/<area>/` folder and build.
 
 On the first build after install, the shared installer writes into the workspace root (the nearest
 ancestor holding `.git` or a solution file):
@@ -144,7 +147,8 @@ ancestor holding `.git` or a solution file):
 
 Nothing is written if no editor is detected, and nothing is written on CI
 (`ContinuousIntegrationBuild=true`). Generated files are rewritten only when their content actually
-changes, so this does not dirty git on every build. Umbrella blocks are injected between
+changes, so this does not dirty git on every build; a file another project of the solution is writing
+at the same moment is skipped and written by the next build. Umbrella blocks are injected between
 `<!-- ZONIT:extensions START -->` / `END` markers and never touch anything outside them.
 
 Knobs (set in your `.csproj` or `Directory.Build.props`) —
@@ -159,7 +163,7 @@ see [`Zonit.Extensions.Instructions.targets`](Source/buildTransitive/Zonit.Exten
 </PropertyGroup>
 ```
 
-The same 21 documents are the reference material for humans too — start at
+The same 31 documents are the reference material for humans too — start at
 [`Instruction/extensions/core/value-objects.md`](Instruction/extensions/core/value-objects.md) for the
 foundation, or [`Instruction/extensions/website/hosting.md`](Instruction/extensions/website/hosting.md)
 for the web kernel.
@@ -180,7 +184,7 @@ Source/
   Zonit.Extensions.Website.MudBlazor/          MudBlazor add-on
   Zonit.Extensions.Website.SourceGenerators/   view-model metadata generator (ships as an analyzer)
   buildTransitive/                             the AI-instruction installer, one stub per package
-Instruction/extensions/                        the 21 authored guides, packed into the nupkgs
+Instruction/extensions/                        the 31 authored guides, packed into the nupkgs
 Docs/                                          audits, migration notes, release notes
 Example/Zonit.Extensions.ConsumerGate/         build-time regression gate for both source generators
 ```

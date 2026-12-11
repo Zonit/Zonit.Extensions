@@ -1,3 +1,7 @@
+---
+description: "The value-object contract: strict constructors vs TryCreate, Empty/HasValue on structs, JSON with zero registration, and the EF Core HasConversion recipes with their MaxLength constants."
+---
+
 # Zonit value objects — the creation contract
 
 `Zonit.Extensions` is the foundation package. It **registers nothing in DI**: there is no

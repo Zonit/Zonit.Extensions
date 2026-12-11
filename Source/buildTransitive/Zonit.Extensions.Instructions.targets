@@ -20,10 +20,17 @@
     Zonit.Messaging installers. Those pack every doc into every package, so installing
     one small package dumps the whole product's documentation on the consumer. Here each
     package's own stub (Zonit.Extensions.<Name>.targets, auto-imported by NuGet) declares
-    only ITS docs as <ZonitExtDoc> items and its own content folder as <ZonitExtDocRoot>.
-    MSBuild imports every installed package's stub before any target runs, so this shared
-    installer sees exactly the union of what the consumer actually installed:
+    only its own content folder as <ZonitExtDocRoot>, and only that folder is copied:
     Cultures alone -> cultures docs; add Website -> website docs appear too.
+
+    MAPS FROM THE INSTALLED FOLDER. The index, umbrella blocks, Cursor/Copilot rules and the
+    Skill are built from the docs in .zonit/extensions/<area>/ — each doc's frontmatter gives
+    its summary (description) and file patterns (globs) — not from the building project's
+    packages. So every project of a solution writes the same files, whichever packages it
+    references (built per project, a solution whose projects referenced different packages
+    rewrote them on every build). Only this installer's own areas are read (ZonitExtEmit),
+    because .zonit/extensions/ also holds other Zonit libraries' guides. To drop the guides
+    of a package you removed, delete its .zonit/extensions/<area>/ folder and build.
 
     Because Zonit.Extensions (the value-object foundation) is a transitive dependency of
     every other package, its core docs are always present. That is intended — the VO
@@ -61,7 +68,7 @@
 
   <!-- Import-once guard: all 8 packages ship this identical installer (each named per package
        so NuGet auto-imports it). Only the first import defines tasks and the target; the rest
-       still contribute their <ZonitExtDoc>/<ZonitExtDocRoot> items from their own stubs. -->
+       still contribute their <ZonitExtDocRoot> items from their own stubs. -->
   <PropertyGroup>
     <_ZonitExtPriorImport>$(_ZonitExtInstallerSeen)</_ZonitExtPriorImport>
     <_ZonitExtInstallerSeen>true</_ZonitExtInstallerSeen>
@@ -118,13 +125,13 @@
     </Task>
   </UsingTask>
 
-  <!-- The "compiler": projects the installed docs into one editor's native files. -->
+  <!-- The "compiler": projects the docs in the materialized folder into one editor's native files. -->
   <UsingTask TaskName="ZonitExtEmit" TaskFactory="RoslynCodeTaskFactory"
              Condition="'$(_ZonitExtPriorImport)' != 'true'"
              AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Editor ParameterType="System.String" Required="true" />
-      <Docs ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <DocsDir ParameterType="System.String" Required="true" />
       <ProjectRoot ParameterType="System.String" Required="true" />
       <Root ParameterType="System.String" Required="true" />
       <Changed ParameterType="System.Boolean" Output="true" />
@@ -135,20 +142,34 @@
         const string NL = "\n";
         const string BEGIN = "<!-- ZONIT:extensions START -->";
         const string END = "<!-- ZONIT:extensions END -->";
+        string tree = Root.Replace('\\', '/').TrimEnd('/') + "/extensions";
 
+        // Another project of the same solution may be writing the same file in a parallel build: skip it,
+        // the next build writes it. Never fail the consumer's build over documentation.
         bool WriteIfChanged(string path, string text)
         {
-            string ex = System.IO.File.Exists(path) ? System.IO.File.ReadAllText(path) : null;
-            if (string.Equals(ex, text, System.StringComparison.Ordinal)) return false;
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-            System.IO.File.WriteAllText(path, text);
-            return true;
+            try
+            {
+                string ex = System.IO.File.Exists(path) ? System.IO.File.ReadAllText(path) : null;
+                if (string.Equals(ex, text, System.StringComparison.Ordinal)) return false;
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                System.IO.File.WriteAllText(path, text);
+                return true;
+            }
+            catch (System.Exception e) when (e is System.IO.IOException || e is System.UnauthorizedAccessException)
+            {
+                Log.LogMessage(Microsoft.Build.Framework.MessageImportance.Low,
+                    "Zonit.Extensions: skipped " + path + " (" + e.Message + ")");
+                return false;
+            }
         }
 
         bool Inject(string file, string content, string header)
         {
             string block = BEGIN + NL + content.Trim() + NL + END;
-            string ex = System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : null;
+            string ex;
+            try { ex = System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : null; }
+            catch (System.Exception e) when (e is System.IO.IOException || e is System.UnauthorizedAccessException) { return false; }
             string res;
             if (ex == null)
                 res = (string.IsNullOrEmpty(header) ? "" : header.Trim() + NL + NL) + block + NL;
@@ -163,15 +184,72 @@
             return WriteIfChanged(file, res);
         }
 
-        // Docs carry Area + Summary + optional Glob + SourceFile (the packed .md on disk).
-        // Group by area so the umbrella reads as a map of the stack, not a flat pile.
-        var byArea = new System.Collections.Generic.List<string>();
-        var seenArea = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var d in Docs)
+        // This repository's areas in reading order (the order of the packages), then the reading order of the
+        // docs inside an area; a doc the list does not know goes after the known ones of its area.
+        string[] areas = { "core", "auth", "configuration", "cultures", "organizations", "projects", "tenants",
+                           "website", "mudblazor" };
+        string[] order = { "value-objects", "auth-value-objects", "money", "percent", "slug", "ip-address", "country",
+                           "user-agent", "schedule", "assets", "binding", "exceptions", "observability",
+                           "auth", "appdata", "cultures", "organizations", "projects", "tenants",
+                           "hosting", "areas", "pages", "layouts", "hydration", "permissions", "ui-services", "seo",
+                           "document", "sitemaps", "aot", "mudblazor", "changelog" };
+
+        // Read every doc of those areas in the materialized folder: frontmatter description and globs, and the
+        // body after the frontmatter. A doc without a description is listed under its first heading. The same
+        // doc packed into several packages (the changelog) is listed once, from the first area that has it.
+        var docs = new System.Collections.Generic.List<string[]>();
+        var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        foreach (string area in areas)
         {
-            string a = d.GetMetadata("Area");
-            if (seenArea.Add(a)) byArea.Add(a);
+            string areaDir = System.IO.Path.Combine(DocsDir, area);
+            if (!System.IO.Directory.Exists(areaDir)) continue;
+            var inArea = new System.Collections.Generic.List<string[]>();
+            foreach (string path in System.IO.Directory.GetFiles(areaDir, "*.md"))
+            {
+                string text;
+                try { text = System.IO.File.ReadAllText(path).Replace("\r\n", "\n"); }
+                catch (System.Exception e) when (e is System.IO.IOException || e is System.UnauthorizedAccessException) { continue; }
+
+                string name = System.IO.Path.GetFileNameWithoutExtension(path);
+                string desc = null, globs = null, body = text;
+                if (text.StartsWith("---\n", System.StringComparison.Ordinal))
+                {
+                    int close = text.IndexOf("\n---\n", 3, System.StringComparison.Ordinal);
+                    if (close > 0)
+                    {
+                        foreach (string line in text.Substring(4, System.Math.Max(0, close - 4)).Split('\n'))
+                        {
+                            int c = line.IndexOf(':');
+                            if (c <= 0) continue;
+                            string key = line.Substring(0, c).Trim();
+                            string val = line.Substring(c + 1).Trim();
+                            if (val.Length >= 2 && val[0] == '"' && val[val.Length - 1] == '"')
+                                val = val.Substring(1, val.Length - 2);
+                            if (key == "description") desc = val;
+                            else if (key == "globs") globs = val;
+                        }
+                        body = text.Substring(close + 5).TrimStart('\n');
+                    }
+                }
+                if (string.IsNullOrEmpty(desc))
+                {
+                    foreach (string line in body.Split('\n'))
+                        if (line.StartsWith("# ", System.StringComparison.Ordinal)) { desc = line.Substring(2).Trim(); break; }
+                    if (string.IsNullOrEmpty(desc)) desc = name;
+                }
+                if (!seen.Add(name + "\n" + desc)) continue;
+                inArea.Add(new[] { area, name, desc, globs ?? "", body });
+            }
+            inArea.Sort((x, y) =>
+            {
+                int ix = System.Array.IndexOf(order, x[1]), iy = System.Array.IndexOf(order, y[1]);
+                if (ix < 0) ix = int.MaxValue;
+                if (iy < 0) iy = int.MaxValue;
+                return ix != iy ? ix.CompareTo(iy) : string.CompareOrdinal(x[1], y[1]);
+            });
+            docs.AddRange(inArea);
         }
+        if (docs.Count == 0) { Changed = false; return true; }
 
         var sb = new System.Text.StringBuilder();
         sb.Append("## Zonit.Extensions (value objects, web kernel, multi-tenancy)" + NL + NL);
@@ -183,15 +261,8 @@
                   "Organizations, Projects and Tenants; `app.UseWebsite<TApp>(...)` installs every middleware. " +
                   "Do not add them again by hand." + NL + NL);
         sb.Append("Guides for what is installed here:" + NL + NL);
-        foreach (var area in byArea)
-        {
-            foreach (var d in Docs)
-            {
-                if (!string.Equals(d.GetMetadata("Area"), area, System.StringComparison.Ordinal)) continue;
-                sb.Append("- `" + Root + "/extensions/" + area + "/" + d.ItemSpec + ".md`: " +
-                          d.GetMetadata("Summary") + NL);
-            }
-        }
+        foreach (var d in docs)
+            sb.Append("- `" + tree + "/" + d[0] + "/" + d[1] + ".md`: " + d[2] + NL);
         string umbrella = sb.ToString().Trim();
 
         bool ch = false;
@@ -203,21 +274,18 @@
         }
         else if (Editor == "cursor")
         {
+            // Descriptions are quoted: a summary holds ': ', which plain YAML rejects. Cursor reads globs as a raw
+            // comma-separated list, so those stay unquoted.
             string dir = System.IO.Path.Combine(ProjectRoot, ".cursor", "rules");
             ch |= WriteIfChanged(System.IO.Path.Combine(dir, "zonit-extensions.mdc"),
-                "---" + NL + "description: Zonit.Extensions: strict value objects; AddWebsite/UseWebsite wire the whole stack" +
+                "---" + NL + "description: \"Zonit.Extensions: strict value objects; AddWebsite/UseWebsite wire the whole stack\"" +
                 NL + "alwaysApply: true" + NL + "---" + NL + NL + umbrella + NL);
-            foreach (var d in Docs)
+            foreach (var d in docs)
             {
-                string glob = d.GetMetadata("Glob");
-                if (string.IsNullOrEmpty(glob)) continue;
-                string src = d.GetMetadata("SourceFile");
-                if (!System.IO.File.Exists(src)) continue;
-                string front = "---" + NL + "description: " + d.GetMetadata("Summary") + NL +
-                               "globs: " + glob + NL + "alwaysApply: false" + NL + "---" + NL + NL;
-                ch |= WriteIfChanged(
-                    System.IO.Path.Combine(dir, "zonit-ext-" + d.GetMetadata("Area") + "-" + d.ItemSpec + ".mdc"),
-                    front + System.IO.File.ReadAllText(src));
+                if (d[3].Length == 0) continue;
+                string front = "---" + NL + "description: \"" + d[2].Replace("\"", "'") + "\"" + NL +
+                               "globs: " + d[3] + NL + "alwaysApply: false" + NL + "---" + NL + NL;
+                ch |= WriteIfChanged(System.IO.Path.Combine(dir, "zonit-ext-" + d[0] + "-" + d[1] + ".mdc"), front + d[4]);
             }
         }
         else if (Editor == "copilot")
@@ -225,16 +293,12 @@
             ch |= Inject(System.IO.Path.Combine(ProjectRoot, ".github", "copilot-instructions.md"),
                          umbrella, "# Copilot instructions");
             string dir = System.IO.Path.Combine(ProjectRoot, ".github", "instructions");
-            foreach (var d in Docs)
+            foreach (var d in docs)
             {
-                string glob = d.GetMetadata("Glob");
-                if (string.IsNullOrEmpty(glob)) continue;
-                string src = d.GetMetadata("SourceFile");
-                if (!System.IO.File.Exists(src)) continue;
-                string front = "---" + NL + "applyTo: \"" + glob + "\"" + NL + "---" + NL + NL;
+                if (d[3].Length == 0) continue;
+                string front = "---" + NL + "applyTo: \"" + d[3] + "\"" + NL + "---" + NL + NL;
                 ch |= WriteIfChanged(
-                    System.IO.Path.Combine(dir, "zonit-ext-" + d.GetMetadata("Area") + "-" + d.ItemSpec + ".instructions.md"),
-                    front + System.IO.File.ReadAllText(src));
+                    System.IO.Path.Combine(dir, "zonit-ext-" + d[0] + "-" + d[1] + ".instructions.md"), front + d[4]);
             }
         }
         else if (Editor == "claude")
@@ -258,7 +322,7 @@
             string pointer =
                 "## Zonit.Extensions (value objects + web kernel)" + NL + NL
               + "This repo uses **Zonit.Extensions**. Use the **`zonit-extensions`** skill and the guides "
-              + "under `" + Root + "/extensions/`. Two rules worth holding in mind at all times: value "
+              + "under `" + tree + "/`. Two rules worth holding in mind at all times: value "
               + "objects are strict (constructors throw past `MaxLength`; use `TryCreate` for user input; "
               + "they are structs, so test `HasValue`, not `!= null`), and the host wires itself "
               + "(`AddWebsite()` already registers Auth/Cultures/Organizations/Projects/Tenants and "
@@ -277,7 +341,7 @@
                      and '$(ZonitExtInstructions)' != 'false'
                      and '$(ZonitExtEditors)' != 'none'
                      and '$(ContinuousIntegrationBuild)' != 'true'
-                     and '@(ZonitExtDoc)' != ''">
+                     and '@(ZonitExtDocRoot)' != ''">
 
     <!-- 1. Resolve the workspace root (explicit anchor, else upward search). -->
     <ZonitExtFindRoot Condition="'$(ZonitExtInstructionsAnchor)' == ''" StartDir="$(MSBuildProjectDirectory)">
@@ -286,6 +350,7 @@
     <PropertyGroup>
       <_ZonitExtRoot Condition="'$(ZonitExtInstructionsAnchor)' != ''">$(ZonitExtInstructionsAnchor)</_ZonitExtRoot>
       <_ZonitExtRoot>$([MSBuild]::EnsureTrailingSlash('$(_ZonitExtRoot)'))</_ZonitExtRoot>
+      <_ZonitExtDocsDir>$(_ZonitExtRoot)$(ZonitExtInstructionsRoot)\extensions</_ZonitExtDocsDir>
     </PropertyGroup>
 
     <!-- 2. Detect editors at that root (override | auto-detect existing editor folders). -->
@@ -319,20 +384,20 @@
     </ItemGroup>
     <Copy Condition="'$(_ZonitExtAnyEditor)' == 'true'"
           SourceFiles="@(_ZonitExtTreeFile)"
-          DestinationFiles="@(_ZonitExtTreeFile->'$(_ZonitExtRoot)$(ZonitExtInstructionsRoot)\extensions\%(Area)\%(RecursiveDir)%(Filename)%(Extension)')"
+          DestinationFiles="@(_ZonitExtTreeFile->'$(_ZonitExtDocsDir)\%(Area)\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true" OverwriteReadOnlyFiles="true" />
 
-    <!-- 4. Compile the docs into each surface (index always; editors only when detected). -->
-    <ZonitExtEmit Condition="'$(_ZonitExtAnyEditor)' == 'true'" Editor="index" Docs="@(ZonitExtDoc)" ProjectRoot="$(_ZonitExtRoot)" Root="$(ZonitExtInstructionsRoot)">
+    <!-- 4. Compile the folder into each surface (index always; editors only when detected). -->
+    <ZonitExtEmit Condition="'$(_ZonitExtAnyEditor)' == 'true'" Editor="index" DocsDir="$(_ZonitExtDocsDir)" ProjectRoot="$(_ZonitExtRoot)" Root="$(ZonitExtInstructionsRoot)">
       <Output TaskParameter="Changed" PropertyName="_ZonitExtChIndex" />
     </ZonitExtEmit>
-    <ZonitExtEmit Condition="'$(_ZonitExtCursor)' == 'true'" Editor="cursor" Docs="@(ZonitExtDoc)" ProjectRoot="$(_ZonitExtRoot)" Root="$(ZonitExtInstructionsRoot)">
+    <ZonitExtEmit Condition="'$(_ZonitExtCursor)' == 'true'" Editor="cursor" DocsDir="$(_ZonitExtDocsDir)" ProjectRoot="$(_ZonitExtRoot)" Root="$(ZonitExtInstructionsRoot)">
       <Output TaskParameter="Changed" PropertyName="_ZonitExtChCursor" />
     </ZonitExtEmit>
-    <ZonitExtEmit Condition="'$(_ZonitExtCopilot)' == 'true'" Editor="copilot" Docs="@(ZonitExtDoc)" ProjectRoot="$(_ZonitExtRoot)" Root="$(ZonitExtInstructionsRoot)">
+    <ZonitExtEmit Condition="'$(_ZonitExtCopilot)' == 'true'" Editor="copilot" DocsDir="$(_ZonitExtDocsDir)" ProjectRoot="$(_ZonitExtRoot)" Root="$(ZonitExtInstructionsRoot)">
       <Output TaskParameter="Changed" PropertyName="_ZonitExtChCopilot" />
     </ZonitExtEmit>
-    <ZonitExtEmit Condition="'$(_ZonitExtClaude)' == 'true'" Editor="claude" Docs="@(ZonitExtDoc)" ProjectRoot="$(_ZonitExtRoot)" Root="$(ZonitExtInstructionsRoot)">
+    <ZonitExtEmit Condition="'$(_ZonitExtClaude)' == 'true'" Editor="claude" DocsDir="$(_ZonitExtDocsDir)" ProjectRoot="$(_ZonitExtRoot)" Root="$(ZonitExtInstructionsRoot)">
       <Output TaskParameter="Changed" PropertyName="_ZonitExtChClaude" />
     </ZonitExtEmit>
 

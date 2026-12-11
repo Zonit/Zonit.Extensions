@@ -4,9 +4,9 @@
     Per-package entry point for Zonit.Extensions. NuGet auto-imports buildTransitive/<PackageId>.targets,
     so this file runs for every consumer that installs this package directly or transitively.
 
-    It contributes ONLY this package's documentation to the shared installer. Item groups from
-    every installed Zonit.Extensions.* package accumulate before any target runs, so the consumer
-    ends up with docs for exactly what they installed - see Zonit.Extensions.Instructions.targets.
+    It contributes ONLY this package's documentation folder to the shared installer, which copies
+    it into the workspace's .zonit/extensions/<area>/ and builds the editor files from the docs
+    found there (their frontmatter) - see Zonit.Extensions.Instructions.targets.
   -->
 
   <ItemGroup>
@@ -15,84 +15,14 @@
     </ZonitExtDocRoot>
   </ItemGroup>
 
-  <ItemGroup>
-    <ZonitExtDoc Include="value-objects">
-      <Area>core</Area>
-      <Summary>The value-object contract: strict constructors vs TryCreate, Empty/HasValue on structs, JSON with zero registration, and the EF Core HasConversion recipes with their MaxLength constants.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\value-objects.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="auth-value-objects">
-      <Area>core</Area>
-      <Summary>Identity, Permission, Role and Credential: the Id-only vs hydrated-snapshot pattern, the wildcard permission grammar, and Credential auto-detection.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\auth-value-objects.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="money">
-      <Area>core</Area>
-      <Summary>Price vs Money vs Currency: non-negative intent, culture-agnostic parsing where both separators are accepted, formatting, and the length gate on user input.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\money.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="percent">
-      <Area>core</Area>
-      <Summary>Percent: a value in percent units (23.5 = 23.5 %), Ratio/PerMille/BasisPoints, Of/AddTo on decimal, Price and Money, Change/Share that return a null Percent? instead of dividing by zero, Percent? for an absent rate (Zero is 0 %), and culture-aware formatting that never multiplies by 100.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\percent.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="slug">
-      <Area>core</Area>
-      <Summary>Slug vs UrlSlug: Slug validates (lower-case a-z, 0-9, single hyphens, at most 120 chars) and never rewrites its input, for stored keys and references; FromText generates one with UrlSlug's transliteration; explicit conversions and the varchar(120) mapping.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\slug.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="ip-address">
-      <Area>core</Area>
-      <Summary>IpAddress: parsing stricter than IPAddress.TryParse (no octal, no ports), IPv4-mapped normalization, value ordering, IsPrivate/IsLoopback, Anonymize, and CIDR checks with IPNetwork.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\ip-address.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="country">
-      <Area>core</Area>
-      <Summary>Country: the ISO 3166-1 alpha-2 code set (plus XK), and the compiled-in reference data — alpha-3, numeric, CLDR English name, currency, calling code, EU membership, flag — with the conventions behind each.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\country.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="user-agent">
-      <Area>core</Area>
-      <Summary>UserAgent: the normalized User-Agent header (lenient FromHeader vs strict TryCreate, 512 chars), and GetInfo() — device, OS family, browser and major version, in-app browser, WebView and self-declared bots — scanned on demand without allocating.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\user-agent.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="schedule">
-      <Area>core</Area>
-      <Summary>The Schedule value object: interval mode vs calendar mode, the factories, and the compact binary format with its EF mapping.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\schedule.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="assets">
-      <Area>core</Area>
-      <Summary>Asset, FileSize and Color: signature-first media-type detection, storage round-trips, the validation presets, and OKLCH colour output.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\assets.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="binding">
-      <Area>core</Area>
-      <Summary>Value objects in Blazor EditForm and ASP.NET model binding: which VOs validate automatically, which can never fail, and how to make your own VO participate.</Summary>
-      <Glob>**/*.razor</Glob>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\binding.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="exceptions">
-      <Area>core</Area>
-      <Summary>BaseException&lt;TErrorCode&gt; for i18n-ready errors, plus the Text / Xml / Reflection utilities and their documented limits.</Summary>
-      <Glob>**/*Exception.cs</Glob>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\exceptions.md</SourceFile>
-    </ZonitExtDoc>
-    <ZonitExtDoc Include="observability">
-      <Area>core</Area>
-      <Summary>Observability conventions across Zonit packages: meter and instrument naming, namespaced attribute keys, the cost rule, and the registry of log event id ranges and meters.</Summary>
-      <SourceFile>$(MSBuildThisFileDirectory)..\Instruction\extensions\core\observability.md</SourceFile>
-    </ZonitExtDoc>
-  </ItemGroup>
-
   <!--
     Guard the IMPORT, not the target. Every Zonit.Extensions.* package ships an identical copy of
     the shared installer, so without this condition the second package's import would re-run the
     installer's property block, flip its own "already imported" flag, and silently disable the
     install target. The stubs above still all contribute their items — only the installer body is
     imported once, from whichever package NuGet ordered first. That is safe precisely because the
-    installer resolves every path from item metadata (ZonitExtDocRoot / SourceFile) rather than
-    from its own MSBuildThisFileDirectory.
+    installer resolves every path from item metadata (ZonitExtDocRoot) rather than from its own
+    MSBuildThisFileDirectory.
   -->
   <Import Project="$(MSBuildThisFileDirectory)Zonit.Extensions.Instructions.targets"
           Condition="'$(_ZonitExtInstallerSeen)' != 'true'" />

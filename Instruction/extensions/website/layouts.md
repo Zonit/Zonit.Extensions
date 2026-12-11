@@ -1,3 +1,8 @@
+---
+description: "String-keyed layouts: AddWebsiteLayout, [LayoutKey], [NoLayout], ZonitRouteView and the precedence order."
+globs: "**/Routes.razor"
+---
+
 # String-keyed layouts
 
 Blazor picks a layout from `[Layout(typeof(X))]` on the page type — which forces every page to

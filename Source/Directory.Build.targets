@@ -83,7 +83,8 @@
           Pack="true" PackagePath="buildTransitive\Zonit.Extensions.Instructions.targets" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)buildTransitive\$(MSBuildProjectName).targets"
           Pack="true" PackagePath="buildTransitive\$(MSBuildProjectName).targets" Visible="false" />
-    <!-- The docs themselves, under the exact path the stub's <SourceFile> metadata expects. -->
+    <!-- The docs themselves, in the folder the stub's <ZonitExtDocRoot> points at. Each starts with the
+         frontmatter the installer reads: description (the summary in every map) and optional globs. -->
     <None Include="$(MSBuildThisFileDirectory)..\Instruction\extensions\$(ZonitInstructionArea)\*.md"
           Pack="true" PackagePath="Instruction\extensions\$(ZonitInstructionArea)" Visible="false" />
     <!--
@@ -98,8 +99,8 @@
   </ItemGroup>
 
   <!--
-    A stub that declares a doc which was never authored would ship a package whose installer
-    silently skips that guide. Catch it at pack time instead.
+    A package mapped to an area without its stub or its docs folder would ship no guides, and the
+    installer would skip it silently. Catch it at pack time instead.
   -->
   <Target Name="ZonitValidateInstructionDocs"
           BeforeTargets="Pack"

@@ -1,3 +1,7 @@
+---
+description: "Identity, Permission, Role and Credential: the Id-only vs hydrated-snapshot pattern, the wildcard permission grammar, and Credential auto-detection."
+---
+
 # Identity, Permission, Role, Credential
 
 Four `readonly struct` value objects in namespace `Zonit.Extensions`, from the `Zonit.Extensions`

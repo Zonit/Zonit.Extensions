@@ -1,3 +1,8 @@
+---
+description: "Catalogs: implementing IProjectSource, ICatalogProvider vs ICatalogManager, and project switching."
+globs: "**/*ProjectSource.cs"
+---
+
 # Projects (catalogs)
 
 `Zonit.Extensions.Projects` answers one question per scope: **which project is the user working in

@@ -1,3 +1,8 @@
+---
+description: "Culture in the URL, PageMeta, structured data (JSON-LD), indexability and the generated robots.txt / llms.txt."
+globs: "**/*.razor"
+---
+
 # SEO — culture URLs, page metadata, structured data, robots
 
 Everything a public Site needs to be indexable correctly. All of it is per-mount: a panel mounted

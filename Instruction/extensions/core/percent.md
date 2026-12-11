@@ -1,3 +1,7 @@
+---
+description: "Percent: a value in percent units (23.5 = 23.5 %), Ratio/PerMille/BasisPoints, Of/AddTo on decimal, Price and Money, Change/Share that return a null Percent? instead of dividing by zero, Percent? for an absent rate (Zero is 0 %), and culture-aware formatting that never multiplies by 100."
+---
+
 # Percent
 
 `Percent` is a `readonly struct` in namespace `Zonit.Extensions`. Nothing to register. It holds a

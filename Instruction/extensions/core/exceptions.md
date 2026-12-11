@@ -1,3 +1,8 @@
+---
+description: "BaseException<TErrorCode> for i18n-ready errors, plus the Text / Xml / Reflection utilities and their documented limits."
+globs: "**/*Exception.cs"
+---
+
 # Exceptions, Text, Xml, Reflection
 
 The non-value-object half of `Zonit.Extensions`: a translation-ready exception base, plus three small

@@ -1,3 +1,7 @@
+---
+description: "Slug vs UrlSlug: Slug validates (lower-case a-z, 0-9, single hyphens, at most 120 chars) and never rewrites its input, for stored keys and references; FromText generates one with UrlSlug's transliteration; explicit conversions and the varchar(120) mapping."
+---
+
 # Slug
 
 `Slug` is a `readonly struct` in namespace `Zonit.Extensions`. Nothing to register. It holds a

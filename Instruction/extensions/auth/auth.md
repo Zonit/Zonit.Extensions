@@ -1,3 +1,8 @@
+---
+description: "What AddAuthExtension registers, implementing the IAuthSource adapter, and how sign-in and sign-out actually work in a Website host."
+globs: "**/*AuthSource.cs"
+---
+
 # Auth — the identity contract
 
 `Zonit.Extensions.Auth` is a **framework-agnostic core**. Its whole job is to define one contract you

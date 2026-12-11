@@ -1,3 +1,8 @@
+---
+description: "Writing a plug-in area: IWebsiteArea, IWebsiteServices, contributing navigation, and the three pipeline hooks."
+globs: "**/*Area.cs"
+---
+
 # Writing an Area
 
 An **Area** is a plug-in unit of a Zonit Website: its own Razor pages, its own services, its own

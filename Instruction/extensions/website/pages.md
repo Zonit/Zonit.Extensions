@@ -1,3 +1,8 @@
+---
+description: "PageBase / PageViewBase<T> / PageEditBase<T>: injected providers, cancellation, EditForm wiring and auto-save."
+globs: "**/*.razor"
+---
+
 # Razor pages: `PageBase`, `PageViewBase<T>`, `PageEditBase<T>`
 
 Base components for `.razor` pages hosted by `Zonit.Extensions.Website`. All of them live in

@@ -1,3 +1,8 @@
+---
+description: "[RequirePermission] and [RequireRole], the synthetic policy provider, the claim contract, and the session cookie scheme."
+globs: "**/*Auth*.cs"
+---
+
 # Authorization: permissions, roles and the Session scheme
 
 Everything here is registered by `AddWebsite`. You do **not** register policies, do **not** add

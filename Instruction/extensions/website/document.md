@@ -1,3 +1,8 @@
+---
+description: "The document shell: AppBase, DocumentOptions, the client-side appearance system and the culture / theme switcher base classes."
+globs: "**/App.razor"
+---
+
 # Document shell — AppBase, DocumentOptions, appearance, switchers
 
 The HTML document around the routed page: who emits it, how to extend it, and why the colour

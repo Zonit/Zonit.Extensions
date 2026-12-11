@@ -1,3 +1,8 @@
+---
+description: "AddWebsite plus UseWebsite<TApp>: the two-phase host model, several Sites in one app, SiteOptions, and mount ordering."
+globs: "**/Program.cs"
+---
+
 # Hosting a Zonit Website
 
 `Zonit.Extensions.Website` turns a plain `WebApplication` into a multi-mount Razor Components

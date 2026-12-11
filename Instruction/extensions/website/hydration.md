@@ -1,3 +1,8 @@
+---
+description: "Crossing the SSR-to-circuit scope boundary: WebsiteHydrator, the built-in state bridges, and writing your own IPersistentStateProvider."
+globs: "**/App.razor"
+---
+
 # Hydration: carrying scoped state from SSR into the circuit
 
 `<WebsiteHydrator />` is the single component that moves Identity, culture, workspace, catalog and

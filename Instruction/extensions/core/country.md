@@ -1,3 +1,7 @@
+---
+description: "Country: the ISO 3166-1 alpha-2 code set (plus XK), and the compiled-in reference data — alpha-3, numeric, CLDR English name, currency, calling code, EU membership, flag — with the conventions behind each."
+---
+
 # Country
 
 `Country` is a `readonly struct` in namespace `Zonit.Extensions`. Nothing to register. It stores **only**

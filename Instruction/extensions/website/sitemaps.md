@@ -1,3 +1,7 @@
+---
+description: "robots.txt, sitemap.xml and llms.txt as one subsystem: the [Seo] attribute, Crawl states and ISitemapSource for dynamic content."
+---
+
 # Crawling and indexing — robots.txt, sitemap.xml, llms.txt
 
 Part of `Zonit.Extensions.Website`. There is no separate package: the generator needs

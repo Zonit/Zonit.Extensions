@@ -1,3 +1,7 @@
+---
+description: "Asset, FileSize and Color: signature-first media-type detection, storage round-trips, the validation presets, and OKLCH colour output."
+---
+
 # Asset, FileSize, Color
 
 Three value objects in namespace `Zonit.Extensions`. `Asset` is a self-contained file capsule; `FileSize`
