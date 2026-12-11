@@ -8,7 +8,7 @@
       Versioning policy: track .NET major version.
       Currently aligned with .NET 11 (net11.0 only). The 10.x line stays on net10.0.
     -->
-    <Version>11.0.0-preview.1</Version>
+    <Version>11.0.0-preview.2</Version>
     <!--
       AssemblyVersion stays frozen at 11.0.0.0 for the whole 11.x line. Website references
       five siblings, so a moving AssemblyVersion would force binding-redirect churn on every
@@ -17,7 +17,7 @@
       The identity that carries the full story is InformationalVersion (version + git sha).
     -->
     <AssemblyVersion>11.0.0.0</AssemblyVersion>
-    <FileVersion>11.0.0.1</FileVersion>
+    <FileVersion>11.0.0.2</FileVersion>
     <!-- Package Output -->
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\Packages</PackageOutputPath>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
