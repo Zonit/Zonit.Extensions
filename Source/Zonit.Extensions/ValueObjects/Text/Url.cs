@@ -27,8 +27,8 @@ public readonly struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, 
     public static readonly Url Empty = default;
 
     /// <summary>
-    /// Longest <see cref="Value"/>, in characters: 2048, the column width <c>Zonit.Extensions.Databases</c>
-    /// has always mapped a <see cref="Url"/> to. Counted on the stored form — percent-encoding can make it
+    /// Longest <see cref="Value"/>, in characters: 2048, the column width <c>Zonit.Database</c>
+    /// (and <c>Zonit.Extensions.Databases</c> before it) maps a <see cref="Url"/> to. Counted on the stored form — percent-encoding can make it
     /// longer than the input (<c>"ł"</c> is <c>"%C5%82"</c>).
     /// </summary>
     /// <remarks>
@@ -492,7 +492,7 @@ public readonly struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, 
     /// later rule rejects it. Up to 10.x a URL had no length limit, so a column wider than the default 2048 or a
     /// JSON column can hold a longer one (a long <c>data:</c> URL, a signed link). It reads back unchanged, and
     /// <see cref="Value"/> writes it back unchanged, so loading and re-saving a row neither throws nor rewrites it.
-    /// Relative URLs are accepted, as the <c>Zonit.Extensions.Databases</c> converter always did.</para>
+    /// Relative URLs are accepted, as the <c>Zonit.Database</c> converter always did.</para>
     /// <para>Use it only for reading what was stored, <b>never for user input</b>: forms, APIs, JSON and configuration
     /// go through the constructors, <see cref="TryCreate(string?, bool, out Url)"/> or the implicit conversion, which
     /// enforce <see cref="MaxLength"/>.</para>

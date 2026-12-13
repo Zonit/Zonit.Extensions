@@ -111,7 +111,7 @@ first.
 - **Binding**: `[TypeConverter]` via `ValueObjectTypeConverter<Country>`. `MinLength` and `MaxLength` are
   both 2, so a three-letter value reports `Country cannot exceed 2 characters.` and an unknown two-letter
   one `Country is invalid.`
-- **EF Core**: `Zonit.Extensions.Databases` maps `Country` as `char(2)` (non-Unicode) with a lenient read.
+- **EF Core**: `Zonit.Database` maps `Country` as `char(2)` (non-Unicode) with a lenient read.
   Without that package, map it yourself — the read side goes through a static helper because
   `HasConversion` takes an expression tree, which cannot hold `out var`:
 

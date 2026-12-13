@@ -14,7 +14,7 @@ namespace Zonit.Extensions;
 /// <remarks>
 /// Same identity-snapshot pattern as <see cref="Organization"/>: entities persist
 /// only <see cref="Id"/>, the snapshot (<see cref="Name"/>, <see cref="Slug"/>) is
-/// rehydrated on demand via <c>Zonit.Extensions.Databases</c>
+/// rehydrated on demand via <c>Zonit.Database</c>
 /// (<c>repo.Extension(x =&gt; x.Project).GetAsync()</c>).
 /// Rich data (<c>ProjectModel</c>) lives in <c>Zonit.Extensions.Projects</c>.
 /// </remarks>

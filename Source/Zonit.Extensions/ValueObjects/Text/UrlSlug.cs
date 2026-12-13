@@ -40,7 +40,7 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
 
     /// <summary>
     /// Longest slug, in characters (all ASCII, so also bytes): 200, the column width
-    /// <c>Zonit.Extensions.Databases</c> has always mapped a <see cref="UrlSlug"/> to. Longer text is cut at
+    /// <c>Zonit.Database</c> (and <c>Zonit.Extensions.Databases</c> before it) maps a <see cref="UrlSlug"/> to. Longer text is cut at
     /// the last hyphen that fits (a single longer word is cut hard); a uniqueness suffix stays within it too.
     /// </summary>
     /// <remarks>

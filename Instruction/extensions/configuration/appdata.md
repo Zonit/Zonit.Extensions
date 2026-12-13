@@ -56,7 +56,7 @@ Get it backwards and an area fails at startup, which is the good outcome: loud, 
 the stack.
 
 ```
-Zonit.Extensions.Databases.DatabaseException: Database configuration section not found.
+Zonit.Database.DatabaseException: Database configuration section not found.
    at SomeArea.ConfigureServices(...)
    at WebsiteOptions.AddArea[TArea]()
 ```

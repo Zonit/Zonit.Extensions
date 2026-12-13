@@ -53,7 +53,7 @@ actor.HasPermission(new Permission("orders.read"));   // true (wildcard expands)
 | `new Identity(id, name, …)` | `true` | `true` |
 
 The snapshot is **never** lazily loaded. A VO does no I/O. If `HasSnapshot` is `false` and you need a
-display name, fetch it — `Zonit.Extensions.Databases` exposes an opt-in extension for that.
+display name, fetch it — `Zonit.Database` exposes an opt-in extension for that.
 
 ### Guid conversions and the `Guid.Empty` trap
 

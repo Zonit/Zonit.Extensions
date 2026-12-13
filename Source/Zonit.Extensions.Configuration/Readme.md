@@ -47,7 +47,7 @@ builder.Services.AddWebsite(o => o.AddArea<ShopArea>());
 Get it backwards and an area fails at startup — loudly, not silently:
 
 ```
-Zonit.Extensions.Databases.DatabaseException: Database configuration section not found.
+Zonit.Database.DatabaseException: Database configuration section not found.
    at SomeArea.ConfigureServices(...)
    at WebsiteOptions.AddArea[TArea]()
 ```

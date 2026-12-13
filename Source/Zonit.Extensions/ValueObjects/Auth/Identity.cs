@@ -22,7 +22,7 @@ namespace Zonit.Extensions;
 ///
 /// <para><b>Persistence (EF Core)</b>: store only <see cref="Id"/> (Guid) as the column value.
 /// The snapshot (<see cref="Name"/>, <see cref="Roles"/>, <see cref="Permissions"/>) is
-/// re-hydrated by <c>Zonit.Extensions.Databases</c> extensions when the consumer opts-in:
+/// re-hydrated by <c>Zonit.Database</c> extensions when the consumer opts-in:
 /// <code>repo.Extension(x =&gt; x.Author).GetAsync();</code>
 /// Without the Extension call, only <see cref="Id"/> is populated and <see cref="HasSnapshot"/>
 /// is <c>false</c>. This keeps VOs pure — no hidden I/O, no lazy loading.</para>

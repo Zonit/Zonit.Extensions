@@ -206,7 +206,7 @@ start or end, group separators (`"1 234,5 %"`), the Unicode minus `−` and dire
   reports `Percent is required.`, as blank does for a `decimal`, and bad text `Percent is invalid.`.
   Bind a `Percent?` for an optional field: .NET's `NullableConverter` wraps `PercentTypeConverter`, turns
   blank into null and null back into an empty field.
-- **EF Core**: `Zonit.Extensions.Databases` 1.1.5 (on `net10.0`) and 11.0 map `Percent` as `decimal(18,4)`.
+- **EF Core**: `Zonit.Extensions.Databases` 1.1.5 (on `net10.0`) and `Zonit.Database` 11.0 map `Percent` as `decimal(18,4)`.
   On an older version, on `net8.0`/`net9.0` or without that package, map it yourself — size the column from the type's own constants, never literals:
 
 ```csharp

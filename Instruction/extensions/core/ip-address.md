@@ -118,7 +118,7 @@ Equality is by address: `new IpAddress("::ffff:1.2.3.4") == new IpAddress("1.2.3
   an object or unparsable text becomes `Empty` without throwing.
 - **Binding**: `[TypeConverter]` via `ValueObjectTypeConverter<IpAddress>`; a rejected value reports
   `IpAddress is invalid.` — see `.zonit/extensions/core/binding.md`.
-- **EF Core**: `Zonit.Extensions.Databases` maps `IpAddress` as `varchar(45)` (non-Unicode) with a lenient
+- **EF Core**: `Zonit.Database` maps `IpAddress` as `varchar(45)` (non-Unicode) with a lenient
   read. Without that package, map it yourself — the read side goes through a static helper because
   `HasConversion` takes an expression tree, which cannot hold `out var`:
 

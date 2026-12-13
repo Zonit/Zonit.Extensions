@@ -158,7 +158,7 @@ Persist `Color.Hex`, not `CssOklch` — the OKLCH string does not currently pars
 
 `Identity`, `Organization` and `Project` persist as a single `Guid` column. Their name/slug/roles
 snapshot is **not** stored and is **not** lazily loaded — after a plain read, `HasSnapshot` is `false`.
-Hydration is an explicit, opt-in call in `Zonit.Extensions.Databases`; these value objects perform no
+Hydration is an explicit, opt-in call in `Zonit.Database`; these value objects perform no
 I/O of their own.
 
 ```csharp

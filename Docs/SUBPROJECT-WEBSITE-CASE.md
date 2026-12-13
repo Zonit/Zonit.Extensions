@@ -185,7 +185,7 @@ builder.Configuration.AddConfiguration(config);
 
 builder.Services
     .Configure<WebsiteOptions>(builder.Configuration.GetSection("Website"))
-    .Configure<Zonit.Extensions.Databases.DatabaseOptions>(builder.Configuration.GetSection("Database"));
+    .Configure<Zonit.Database.DatabaseOptions>(builder.Configuration.GetSection("Database"));
 
 builder.Services.AddSignalR();              // Blazor Server tuning if needed
 builder.Services.AddImageSharp().AddImageSharpService(); // until side-module ships

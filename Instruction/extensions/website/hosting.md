@@ -33,7 +33,7 @@ too late for the areas it just registered, which is why the kernel does not atte
 and you see the failure at startup rather than silently:
 
 ```
-Zonit.Extensions.Databases.DatabaseException: Database configuration section not found.
+Zonit.Database.DatabaseException: Database configuration section not found.
    at SomeArea.ConfigureServices(...)
    at WebsiteOptions.AddArea[TArea]()
 ```

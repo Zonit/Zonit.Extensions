@@ -379,6 +379,6 @@ or one Blazor circuit. Every request calls your source again. Put caching in you
 | Gone / never real | Use instead |
 |---|---|
 | `IUserProjectManager` (never existed; old README fiction) | `IProjectSource` |
-| `IProjectEntity` | a `Guid ProjectId` FK plus the `Project` VO, hydrated via `IProjectLookup` in `Zonit.Extensions.Databases` |
+| `IProjectEntity` | a `Guid ProjectId` FK plus the `Project` VO, hydrated via `IProjectLookup` in `Zonit.Database` |
 | `<ZonitProjectsExtension />`, `ProjectsMiddleware` | automatic in `UseWebsite<TApp>(...)` + `<WebsiteHydrator />` |
 | `Task SwitchProjectAsync(...)` | `Task<bool> SwitchProjectAsync(...)` — branch on the result |

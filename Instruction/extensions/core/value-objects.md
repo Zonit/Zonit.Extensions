@@ -282,7 +282,7 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
         .HasConversion(v => v.Value, v => Description.FromStorage(v))
         .HasMaxLength(Description.MaxLength);
 
-    // UrlSlug cuts generated text to UrlSlug.MaxLength (200, the width Zonit.Extensions.Databases uses)
+    // UrlSlug cuts generated text to UrlSlug.MaxLength (200, the width Zonit.Database uses)
     // since 10.0.0-preview.30. A column narrower than that can still receive a longer slug.
     modelBuilder.Entity<Article>()
         .Property(a => a.Slug)
@@ -325,7 +325,7 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 
 `Zonit.Extensions.Databases` maps these for you on `net10.0`: `IpAddress` and `Country` from 1.1.4
 (`varchar(45)`, `char(2)`), `Percent`, `Slug` and `UserAgent` from 1.1.5 (`decimal(18,4)`, `varchar(120)`,
-`varchar(512)`), and all five in 11.0. On `net8.0`/`net9.0` or an older version, use the hand-written recipes in
+`varchar(512)`), and `Zonit.Database` maps all five in 11.0. On `net8.0`/`net9.0` or an older version, use the hand-written recipes in
 `.zonit/extensions/core/ip-address.md`, `country.md`, `percent.md`, `slug.md` and `user-agent.md`. `UserAgent`
 reads back through `UserAgent.FromHeader`, which is lenient and has no `out` parameter, so it needs no static helper.
 
@@ -336,7 +336,7 @@ the constructor throws on an empty Guid.
 
 `Identity`, `Organization` and `Project` store only a `Guid`. Their `Name`/`Slug`/`Roles` snapshot is not
 persisted and is **not** lazily loaded — after a plain read, `HasSnapshot` is `false`. Hydration is an
-explicit, opt-in call in `Zonit.Extensions.Databases`; these VOs perform no I/O of their own.
+explicit, opt-in call in `Zonit.Database`; these VOs perform no I/O of their own.
 
 ## Where to go next
 

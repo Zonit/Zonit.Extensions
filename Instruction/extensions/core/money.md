@@ -183,7 +183,7 @@ accepted, so a column may hold a code that is no longer listed, and a stored rec
 back. `Currency.FromStorage(code)` never throws: blank gives `Currency.Empty`, a listed code the listed
 currency, and any other code a `Currency` that keeps it as stored — empty `Name` and `Symbol`,
 `DecimalDigits` 2, `IsKnown == false` — and writes it back unchanged through `Code`, so loading and
-saving a row does not rewrite it. `Zonit.Extensions.Databases`' converter reads through it; use it in
+saving a row does not rewrite it. The `Zonit.Database` converter reads through it; use it in
 your own EF Core converters and repositories. It is for stored data only: the constructor, `TryCreate`,
 `Parse`, the implicit conversion, model binding and **JSON stay strict**, so an unlisted code in a
 request or a JSON document is rejected (JSON reads it as `Currency.Empty`).
