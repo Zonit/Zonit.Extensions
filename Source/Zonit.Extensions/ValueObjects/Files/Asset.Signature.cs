@@ -37,7 +37,15 @@ public readonly partial struct Asset
 
         // Other
         Xml,
-        Html
+        Html,
+
+        // ISO-BMFF brands other than MP4 video. Appended so the stored byte values above stay put.
+        /// <summary>HEIF/HEIC image (<c>ftyp</c> brand heic, heix, mif1, msf1).</summary>
+        Heic,
+        /// <summary>AVIF image (<c>ftyp</c> brand avif, avis).</summary>
+        Avif,
+        /// <summary>MPEG-4 audio (<c>ftyp</c> brand M4A, M4B).</summary>
+        M4a,
     }
 
     /// <summary>
@@ -46,7 +54,8 @@ public readonly partial struct Asset
     /// </summary>
     private static SignatureType DetectSignatureFromData(byte[] data)
     {
-        if (data is null || data.Length < 4)
+        // Two bytes is the shortest signature (GZIP); each check below guards its own length.
+        if (data is null || data.Length < 2)
             return SignatureType.Unknown;
 
         // JPEG: FF D8 FF
@@ -67,8 +76,9 @@ public readonly partial struct Asset
             data[8] == 0x57 && data[9] == 0x45 && data[10] == 0x42 && data[11] == 0x50)
             return SignatureType.WebP;
 
-        // BMP: 42 4D (BM)
-        if (data.Length >= 2 && data[0] == 0x42 && data[1] == 0x4D)
+        // BMP: 42 4D (BM) followed by a plausible BITMAPFILEHEADER. "BM" alone is too weak:
+        // a CSV that starts with "BMW,Audi" would be an image.
+        if (IsBmp(data))
             return SignatureType.Bmp;
 
         // TIFF: 49 49 2A 00 (little endian) or 4D 4D 00 2A (big endian)
@@ -108,9 +118,9 @@ public readonly partial struct Asset
             (data[0] == 0x49 && data[1] == 0x44 && data[2] == 0x33))) // ID3
             return SignatureType.Mp3;
 
-        // MP4: ftyp at offset 4
-        if (data.Length >= 8 && data[4] == 0x66 && data[5] == 0x74 && data[6] == 0x79 && data[7] == 0x70)
-            return SignatureType.Mp4;
+        // ISO-BMFF: "ftyp" at offset 4, the major brand at 8-11 says what the file is.
+        if (data.Length >= 12 && data[4] == 0x66 && data[5] == 0x74 && data[6] == 0x79 && data[7] == 0x70)
+            return DetectIsoBmffBrand(data.AsSpan(8, 4));
 
         // WebM: 1A 45 DF A3 (EBML header, also used by MKV)
         if (data.Length >= 4 && data[0] == 0x1A && data[1] == 0x45 && data[2] == 0xDF && data[3] == 0xA3)
@@ -130,11 +140,6 @@ public readonly partial struct Asset
             data[8] == 0x41 && data[9] == 0x56 && data[10] == 0x49 && data[11] == 0x20)
             return SignatureType.Avi;
 
-        // MOV: various ftyp variants or moov/mdat atoms
-        if (data.Length >= 12 && data[4] == 0x66 && data[5] == 0x74 && data[6] == 0x79 && data[7] == 0x70 &&
-            data[8] == 0x71 && data[9] == 0x74) // 'qt'
-            return SignatureType.Mov;
-
         // XML: <?xml
         if (data.Length >= 5 && data[0] == 0x3C && data[1] == 0x3F && data[2] == 0x78 && data[3] == 0x6D && data[4] == 0x6C)
             return SignatureType.Xml;
@@ -148,6 +153,37 @@ public readonly partial struct Asset
             return SignatureType.Html;
 
         return SignatureType.Unknown;
+    }
+
+    /// <summary>
+    /// Maps an ISO-BMFF major brand to a signature. Unknown brands are MP4 video, the common case.
+    /// </summary>
+    private static SignatureType DetectIsoBmffBrand(ReadOnlySpan<byte> brand)
+    {
+        if (brand.SequenceEqual("heic"u8) || brand.SequenceEqual("heix"u8) ||
+            brand.SequenceEqual("mif1"u8) || brand.SequenceEqual("msf1"u8) ||
+            brand.SequenceEqual("hevc"u8) || brand.SequenceEqual("heim"u8) || brand.SequenceEqual("heis"u8))
+            return SignatureType.Heic;
+        if (brand.SequenceEqual("avif"u8) || brand.SequenceEqual("avis"u8))
+            return SignatureType.Avif;
+        if (brand.SequenceEqual("M4A "u8) || brand.SequenceEqual("M4B "u8))
+            return SignatureType.M4a;
+        if (brand.SequenceEqual("qt  "u8))
+            return SignatureType.Mov;
+        return SignatureType.Mp4;
+    }
+
+    /// <summary>
+    /// "BM", reserved bytes 6-9 zero and a known DIB header size at offset 14.
+    /// </summary>
+    private static bool IsBmp(byte[] data)
+    {
+        if (data.Length < 26 || data[0] != 0x42 || data[1] != 0x4D)
+            return false;
+        if (data[6] != 0 || data[7] != 0 || data[8] != 0 || data[9] != 0)
+            return false;
+        var dibSize = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(14, 4));
+        return dibSize is 12 or 40 or 52 or 56 or 64 or 108 or 124;
     }
 
     /// <summary>
@@ -177,6 +213,9 @@ public readonly partial struct Asset
         SignatureType.Mov => MimeType.VideoMov,
         SignatureType.Xml => MimeType.ApplicationXml,
         SignatureType.Html => MimeType.TextHtml,
+        SignatureType.Heic => MimeType.ImageHeic,
+        SignatureType.Avif => MimeType.ImageAvif,
+        SignatureType.M4a => MimeType.AudioMp4,
         _ => MimeType.OctetStream
     };
 

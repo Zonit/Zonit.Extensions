@@ -36,6 +36,8 @@ public readonly partial struct Asset
         public static readonly MimeType ImageBmp = new("image/bmp");
         public static readonly MimeType ImageIco = new("image/x-icon");
         public static readonly MimeType ImageTiff = new("image/tiff");
+        public static readonly MimeType ImageHeic = new("image/heic");
+        public static readonly MimeType ImageAvif = new("image/avif");
 
         // Documents
         public static readonly MimeType ApplicationPdf = new("application/pdf");
@@ -67,6 +69,7 @@ public readonly partial struct Asset
         public static readonly MimeType AudioOgg = new("audio/ogg");
         public static readonly MimeType AudioWebm = new("audio/webm");
         public static readonly MimeType AudioFlac = new("audio/flac");
+        public static readonly MimeType AudioMp4 = new("audio/mp4");
 
         // Video
         public static readonly MimeType VideoMp4 = new("video/mp4");
@@ -179,6 +182,8 @@ public readonly partial struct Asset
             "image/bmp" => ".bmp",
             "image/x-icon" => ".ico",
             "image/tiff" => ".tiff",
+            "image/heic" => ".heic",
+            "image/avif" => ".avif",
             "application/pdf" => ".pdf",
             "application/msword" => ".doc",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => ".docx",
@@ -200,6 +205,7 @@ public readonly partial struct Asset
             "audio/wav" => ".wav",
             "audio/ogg" => ".ogg",
             "audio/flac" => ".flac",
+            "audio/mp4" => ".m4a",
             "video/mp4" => ".mp4",
             "video/webm" => ".webm",
             "video/quicktime" => ".mov",
@@ -280,6 +286,8 @@ public readonly partial struct Asset
                 "bmp" => ImageBmp,
                 "ico" => ImageIco,
                 "tiff" or "tif" => ImageTiff,
+                "heic" or "heif" => ImageHeic,
+                "avif" => ImageAvif,
                 "pdf" => ApplicationPdf,
                 "doc" => ApplicationDoc,
                 "docx" => ApplicationDocx,
@@ -301,6 +309,7 @@ public readonly partial struct Asset
                 "wav" => AudioWav,
                 "ogg" => AudioOgg,
                 "flac" => AudioFlac,
+                "m4a" => AudioMp4,
                 "mp4" => VideoMp4,
                 "webm" => VideoWebm,
                 "mov" => VideoMov,
