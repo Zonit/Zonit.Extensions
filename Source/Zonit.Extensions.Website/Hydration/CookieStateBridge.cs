@@ -6,8 +6,8 @@ using Zonit.Extensions.Website.Cookies.Repositories;
 namespace Zonit.Extensions.Website.Hydration;
 
 /// <summary>
-/// Carries the request-scoped <see cref="CookieModel"/> snapshot across the
-/// prerender → interactive boundary. Without this, the circuit's
+/// Carries the request cookies listed in <see cref="Zonit.Extensions.Website.Cookies.CircuitCookieOptions"/>
+/// across the prerender → interactive boundary. Without this, the circuit's
 /// <c>ICookieProvider</c> reads <see cref="List{T}"/> of zero cookies even when
 /// the SSR request carried a populated jar.
 /// </summary>
@@ -23,7 +23,10 @@ namespace Zonit.Extensions.Website.Hydration;
 /// <see cref="IPersistentStateProvider"/>: both calls are gated on
 /// <see cref="HydrationSerialization.IsAvailable"/>.</para>
 /// </remarks>
-internal sealed class CookieStateBridge(ICookiesRepository repository) : IPersistentStateProvider
+internal sealed class CookieStateBridge(
+    ICookiesRepository repository,
+    Microsoft.Extensions.Options.IOptions<Zonit.Extensions.Website.Cookies.CircuitCookieOptions> options,
+    ICurrentSite site) : IPersistentStateProvider
 {
     private const string Key = "ZonitCookiesExtension";
 
@@ -52,9 +55,20 @@ internal sealed class CookieStateBridge(ICookiesRepository repository) : IPersis
             if (!HydrationSerialization.IsAvailable)
                 return Task.CompletedTask;
 
-            var cookies = repository.GetCookies();
+            // An allow-list, not every request cookie: in Auto/WebAssembly the persisted state is in
+            // the page, and an HttpOnly session token there is readable by script.
+            var cookies = repository.GetCookies().Where(c => IsCarried(c.Name)).ToList();
             if (cookies.Count > 0)
                 state.PersistAsJson(Key, cookies);
             return Task.CompletedTask;
         });
+
+    private bool IsCarried(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || Zonit.Extensions.Website.Cookies.CircuitCookieOptions.IsServerOnly(name))
+            return false;
+
+        return options.Value.Names.Contains(name)
+            || (site.IsSet && string.Equals(name, site.Appearance.CookieName, StringComparison.OrdinalIgnoreCase));
+    }
 }
