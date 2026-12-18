@@ -14,7 +14,9 @@ compile and behave differently.
 | `Zonit.Extensions.Website.MudBlazor` | `Zonit.Extensions.MudBlazor` (same components) |
 
 Replace the `PackageReference`/`PackageVersion` id, and `@using Zonit.Extensions.Website.MudBlazor` with
-`@using Zonit.Extensions.MudBlazor`.
+`@using Zonit.Extensions.MudBlazor`. Upgrade every Zonit 11.0 library together: a Zonit.Dashboard (or other
+package) built on the old name brings `Zonit.Extensions.Website.MudBlazor` back in next to the new package, and
+both define types in `Zonit.Extensions.MudBlazor` (CS0433 or a runtime type clash).
 
 ## C. Compile errors
 
@@ -33,11 +35,15 @@ Replace the `PackageReference`/`PackageVersion` id, and `@using Zonit.Extensions
 | C11 | a class implementing `ILanguageProvider` | add `bool TryGetByCode(string culture, out LanguageModel? model)` | CS0535 |
 | C12 | `BaseException<System.Enum>` | an actual enum type: the constraint is `struct, Enum` | CS0453 |
 
-Search and replace (PowerShell, from the repository root):
+Search and replace (PowerShell 5.1 or 7, from the repository root). It reads and writes through .NET with
+UTF-8 and keeps each file's byte-order mark as it was: `Get-Content`/`Set-Content` in Windows PowerShell 5.1
+use the ANSI code page and damage non-ASCII text.
 
 ```powershell
-Get-ChildItem -Recurse -Include *.cs,*.razor | ForEach-Object { (Get-Content $_ -Raw) -replace '\bAdd(Auth|Cultures|Organizations|Projects|Tenants)Extension\b','AddZonit$1' -replace 'Zonit\.Extensions\.Website\.MudBlazor','Zonit.Extensions.MudBlazor' -replace '\bTenant\.Solo\b','Tenant.Default' -replace '\.IsSolo\b','.IsDefault' | Set-Content $_ -NoNewline }
+Get-ChildItem -Recurse -File -Include *.cs,*.razor | ForEach-Object { $bytes = [IO.File]::ReadAllBytes($_.FullName); $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF; $text = [IO.File]::ReadAllText($_.FullName, [Text.Encoding]::UTF8); $new = $text -replace '\bAdd(Auth|Cultures|Organizations|Projects|Tenants)Extension\b','AddZonit$1' -replace 'Zonit\.Extensions\.Website\.MudBlazor','Zonit.Extensions.MudBlazor' -replace '\bTenant\.Solo\b','Tenant.Default' -replace '\.IsSolo\b','.IsDefault'; if ($new -ne $text) { [IO.File]::WriteAllText($_.FullName, $new, (New-Object Text.UTF8Encoding $bom)) } }
 ```
+
+Then delete your own `ToHref(this string)` helpers (C10): with both in scope every `Route.ToHref()` is CS0121.
 
 ## B. Behaviour changes to check
 
