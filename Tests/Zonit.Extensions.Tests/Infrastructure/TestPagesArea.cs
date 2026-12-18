@@ -22,3 +22,16 @@ public sealed class PublicPage : ComponentBase
 
     protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, Marker);
 }
+
+/// <summary>A language switcher that prints every link's URL, one per line.</summary>
+[Route(Path)]
+public sealed class SwitcherPage : Zonit.Extensions.Website.Cultures.CultureSwitcherBase
+{
+    public const string Path = "/test/switcher";
+
+    protected override void BuildRenderTree(RenderTreeBuilder builder)
+    {
+        foreach (var link in Links)
+            builder.AddContent(0, $"[{link.Culture}]={link.Url};");
+    }
+}

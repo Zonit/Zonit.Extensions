@@ -18,7 +18,7 @@ namespace Zonit.Extensions.Website.Cultures;
 /// <param name="Flag">Inline <c>&lt;svg&gt;</c> flag markup, or <see langword="null"/> when the language has none.</param>
 /// <param name="Url">
 /// Where the anchor should point: the current page in that language, path-absolute and including
-/// the mount and the culture segment. Empty on a Site that does not encode culture in its URLs —
+/// the mount, the culture segment and the current query string (<c>?returnUrl=…</c>). Empty on a Site that does not encode culture in its URLs —
 /// there is nowhere to navigate to, the switch happens in the scope.
 /// </param>
 /// <param name="IsCurrent">Whether this is the language currently being rendered.</param>
@@ -79,6 +79,7 @@ public abstract class CultureSwitcherBase : ComponentBase, IDisposable
     [Inject] private Microsoft.Extensions.Options.IOptionsMonitor<Zonit.Extensions.Cultures.Options.CultureOption> Options { get; set; } = default!;
     [Inject] private IHttpContextAccessor Http { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
+    [Inject] private ICurrentSite Site { get; set; } = default!;
 
     private ImmutableArray<CultureLink> _links = [];
     private bool _subscribed;
@@ -110,14 +111,9 @@ public abstract class CultureSwitcherBase : ComponentBase, IDisposable
     /// bind it to <c>@onclick:preventDefault</c>.
     /// </summary>
     protected bool InterceptsClick
-    {
-        get
-        {
-            var feature = Http.HttpContext?.Features.Get<ICultureUrlFeature>();
-            var prefixed = feature?.Policy.IsPrefixed ?? false;
-            return RendererInfo.IsInteractive && !prefixed;
-        }
-    }
+        // The Site's policy, not the request feature: in an interactive circuit there is no request,
+        // and reading "not prefixed" there changed the culture in place under a /pl/ URL.
+        => RendererInfo.IsInteractive && Site.UrlPolicy is not { IsPrefixed: true };
 
     /// <summary>
     /// Applies <paramref name="link"/>. Changes the scope's culture when the Site does not encode
@@ -155,12 +151,8 @@ public abstract class CultureSwitcherBase : ComponentBase, IDisposable
     private ImmutableArray<CultureLink> BuildLinks()
     {
         var current = State.Current.ValueOrDefault ?? string.Empty;
-        var feature = Http.HttpContext?.Features.Get<ICultureUrlFeature>();
-
-        // Without a request there is no page to point at — an interactive circuit switching a
-        // panel's language has no URL to build and does not need one.
-        var policy = feature?.Policy;
-        var prefix = feature is null ? string.Empty : feature.SitePathBase;
+        var page = ResolvePage(current);
+        var policy = page.Policy;
 
         var builder = ImmutableArray.CreateBuilder<CultureLink>();
 
@@ -178,12 +170,12 @@ public abstract class CultureSwitcherBase : ComponentBase, IDisposable
             var culture = (Culture)code;
             var url = string.Empty;
 
-            if (feature is not null && policy is not null && policy.IsPrefixed)
+            if (page.RoutePath is not null && policy is { IsPrefixed: true })
             {
-                var path = feature.Routes.ToLocalized(code, feature.RoutePath);
+                var path = page.Routes.ToLocalized(code, page.RoutePath);
                 var built = policy.BuildPath(code, path);
                 if (built is not null)
-                    url = prefix + built;
+                    url = page.Prefix + built + page.Query;
             }
 
             // Flag only. Everything else comes from the Culture VO, which reads ICU: its
@@ -205,6 +197,42 @@ public abstract class CultureSwitcherBase : ComponentBase, IDisposable
         return builder.ToImmutable();
     }
 
+    private readonly record struct PageAddress(
+        CultureUrlPolicy? Policy, LocalizedRouteTable Routes, string Prefix, string? RoutePath, string Query);
+
+    /// <summary>
+    /// The current page: the Site's mount, its canonical route path and the query string. Static
+    /// rendering reads the request's culture feature; an interactive circuit has no request, so it
+    /// reads the Site and the address bar.
+    /// </summary>
+    private PageAddress ResolvePage(string current)
+    {
+        var uri = new Uri(Navigation.Uri);
+        var query = uri.Query; // "?returnUrl=/x" stays on every link; "" when there is none
+
+        if (!RendererInfo.IsInteractive && Http.HttpContext?.Features.Get<ICultureUrlFeature>() is { } feature)
+            return new(feature.Policy, feature.Routes, feature.SitePathBase, feature.RoutePath, query);
+
+        var policy = Site.UrlPolicy;
+        if (policy is not { IsPrefixed: true })
+            return new(policy, LocalizedRouteTable.Empty, string.Empty, RoutePath: null, query);
+
+        // The document base is the mount plus the culture segment ("/admin/pl/"); the router's path
+        // is what follows it.
+        var basePath = new Uri(Navigation.BaseUri).AbsolutePath.TrimEnd('/');
+        var segment = policy.SegmentFor(current);
+        var prefix = segment is not null && basePath.EndsWith("/" + segment, StringComparison.OrdinalIgnoreCase)
+            ? basePath[..^(segment.Length + 1)]
+            : basePath;
+
+        var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var cut = relative.AsSpan().IndexOfAny('?', '#');
+        var localizedPath = "/" + (cut < 0 ? relative : relative[..cut]);
+        var routes = Site.LocalizedRoutes;
+
+        return new(policy, routes, prefix, routes.ToRoute(current, localizedPath), query);
+    }
+
     private static string ToHreflang(CultureUrlPolicy? policy, string culture)
     {
         var segment = policy?.SegmentFor(culture) ?? culture;
@@ -221,6 +249,5 @@ public abstract class CultureSwitcherBase : ComponentBase, IDisposable
 
         State.OnChange -= HandleCultureChanged;
         _subscribed = false;
-        GC.SuppressFinalize(this);
     }
 }
