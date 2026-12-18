@@ -12,7 +12,7 @@ namespace Zonit.Extensions;
 /// DI surface for the string-keyed layout system
 /// (<c>LayoutKeyAttribute</c>, <c>NoLayoutAttribute</c>, <c>ILayoutContext</c>, <c>ILayoutRegistry</c>).
 /// </summary>
-internal static class ServiceCollectionLayoutsExtensions
+public static class ServiceCollectionLayoutsExtensions
 {
     /// <summary>
     /// Wires the layout subsystem. Idempotent — safe to call multiple times. Invoked
