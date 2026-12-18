@@ -35,3 +35,31 @@ public sealed class SwitcherPage : Zonit.Extensions.Website.Cultures.CultureSwit
             builder.AddContent(0, $"[{link.Culture}]={link.Url};");
     }
 }
+
+/// <summary>The Site's not-found page in tests.</summary>
+[Route(Path)]
+public sealed class NotFoundTestPage : ComponentBase
+{
+    public const string Path = "/test/not-found";
+    public const string Marker = "nothing-here";
+
+    protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, Marker);
+}
+
+/// <summary>A page whose route parameter names nothing.</summary>
+[Route(Path)]
+public sealed class MissingItemPage : Zonit.Extensions.Website.PageBase
+{
+    public const string Path = "/test/items/{id:int}";
+
+    [Parameter] public int Id { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        if (Id != 1)
+            NotFound();
+    }
+
+    protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, $"item {Id}");
+}

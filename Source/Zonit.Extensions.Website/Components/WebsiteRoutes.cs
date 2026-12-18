@@ -19,10 +19,10 @@ namespace Zonit.Extensions.Website;
 /// renders "Not found". The list is derived here from <see cref="ICurrentSite.Areas"/>, which is
 /// the same thing <c>UseWebsite</c> was told.</para>
 ///
-/// <para><b>No 404 fragment.</b> An unmatched route is a status code, and this branch already
-/// turns status codes into real pages through <c>UseStatusCodePagesWithReExecute</c> — so the
-/// miss renders the Site's error page with the correct 404 on the wire, rather than a 200 with
-/// apologetic markup. Router-level not-found content would quietly undo that.</para>
+/// <para><b>Not found.</b> With <see cref="SiteOptions.UseNotFoundPage{TPage}"/> the router renders that
+/// page for a miss and for <c>NotFound()</c>, with status 404 in static rendering too. Without it an
+/// unmatched route is a status code, and this branch turns status codes into real pages through
+/// <c>UseStatusCodePagesWithReExecute</c>.</para>
 ///
 /// <para><b>The default layout is a key, not a type.</b> Passing a <c>Type</c> through a
 /// component parameter drags trim annotations along with it and makes the whole router
@@ -66,6 +66,8 @@ public sealed class WebsiteRoutes : ComponentBase
         builder.AddComponentParameter(1, nameof(Router.AppAssembly), AppAssembly ?? Assembly.GetEntryAssembly());
         builder.AddComponentParameter(2, nameof(Router.AdditionalAssemblies), ResolveAssemblies());
         builder.AddComponentParameter(3, nameof(Router.Found), (RenderFragment<RouteData>)BuildFound);
+        if (Site.NotFoundPage is { } notFound)
+            builder.AddComponentParameter(4, nameof(Router.NotFoundPage), notFound);
         builder.CloseComponent();
     }
 

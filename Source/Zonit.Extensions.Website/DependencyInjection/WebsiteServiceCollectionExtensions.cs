@@ -573,6 +573,11 @@ public static class WebsiteServiceCollectionExtensions
                 site.ExceptionHandlerPath + "/{0}", null, createScopeForStatusCodePages: true);
         }
 
+        // A 404 renders the Site's not-found page when it has one — registered inside the one above,
+        // so it answers the 404 first and every other status still reaches ExceptionHandlerPath.
+        if (NotFoundRoute(site) is { } notFoundRoute)
+            branch.Use(next => new Zonit.Extensions.Website.Middlewares.NotFoundReExecuteMiddleware(next, notFoundRoute).InvokeAsync);
+
         // Stamp the active Site onto the request scope BEFORE anything reads it.
         // INavigationProvider, breadcrumbs and consumer code rely on ICurrentSite to
         // filter their output to the current mount-point.
@@ -798,5 +803,22 @@ public static class WebsiteServiceCollectionExtensions
             foreach (var area in site.Areas) area.MapEndpoints(ep);
             foreach (var hook in site.EndpointHooks) hook(ep);
         });
+    }
+
+    /// <summary>The route of the Site's not-found page, or <see langword="null"/>.</summary>
+    private static string? NotFoundRoute(SiteOptions site)
+    {
+        if (site.NotFoundPage is not { } page)
+            return null;
+
+        foreach (var attribute in page.GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), inherit: false))
+        {
+            var template = ((Microsoft.AspNetCore.Components.RouteAttribute)attribute).Template;
+            if (!template.Contains('{'))
+                return template;
+        }
+
+        throw new InvalidOperationException(
+            $"The not-found page {page.FullName} needs a route without parameters, e.g. @page \"/not-found\".");
     }
 }

@@ -287,6 +287,35 @@ public class SiteOptions
     /// <summary>Areas mounted under this Site, in registration order.</summary>
     public IReadOnlyList<IWebsiteArea> Areas => _areas;
 
+    internal const System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes PageMembers =
+        System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All;
+
+    /// <summary>
+    /// The page this Site renders for "not found": an unmatched route, or a page that calls
+    /// <c>NotFound()</c> (<see cref="PageBase"/>) or <c>NavigationManager.NotFound()</c>. Set it with
+    /// <see cref="UseNotFoundPage{TPage}"/>.
+    /// </summary>
+    /// <remarks>
+    /// Without one, static rendering still answers 404 through <see cref="ExceptionHandlerPath"/>'s
+    /// status-code re-execution, but an interactive page that calls <c>NotFound()</c> shows the
+    /// router's bare default text, and with <see cref="ExceptionHandlerPath"/> <see langword="null"/>
+    /// the 404 has no body.
+    /// </remarks>
+    [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(PageMembers)]
+    public Type? NotFoundPage { get; private set; }
+
+    /// <summary>
+    /// Renders <typeparamref name="TPage"/> with status 404 when a page is not found, in static and
+    /// interactive rendering alike. The page needs a <c>@page</c> route of its own (the router
+    /// requires one), for example <c>@page "/not-found"</c>.
+    /// </summary>
+    public SiteOptions UseNotFoundPage<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(PageMembers)] TPage>()
+        where TPage : Microsoft.AspNetCore.Components.IComponent
+    {
+        NotFoundPage = typeof(TPage);
+        return this;
+    }
+
     /// <summary>
     /// Early-pipeline site hooks (run at the START of this branch, after PathBase /
     /// ICurrentSite stamping, BEFORE routing/auth). Used for middleware that must wrap

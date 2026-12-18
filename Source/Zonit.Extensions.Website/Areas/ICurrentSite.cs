@@ -91,6 +91,10 @@ public interface ICurrentSite
     /// <summary>Blazor hosting mode of the active Site (mirrors <see cref="SiteOptions.Mode"/>).</summary>
     WebsiteMode Mode { get; }
 
+    /// <summary>The Site's not-found page (mirrors <see cref="SiteOptions.NotFoundPage"/>), or <see langword="null"/>.</summary>
+    [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(SiteOptions.PageMembers)]
+    Type? NotFoundPage { get; }
+
     /// <summary>
     /// Whether the active Site may be indexed: the explicit setting when present, otherwise
     /// "indexable unless this Site requires a permission".
@@ -190,6 +194,11 @@ internal sealed class CurrentSite : ICurrentSite
     public WebsiteMode Mode => _explicit
         ? _mode
         : ResolveSnapshot()?.Mode ?? WebsiteMode.Server;
+
+    [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(SiteOptions.PageMembers)]
+    public Type? NotFoundPage => _explicit
+        ? _site?.NotFoundPage
+        : ResolveSnapshot()?.NotFoundPage;
 
     // Settings are read through the live provider on every access rather than snapshotted in
     // Set(), so a configuration reload lands without a restart. Outside a mount there is no

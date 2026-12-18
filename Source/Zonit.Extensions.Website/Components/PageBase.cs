@@ -156,6 +156,20 @@ public abstract class PageBase : ExtensionsBase
     /// cancellation-token ones that pages override, so a page cannot silently opt out of having
     /// its own metadata published by forgetting a <c>base</c> call.</para>
     /// </remarks>
+    /// <summary>
+    /// Answers "not found" for this request: status 404 and the Site's not-found page
+    /// (<see cref="SiteOptions.UseNotFoundPage{TPage}"/>, or its error page through status-code
+    /// re-execution). Call it when a route parameter names nothing, instead of letting a null
+    /// model throw a 500.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// Model = await Articles.GetAsync(Slug, cancellationToken);
+    /// if (Model is null) { NotFound(); return; }
+    /// </code>
+    /// </example>
+    protected void NotFound() => Navigation.NotFound();
+
     /// <inheritdoc />
     protected override async Task OnRefreshAsync(RefreshReason reason, CancellationToken cancellationToken)
     {

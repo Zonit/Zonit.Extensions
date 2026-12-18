@@ -71,8 +71,8 @@ public sealed class WebsiteMountRegistry
             site.Settings!,
             site.UrlPolicy,
             site.LocalizedRoutes ?? Cultures.LocalizedRouteTable.Empty,
-
-            site.Mode);
+            site.Mode,
+            site.NotFoundPage);
     }
 
     /// <summary>
@@ -148,6 +148,7 @@ public sealed class WebsiteMountRegistry
     /// <param name="UrlPolicy">Culture URL policy of the mount.</param>
     /// <param name="LocalizedRoutes">Localized-route table of the mount.</param>
     /// <param name="Mode">Blazor hosting mode of the mount.</param>
+    /// <param name="NotFoundPage">The mount's not-found page, or <see langword="null"/>.</param>
     public sealed record MountSnapshot(
         UrlPath Directory,
         string? Permission,
@@ -157,6 +158,6 @@ public sealed class WebsiteMountRegistry
         SiteSettingsProvider Settings,
         Cultures.CultureUrlPolicy? UrlPolicy,
         Cultures.LocalizedRouteTable LocalizedRoutes,
-
-        WebsiteMode Mode);
+        WebsiteMode Mode,
+        [property: System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(SiteOptions.PageMembers)] Type? NotFoundPage = null);
 }
