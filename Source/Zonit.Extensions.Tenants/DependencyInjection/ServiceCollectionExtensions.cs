@@ -69,7 +69,7 @@ public static class TenantsServiceCollectionExtensions
         // AddTenantsExtension must contribute to the same instance, not to a second one that
         // TryAddSingleton would silently discard.
         var options = (TenantSettingsOptions?)services
-            .FirstOrDefault(d => d.ServiceType == typeof(TenantSettingsOptions))?.ImplementationInstance;
+            .FirstOrDefault(d => d.ServiceType == typeof(TenantSettingsOptions) && !d.IsKeyedService)?.ImplementationInstance;
 
         if (options is null)
         {

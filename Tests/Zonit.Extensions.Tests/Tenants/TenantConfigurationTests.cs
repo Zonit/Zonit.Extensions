@@ -37,4 +37,15 @@ public class TenantConfigurationTests
         Assert.Equal("true", model.Custom["verified"]);
         Assert.Equal("https://mastodon.social/@acme", model.Custom["mastodon"]);
     }
+
+    [Fact]
+    public void A_keyed_options_registration_does_not_break_AddTenantsExtension()
+    {
+        var services = new ServiceCollection();
+        services.AddKeyedSingleton("other", new TenantSettingsOptions());
+
+        services.AddTenantsExtension();
+
+        Assert.Contains(services, d => d.ServiceType == typeof(TenantSettingsOptions) && !d.IsKeyedService);
+    }
 }
