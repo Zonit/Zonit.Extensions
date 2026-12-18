@@ -1,3 +1,4 @@
+#pragma warning disable BL0006 // A test renderer is framework plumbing by definition.
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.Extensions.Logging.Abstractions;

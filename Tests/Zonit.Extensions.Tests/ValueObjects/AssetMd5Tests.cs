@@ -46,12 +46,25 @@ public class AssetMd5Tests
     }
 
     [Fact]
-    public void Json_writes_the_hash()
+    public void Json_writes_the_hash_once_it_is_known()
     {
-        var json = JsonSerializer.Serialize(new Asset(Payload, "a.txt"));
+        var asset = new Asset(Payload, "a.txt");
+        _ = asset.Md5;
 
-        using var document = JsonDocument.Parse(json);
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(asset));
         Assert.Equal(Expected, document.RootElement.GetProperty("md5").GetString());
+    }
+
+    [Fact]
+    public void Writing_JSON_or_storage_bytes_does_not_compute_the_hash()
+    {
+        var asset = new Asset(Payload, "a.txt");
+
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(asset));
+        asset.ToStorageBytes();
+
+        Assert.False(document.RootElement.TryGetProperty("md5", out _));
+        Assert.Null(asset.Md5IfComputed);
     }
 
     [Fact]

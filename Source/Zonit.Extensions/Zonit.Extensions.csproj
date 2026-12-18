@@ -5,6 +5,10 @@
   <PackageTags>Zonit;Extensions;ValueObjects;SEO;DDD;Domain;Title;Description;Url;Slug;Culture;Price;TextAnalysis;Reflection</PackageTags>
 </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Zonit.Extensions.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Diacritics" />
   </ItemGroup>
 </Project>

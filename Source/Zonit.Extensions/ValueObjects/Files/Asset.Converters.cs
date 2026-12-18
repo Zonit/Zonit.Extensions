@@ -230,9 +230,9 @@ public sealed class AssetJsonConverter : JsonConverter<Asset>
         writer.WriteString("size", value.Size.ToString());
         writer.WriteString("createdAt", value.CreatedAt.ToString("O"));
         writer.WriteString("sha256", value.Sha256);
-#pragma warning disable ZONIT0001 // Reading the obsolete Md5 property for legacy JSON output.
-        writer.WriteString("md5", value.Md5);
-#pragma warning restore ZONIT0001
+        // Only when known: computing it would hash the whole payload for an obsolete field.
+        if (value.Md5IfComputed is { Length: > 0 } md5)
+            writer.WriteString("md5", md5);
         writer.WriteString("category", value.Category.ToString());
         // Encoded straight into the writer's buffer: no base64 string (4/3 of the payload) in between.
         writer.WriteBase64String("data", value.AsSpan());

@@ -477,7 +477,16 @@ public readonly partial struct Asset : IEquatable<Asset>
         private string? _value = stored;
 
         public string Value => _value ??= ComputeMd5(data);
+
+        /// <summary>The hash when it was stored or already computed; never computes it.</summary>
+        public string? IfComputed => _value;
     }
+
+    /// <summary>
+    /// The MD5 if it was stored or already read, else <see langword="null"/>: writers use it so that
+    /// serializing an asset never hashes up to 100 MB for an obsolete field.
+    /// </summary>
+    internal string? Md5IfComputed => _md5?.IfComputed;
 
     private static FileName GenerateFileName(MimeType mimeType)
     {
@@ -504,7 +513,7 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// Creates Asset from a MemoryStream.
     /// </summary>
     public Asset(MemoryStream stream, string? name = null, MimeType? mimeType = null)
-        : this(stream.ToArray(), name, mimeType, null, null)
+        : this(MemoryStreamBytes(stream ?? throw new ArgumentNullException(nameof(stream))), name, mimeType, null, null)
     {
     }
 
@@ -513,11 +522,41 @@ public readonly partial struct Asset : IEquatable<Asset>
         ArgumentNullException.ThrowIfNull(stream, nameof(stream));
 
         if (stream is MemoryStream ms)
-            return ms.ToArray();
+            return MemoryStreamBytes(ms);
+
+        // The limit is checked BEFORE the payload is buffered: an upload stream is untrusted, and
+        // copying all of it first let one request allocate any amount of memory.
+        var limit = MaxSize.Bytes;
+        if (stream.CanSeek && stream.Length - stream.Position > limit)
+            throw new ArgumentException($"File size ({new FileSize(stream.Length - stream.Position)}) exceeds maximum allowed ({MaxSize}).", nameof(stream));
 
         using var memoryStream = new MemoryStream();
-        stream.CopyTo(memoryStream);
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                if (memoryStream.Length + read > limit)
+                    throw new ArgumentException($"File size exceeds maximum allowed ({MaxSize}).", nameof(stream));
+                memoryStream.Write(buffer, 0, read);
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
+
         return memoryStream.ToArray();
+    }
+
+    // The whole buffer, as before (a stream written and passed on without rewinding still works),
+    // but checked against the limit before it is copied.
+    private static byte[] MemoryStreamBytes(MemoryStream stream)
+    {
+        if (stream.Length > MaxSize.Bytes)
+            throw new ArgumentException($"File size ({new FileSize(stream.Length)}) exceeds maximum allowed ({MaxSize}).", nameof(stream));
+        return stream.ToArray();
     }
 
     #endregion

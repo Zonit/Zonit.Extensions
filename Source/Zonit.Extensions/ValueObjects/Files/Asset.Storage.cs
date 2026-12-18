@@ -41,9 +41,9 @@ public readonly partial struct Asset
         var mimeTypeBytes = Encoding.UTF8.GetBytes(MediaType.Value);
         var nameBytes = Encoding.UTF8.GetBytes(OriginalName.Value);
         var sha256Bytes = Encoding.UTF8.GetBytes(Sha256);
-#pragma warning disable ZONIT0001 // Reading the obsolete Md5 property for binary storage format compatibility.
-        var md5Bytes = Encoding.UTF8.GetBytes(Md5);
-#pragma warning restore ZONIT0001
+        // The stored or already computed MD5, else blank (read back, a blank hash is computed on demand):
+        // writing a row must not hash up to 100 MB for an obsolete field.
+        var md5Bytes = Encoding.UTF8.GetBytes(Md5IfComputed ?? string.Empty);
 
         // Calculate header size. Works off the read-only view, not Data - the latter now
         // copies the whole payload and this method already allocates the full blob.
