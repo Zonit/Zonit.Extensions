@@ -1,19 +1,19 @@
-# Zonit.Extensions.Website.MudBlazor
+# Zonit.Extensions.MudBlazor
 
 Two things in one package: **value-object-aware MudBlazor inputs**, and three **stateless MudBlazor
 layout primitives**. They live in two different namespaces.
 
-[![NuGet](https://img.shields.io/nuget/v/Zonit.Extensions.Website.MudBlazor.svg)](https://www.nuget.org/packages/Zonit.Extensions.Website.MudBlazor/)
-[![Downloads](https://img.shields.io/nuget/dt/Zonit.Extensions.Website.MudBlazor.svg)](https://www.nuget.org/packages/Zonit.Extensions.Website.MudBlazor/)
+[![NuGet](https://img.shields.io/nuget/v/Zonit.Extensions.MudBlazor.svg)](https://www.nuget.org/packages/Zonit.Extensions.MudBlazor/)
+[![Downloads](https://img.shields.io/nuget/dt/Zonit.Extensions.MudBlazor.svg)](https://www.nuget.org/packages/Zonit.Extensions.MudBlazor/)
 
 ```bash
-dotnet add package Zonit.Extensions.Website.MudBlazor
+dotnet add package Zonit.Extensions.MudBlazor
 ```
 
 | Component | Namespace |
 |---|---|
 | `ZonitTextField<T>`, `ZonitTextArea<T>` | `Zonit.Extensions.MudBlazor` |
-| `PageHeader`, `EmptyState`, `LoadingSpinner` | `Zonit.Extensions.Website.MudBlazor` |
+| `PageHeader`, `EmptyState`, `LoadingSpinner` | `Zonit.Extensions.MudBlazor` |
 
 Despite the name it does not reference `Zonit.Extensions.Website`. Its dependencies are
 `Zonit.Extensions` and **MudBlazor 9.7.0** (the MudBlazor 9 converter API is required — 8.x will
@@ -39,7 +39,7 @@ In `_Imports.razor`:
 ```razor
 @using Zonit.Extensions                    @* Title, Description, Content, UrlSlug, Url, Culture *@
 @using Zonit.Extensions.MudBlazor          @* ZonitTextField<T>, ZonitTextArea<T>                *@
-@using Zonit.Extensions.Website.MudBlazor  @* PageHeader, EmptyState, LoadingSpinner             *@
+@using Zonit.Extensions.MudBlazor  @* PageHeader, EmptyState, LoadingSpinner             *@
 @using MudBlazor
 ```
 

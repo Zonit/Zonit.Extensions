@@ -1,7 +1,7 @@
 <Project>
 
   <!--
-    Per-package entry point for Zonit.Extensions.Website.MudBlazor. NuGet auto-imports buildTransitive/<PackageId>.targets,
+    Per-package entry point for Zonit.Extensions.MudBlazor. NuGet auto-imports buildTransitive/<PackageId>.targets,
     so this file runs for every consumer that installs this package directly or transitively.
 
     It contributes ONLY this package's documentation folder to the shared installer, which copies

@@ -191,7 +191,7 @@ is the point of this page:
 
 ## Known limitations
 
-- **`Zonit.Extensions.Website.MudBlazor` declares `IsAotCompatible=true` and is not.** It inherits
+- **`Zonit.Extensions.MudBlazor` declares `IsAotCompatible=true` and is not.** It inherits
   the flag from the shared build props while its entire job is wrapping MudBlazor, which ILC
   reports with `IL3050` (`MakeGenericType` in MudBlazor's converter dispatcher) and `IL2075` in
   `MudFormComponent<,>`. Do not treat that package's badge as a guarantee. See

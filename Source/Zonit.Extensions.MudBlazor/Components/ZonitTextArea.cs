@@ -18,16 +18,14 @@ namespace Zonit.Extensions.MudBlazor;
 public class ZonitTextArea<T> : ZonitTextField<T>
 {
     /// <summary>
-    /// Initializes the component with default Lines value for multiline input.
+    /// Three lines unless <c>Lines</c> is passed: the default is set before the parameters are applied,
+    /// so an explicit <c>Lines="1"</c> is kept (it used to be overwritten with 3).
     /// </summary>
-    protected override void OnInitialized()
+    public override Task SetParametersAsync(Microsoft.AspNetCore.Components.ParameterView parameters)
     {
-        // Set default Lines if not explicitly provided
-        if (Lines == 1)
-        {
+        if (!parameters.TryGetValue<int>(nameof(Lines), out _))
             Lines = 3;
-        }
 
-        base.OnInitialized();
+        return base.SetParametersAsync(parameters);
     }
 }

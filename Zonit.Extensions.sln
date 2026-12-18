@@ -1,4 +1,4 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.13.35931.197
@@ -31,7 +31,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "prompts", "prompts", "{E0AA
 		.github\prompts\Zonit-Extensions-Website.prompt.md = .github\prompts\Zonit-Extensions-Website.prompt.md
 	EndProjectSection
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zonit.Extensions.Website.MudBlazor", "Source\Zonit.Extensions.Website.MudBlazor\Zonit.Extensions.Website.MudBlazor.csproj", "{47AA3BFC-032E-4C58-9898-FDE4D20B7337}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zonit.Extensions.MudBlazor", "Source\Zonit.Extensions.MudBlazor\Zonit.Extensions.MudBlazor.csproj", "{47AA3BFC-032E-4C58-9898-FDE4D20B7337}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zonit.Extensions.Website.SourceGenerators", "Source\Zonit.Extensions.Website.SourceGenerators\Zonit.Extensions.Website.SourceGenerators.csproj", "{C5C8E439-CDC3-4328-9A50-B738E025B43B}"
 EndProject

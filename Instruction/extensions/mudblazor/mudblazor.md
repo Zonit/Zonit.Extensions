@@ -3,7 +3,7 @@ description: "ZonitTextField and ZonitTextArea bound to value objects, plus the 
 globs: "**/*.razor"
 ---
 
-# MudBlazor components (`Zonit.Extensions.Website.MudBlazor`)
+# MudBlazor components (`Zonit.Extensions.MudBlazor`)
 
 Two unrelated things in one package:
 
@@ -30,7 +30,7 @@ that also has `@using Zonit.Extensions` must be qualified. See below.
 ## Setup
 
 ```bash
-dotnet add package Zonit.Extensions.Website.MudBlazor
+dotnet add package Zonit.Extensions.MudBlazor
 ```
 
 The package depends on **MudBlazor 9.7.0** (a NuGet floor — a higher 9.x in the graph wins). The
@@ -45,7 +45,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
-// MudBlazor's own registration. Zonit.Extensions.Website.MudBlazor has no AddXxx() of its own.
+// MudBlazor's own registration. Zonit.Extensions.MudBlazor has no AddXxx() of its own.
 builder.Services.AddMudServices();
 ```
 
@@ -81,7 +81,7 @@ compilation and does not flow to you. Importing one Zonit namespace does not giv
 ```razor
 @using Zonit.Extensions                    @* Title, Description, Content, UrlSlug, Url, Culture *@
 @using Zonit.Extensions.MudBlazor          @* ZonitTextField<T>, ZonitTextArea<T>                *@
-@using Zonit.Extensions.Website.MudBlazor  @* PageHeader, EmptyState, LoadingSpinner             *@
+@using Zonit.Extensions.MudBlazor  @* PageHeader, EmptyState, LoadingSpinner             *@
 @using MudBlazor                           @* MudButton, Icons, Variant, Typo, …                *@
 ```
 
@@ -297,13 +297,13 @@ asserting the exact argument must expect the canonical form. The adornment `aria
 
 ## Layout primitives
 
-`@namespace Zonit.Extensions.Website.MudBlazor`. No value objects, no DI, and no CSS ships with the
+`@namespace Zonit.Extensions.MudBlazor`. No value objects, no DI, and no CSS ships with the
 package — `page-header` is a bare class hook and all spacing comes from MudBlazor utility classes.
 **All strings must arrive pre-translated**; unlike the similarly-named components in
 `Zonit.Services.Dashboard`, these do not inject a culture provider.
 
 ```razor
-@using Zonit.Extensions.Website.MudBlazor
+@using Zonit.Extensions.MudBlazor
 @using MudBlazor
 
 <PageHeader Title="Articles" Subtitle="Draft, review and publish">

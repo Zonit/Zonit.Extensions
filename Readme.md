@@ -20,7 +20,7 @@ upgrading from preview.9 (it contains two ship-blocker fixes and several breakin
 | **Zonit.Extensions.Projects** | Catalog (project) context — the structural twin of Organizations: you implement `IProjectSource`, the package gives you `ICatalogProvider` / `ICatalogManager`. | Zonit.Extensions | [Readme](Source/Zonit.Extensions.Projects/Readme.md) |
 | **Zonit.Extensions.Tenants** | Multi-tenancy: you implement `ITenantSource` (host name → `Tenant`), the package gives you `ITenantProvider` plus a typed, persisted settings system. Ships a source generator that emits a strongly-typed accessor for every `Setting<T>` you declare. | Zonit.Extensions | [Readme](Source/Zonit.Extensions.Tenants/Readme.md) |
 | **Zonit.Extensions.Website** | The Blazor / ASP.NET Core web kernel: `AddWebsite` + `UseWebsite<TApp>`, the plug-in area model, string-keyed layouts, the `PageBase` / `PageViewBase<T>` / `PageEditBase<T>` component chain, `[RequirePermission]`, navigation, breadcrumbs, toasts, cookies, and prerender→circuit hydration. Pulls in the five cores above. | all of the above | [Readme](Source/Zonit.Extensions.Website/Readme.md) |
-| **Zonit.Extensions.Website.MudBlazor** | MudBlazor add-on: `ZonitTextField<T>` / `ZonitTextArea<T>` bound directly to value objects, plus `PageHeader`, `EmptyState` and `LoadingSpinner`. | MudBlazor 9.7.0+ | [Readme](Source/Zonit.Extensions.Website.MudBlazor/Readme.md) |
+| **Zonit.Extensions.MudBlazor** | MudBlazor add-on: `ZonitTextField<T>` / `ZonitTextArea<T>` bound directly to value objects, plus `PageHeader`, `EmptyState` and `LoadingSpinner`. | MudBlazor 9.7.0+ | [Readme](Source/Zonit.Extensions.MudBlazor/Readme.md) |
 
 Two source-generator projects (`Zonit.Extensions.Tenants.SourceGenerators`,
 `Zonit.Extensions.Website.SourceGenerators`) are not separate packages — they ship as analyzers inside
@@ -41,7 +41,7 @@ Zonit.Extensions                     value objects only - no ASP.NET, no Blazor,
         |
         +-- Zonit.Extensions.Website         wires all five above + the Blazor/ASP.NET kernel
                     |
-                    +-- Zonit.Extensions.Website.MudBlazor
+                    +-- Zonit.Extensions.MudBlazor
                     +-- (your app's IWebsiteArea plug-ins)
 ```
 
@@ -181,7 +181,7 @@ Source/
   Zonit.Extensions.Tenants/                    multi-tenancy + settings
   Zonit.Extensions.Tenants.SourceGenerators/   settings accessor generator (ships as an analyzer)
   Zonit.Extensions.Website/                    Blazor / ASP.NET Core kernel
-  Zonit.Extensions.Website.MudBlazor/          MudBlazor add-on
+  Zonit.Extensions.MudBlazor/          MudBlazor add-on
   Zonit.Extensions.Website.SourceGenerators/   view-model metadata generator (ships as an analyzer)
   buildTransitive/                             the AI-instruction installer, one stub per package
 Instruction/extensions/                        the 31 authored guides, packed into the nupkgs

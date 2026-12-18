@@ -378,5 +378,5 @@ needs `ISpanParsable<Sku>`) reads a string through `TryParse` — `default` when
   long as the converter is referenced through the `[TypeConverter]` attribute. Parsing and formatting
   are direct calls.
 - There is no Blazor input component for value objects in this package. `Zonit.Extensions.Website` and
-  `Zonit.Extensions.Website.MudBlazor` are where UI components live — see
+  `Zonit.Extensions.MudBlazor` are where UI components live — see
   `.zonit/extensions/website/pages.md`.
