@@ -62,4 +62,14 @@ public class AssetSignatureTests
     [Fact]
     public void Two_byte_gzip_marker_is_detected()
         => Assert.Equal(Asset.SignatureType.Gzip, new Asset([0x1F, 0x8B], "a.gz").Signature);
+
+    [Theory]
+    [InlineData("qt  ", "clip.mov")]
+    [InlineData("isom", "clip.mp4")]
+    public void Video_preset_accepts_mov_and_mp4_with_signature_check(string brand, string name)
+        => Assert.True(new Asset(Ftyp(brand), name).Validate(AssetValidationOptions.Video()).IsValid);
+
+    [Fact]
+    public void Video_preset_default_is_the_asset_limit()
+        => Assert.Equal(Asset.MaxSize, AssetValidationOptions.Video().MaxSize);
 }

@@ -452,7 +452,7 @@ public sealed record AssetValidationOptions
     public static AssetValidationOptions Images(FileSize? maxSize = null, bool validateSignature = true) => new()
     {
         MaxSize = maxSize ?? FileSize.TenMegabytes,
-        AllowedExtensions = ["jpg", "jpeg", "png", "gif", "webp", "svg"],
+        AllowedExtensions = ["jpg", "jpeg", "png", "gif", "webp", "svg", "avif", "heic"],
         ValidateSignature = validateSignature
     };
 
@@ -472,16 +472,17 @@ public sealed record AssetValidationOptions
     public static AssetValidationOptions Audio(FileSize? maxSize = null, bool validateSignature = true) => new()
     {
         MaxSize = maxSize ?? FileSize.HundredMegabytes,
-        AllowedExtensions = ["mp3", "wav", "ogg", "flac"],
+        AllowedExtensions = ["mp3", "wav", "ogg", "flac", "m4a"],
         ValidateSignature = validateSignature
     };
 
     /// <summary>
-    /// Creates options for video uploads.
+    /// Creates options for video uploads. The default size is <see cref="Asset.MaxSize"/>, the largest
+    /// payload an <see cref="Asset"/> can hold.
     /// </summary>
     public static AssetValidationOptions Video(FileSize? maxSize = null, bool validateSignature = true) => new()
     {
-        MaxSize = maxSize ?? FileSize.FiveHundredMegabytes,
+        MaxSize = maxSize ?? Asset.MaxSize,
         AllowedExtensions = ["mp4", "webm", "mov", "avi"],
         ValidateSignature = validateSignature
     };
