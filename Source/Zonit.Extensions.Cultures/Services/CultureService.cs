@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Microsoft.Extensions.Options;
 using Zonit.Extensions.Cultures.Models;
@@ -16,8 +16,6 @@ namespace Zonit.Extensions.Cultures.Services;
 /// </summary>
 internal sealed class CultureService : ICultureProvider, IDisposable
 {
-    private const string NoVariableMessage = "no variable";
-
     private readonly TranslationRepository _translations;
     private readonly MissingTranslationRepository _missing;
     private readonly ICultureState _state;
@@ -40,6 +38,10 @@ internal sealed class CultureService : ICultureProvider, IDisposable
     private readonly IDisposable? _reload;
 
     private DateTimeFormatModel _dateTimeFormat = new();
+
+    // The scope's culture, used to format the arguments of a translation. Not the thread culture:
+    // after an in-circuit SetCulture the thread keeps the culture the circuit started with.
+    private CultureInfo _formatCulture = CultureInfo.InvariantCulture;
 
     public CultureService(
         TranslationRepository translations,
@@ -133,7 +135,10 @@ internal sealed class CultureService : ICultureProvider, IDisposable
 
     private void UpdateDateTimeFormat()
     {
-        var info = _state.Current.ToCultureInfo() ?? CultureInfo.InvariantCulture;
+        var info = _state.Current.ToCultureInfo()
+            ?? (Culture.TryCreate(_defaultCulture, out var fallback) ? fallback.ToCultureInfo() : null)
+            ?? CultureInfo.InvariantCulture;
+        _formatCulture = info;
         _dateTimeFormat = new DateTimeFormatModel
         {
             ShortDatePattern = info.DateTimeFormat.ShortDatePattern,
@@ -170,14 +175,14 @@ internal sealed class CultureService : ICultureProvider, IDisposable
     private bool IsDefault(string culture) =>
         string.Equals(culture, _defaultCulture, StringComparison.OrdinalIgnoreCase);
 
-    private static Translation Format(string content, params object?[]? args)
+    private Translation Format(string content, params object?[]? args)
     {
         if (args is null || args.Length == 0)
             return new Translation(content);
 
         try
         {
-            return new Translation(string.Format(CultureInfo.CurrentCulture, content, args));
+            return new Translation(string.Format(_formatCulture, content, args));
         }
         catch (FormatException)
         {
@@ -203,7 +208,7 @@ internal sealed class CultureService : ICultureProvider, IDisposable
 
         _missing.Add(new Variable(
             content,
-            [new Translate { Content = string.Empty, Culture = NoVariableMessage }]));
+            [new Translate { Content = string.Empty, Culture = culture }]));
     }
 
     public void Dispose()
