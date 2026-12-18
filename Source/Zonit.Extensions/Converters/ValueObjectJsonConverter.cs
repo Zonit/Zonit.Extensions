@@ -12,11 +12,13 @@ namespace Zonit.Extensions.Converters;
 /// <typeparam name="T">The value object. Its <c>default</c> is its empty value.</typeparam>
 /// <remarks>
 /// <list type="bullet">
-///   <item>A string is unescaped into a stack or pooled buffer and parsed from the span; text that does not
-///   parse reads as <c>default(T)</c> (the type's <c>Empty</c>), never an exception.</item>
-///   <item><c>null</c> is parsed as a <see langword="null"/> string, so it also reads as <c>default(T)</c>.</item>
-///   <item>A number, a boolean, an object or an array throws <see cref="JsonException"/>, as
-///   <see cref="Utf8JsonReader.GetString"/> does.</item>
+///   <item>A string is unescaped into a stack or pooled buffer and parsed from the span.</item>
+///   <item><c>null</c>, <c>""</c> and blank text read as <c>default(T)</c> (the type's <c>Empty</c>).</item>
+///   <item>Text that does not parse throws <see cref="JsonException"/> — a 400 in ASP.NET Core — instead of
+///   reading as <c>Empty</c>: a 70-character title in an API body is a validation error, not a silent
+///   blank. A value stored with <c>FromStorage</c> past today's rules is read back from the database
+///   that way, not through JSON.</item>
+///   <item>A number, a boolean, an object or an array throws <see cref="JsonException"/>.</item>
 /// </list>
 /// The built-in converters for <see cref="Title"/>, <see cref="Description"/>, <see cref="Content"/>,
 /// <see cref="Url"/>, <see cref="UrlPath"/>, <see cref="UrlSlug"/>, <see cref="Culture"/>, <see cref="Zone"/>
@@ -31,11 +33,10 @@ public class ValueObjectJsonConverter<T> : JsonConverter<T>
     /// <inheritdoc />
     public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
+        if (reader.TokenType == JsonTokenType.Null)
+            return default;
         if (reader.TokenType != JsonTokenType.String)
-        {
-            // null for a JSON null; throws for any other token, exactly as reading a string does.
-            return T.TryParse(reader.GetString(), provider: null, out var fromNull) ? fromNull : default;
-        }
+            throw new JsonException($"Cannot read {typeof(T).Name} from a JSON {reader.TokenType}; expected a string.");
 
         var length = checked((int)(reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length));
 
@@ -48,7 +49,13 @@ public class ValueObjectJsonConverter<T> : JsonConverter<T>
         try
         {
             var written = reader.CopyString(buffer);
-            return T.TryParse(buffer[..written], provider: null, out var result) ? result : default;
+            var text = buffer[..written];
+            if (text.IsWhiteSpace())
+                return default;
+
+            return T.TryParse(text, provider: null, out var result)
+                ? result
+                : throw new JsonException($"Invalid {typeof(T).Name}.");
         }
         finally
         {

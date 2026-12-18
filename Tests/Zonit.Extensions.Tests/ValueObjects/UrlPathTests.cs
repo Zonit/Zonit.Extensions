@@ -134,14 +134,14 @@ public class UrlPathTests
     // ===== JSON =====
 
     [Fact]
-    public void Json_round_trips_and_reads_rejected_input_as_Empty()
+    public void Json_round_trips_and_rejects_invalid_input()
     {
         var path = new UrlPath("/orders?id=1");
 
         Assert.Equal(path, JsonSerializer.Deserialize<UrlPath>(JsonSerializer.Serialize(path)));
         Assert.Equal(UrlPath.Empty, JsonSerializer.Deserialize<UrlPath>("\"\""));
         Assert.Equal(UrlPath.Empty, JsonSerializer.Deserialize<UrlPath>("null"));
-        Assert.Equal(UrlPath.Empty, JsonSerializer.Deserialize<UrlPath>("\"javascript:alert(1)\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UrlPath>("\"javascript:alert(1)\""));
     }
 
     // ===== Rendering =====

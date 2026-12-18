@@ -288,11 +288,12 @@ public sealed class UserAgentJsonConverter : JsonConverter<UserAgent>
     /// <inheritdoc />
     public override UserAgent Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType != JsonTokenType.String)
-        {
-            reader.Skip();
+        // A user agent is whatever the client sent, so any text reads (as FromHeader does); only a
+        // token that is not a string is an error, as for every other value object.
+        if (reader.TokenType == JsonTokenType.Null)
             return UserAgent.Empty;
-        }
+        if (reader.TokenType != JsonTokenType.String)
+            throw new JsonException($"Cannot read UserAgent from a JSON {reader.TokenType}; expected a string.");
 
         return UserAgent.FromHeader(reader.GetString());
     }

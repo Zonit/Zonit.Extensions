@@ -173,12 +173,12 @@ public class UrlSlugTests
     }
 
     [Fact]
-    public void Json_round_trips_and_reads_nothing_to_keep_as_Empty()
+    public void Json_round_trips_and_rejects_text_with_nothing_to_keep()
     {
         var slug = new UrlSlug("Hello World");
 
         Assert.Equal("\"hello-world\"", JsonSerializer.Serialize(slug));
         Assert.Equal(slug, JsonSerializer.Deserialize<UrlSlug>("\"hello-world\""));
-        Assert.Equal(UrlSlug.Empty, JsonSerializer.Deserialize<UrlSlug>("\"!!!\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UrlSlug>("\"!!!\""));
     }
 }

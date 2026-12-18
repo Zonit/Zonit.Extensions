@@ -310,21 +310,25 @@ public sealed class SlugJsonConverter : JsonConverter<Slug>
     /// <inheritdoc />
     public override Slug Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType != JsonTokenType.String)
-        {
-            reader.Skip();
+        // One policy for every value object: null and blank text are Empty, anything else that is
+        // not a valid value is a JsonException (a 400), never a silent Empty.
+        if (reader.TokenType == JsonTokenType.Null)
             return Slug.Empty;
-        }
+        if (reader.TokenType != JsonTokenType.String)
+            throw new JsonException($"Cannot read Slug from a JSON {reader.TokenType}; expected a string.");
 
         var length = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
         if (length > MaxEncodedLength)
-            return Slug.Empty;
+            throw new JsonException("Invalid Slug: the text is too long.");
 
         // Unescaped text is never longer (in chars) than its encoded form (in bytes).
         Span<char> buffer = stackalloc char[(int)length];
         var written = reader.CopyString(buffer);
+        var text = buffer[..written];
+        if (text.IsWhiteSpace())
+            return Slug.Empty;
 
-        return Slug.TryParse(buffer[..written], null, out var slug) ? slug : Slug.Empty;
+        return Slug.TryParse(text, null, out var slug) ? slug : throw new JsonException("Invalid Slug.");
     }
 
     /// <inheritdoc />

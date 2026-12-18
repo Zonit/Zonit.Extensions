@@ -270,28 +270,25 @@ public class CountryTests
     // ===== JSON =====
 
     [Fact]
-    public void Json_round_trip_and_lenient_read()
+    public void Json_round_trip_and_strict_read()
     {
         Assert.Equal("\"PL\"", JsonSerializer.Serialize(new Country("pl")));
         Assert.Equal("\"\"", JsonSerializer.Serialize(Country.Empty));
 
         Assert.Equal("DE", JsonSerializer.Deserialize<Country>("\"de\"").Code);
         Assert.Equal("DE", JsonSerializer.Deserialize<Country>("\"\\u0044E\"").Code);
-        Assert.Equal(Country.Empty, JsonSerializer.Deserialize<Country>("\"XX\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Country>("\"XX\""));
         Assert.Equal(Country.Empty, JsonSerializer.Deserialize<Country>("null"));
-        Assert.Equal(Country.Empty, JsonSerializer.Deserialize<Country>("616"));
-        Assert.Equal(Country.Empty, JsonSerializer.Deserialize<Country>("\"" + new string('P', 500) + "\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Country>("616"));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Country>("\"" + new string('P', 500) + "\""));
     }
 
     private sealed record Address(Country Country, string City);
 
     [Fact]
-    public void Json_lenient_read_inside_an_object_keeps_the_reader_in_step()
+    public void Json_invalid_token_inside_an_object_throws()
     {
-        var address = JsonSerializer.Deserialize<Address>("""{"Country":["PL"],"City":"Kraków"}""")!;
-
-        Assert.Equal(Country.Empty, address.Country);
-        Assert.Equal("Kraków", address.City);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Address>("""{"Country":["PL"],"City":"Kraków"}"""));
 
         var roundTripped = JsonSerializer.Deserialize<Address>(JsonSerializer.Serialize(new Address(new Country("PL"), "Kraków")))!;
         Assert.Equal(new Country("PL"), roundTripped.Country);

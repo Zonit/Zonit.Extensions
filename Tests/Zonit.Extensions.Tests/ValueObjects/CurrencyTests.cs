@@ -26,7 +26,7 @@ public class CurrencyTests
         Assert.False(Currency.IsValid(code));
         Assert.False(Currency.TryParse(code, null, out _));
         Assert.Equal(Currency.Empty, (Currency)code);
-        Assert.Equal(Currency.Empty, JsonSerializer.Deserialize<Currency>($"\"{code}\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Currency>($"\"{code}\""));
     }
 
     [Theory]
@@ -117,7 +117,7 @@ public class CurrencyTests
         Assert.False(Currency.TryParse(code, null, out _));
         Assert.Throws<FormatException>(() => Currency.Parse(code, null));
         Assert.Equal(Currency.Empty, (Currency)code);
-        Assert.Equal(Currency.Empty, JsonSerializer.Deserialize<Currency>($"\"{code}\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Currency>($"\"{code}\""));
     }
 
     [Fact]

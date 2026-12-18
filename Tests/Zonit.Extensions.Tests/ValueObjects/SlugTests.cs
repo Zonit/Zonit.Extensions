@@ -203,29 +203,26 @@ public class SlugTests
     // ===== JSON =====
 
     [Fact]
-    public void Json_round_trip_and_lenient_read()
+    public void Json_round_trip_and_strict_read()
     {
         Assert.Equal("\"brent-crude\"", JsonSerializer.Serialize(new Slug("brent-crude")));
         Assert.Equal("\"\"", JsonSerializer.Serialize(Slug.Empty));
 
         Assert.Equal(new Slug("gold"), JsonSerializer.Deserialize<Slug>("\"gold\""));
         Assert.Equal(new Slug("gold"), JsonSerializer.Deserialize<Slug>("\"\\u0067old\""));
-        Assert.Equal(Slug.Empty, JsonSerializer.Deserialize<Slug>("\"Gold\""));   // not repaired
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Slug>("\"Gold\""));   // not repaired
         Assert.Equal(Slug.Empty, JsonSerializer.Deserialize<Slug>("\"\""));
         Assert.Equal(Slug.Empty, JsonSerializer.Deserialize<Slug>("null"));
-        Assert.Equal(Slug.Empty, JsonSerializer.Deserialize<Slug>("42"));
-        Assert.Equal(Slug.Empty, JsonSerializer.Deserialize<Slug>("\"" + new string('a', 5000) + "\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Slug>("42"));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Slug>("\"" + new string('a', 5000) + "\""));
     }
 
     private sealed record Observation(Slug Instrument, string Note);
 
     [Fact]
-    public void Json_lenient_read_inside_an_object_keeps_the_reader_in_step()
+    public void Json_invalid_token_inside_an_object_throws()
     {
-        var observation = JsonSerializer.Deserialize<Observation>("""{"Instrument":{"nested":[1,2]},"Note":"x"}""")!;
-
-        Assert.Equal(Slug.Empty, observation.Instrument);
-        Assert.Equal("x", observation.Note);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Observation>("""{"Instrument":{"nested":[1,2]},"Note":"x"}"""));
 
         var roundTripped = JsonSerializer.Deserialize<Observation>(JsonSerializer.Serialize(new Observation(new Slug("gold"), "y")))!;
         Assert.Equal(new Slug("gold"), roundTripped.Instrument);

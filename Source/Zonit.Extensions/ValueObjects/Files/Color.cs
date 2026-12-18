@@ -772,12 +772,16 @@ public sealed class ColorJsonConverter : JsonConverter<Color>
     /// <inheritdoc />
     public override Color Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType == JsonTokenType.String)
-        {
-            var value = reader.GetString();
-            return Color.TryParse(value, null, out var color) ? color : Color.Transparent;
-        }
-        return Color.Transparent;
+        if (reader.TokenType == JsonTokenType.Null)
+            return Color.Transparent;
+        if (reader.TokenType != JsonTokenType.String)
+            throw new JsonException($"Cannot read Color from a JSON {reader.TokenType}; expected a string.");
+
+        var value = reader.GetString();
+        if (string.IsNullOrWhiteSpace(value))
+            return Color.Transparent;
+
+        return Color.TryParse(value, null, out var color) ? color : throw new JsonException("Invalid Color.");
     }
 
     /// <inheritdoc />

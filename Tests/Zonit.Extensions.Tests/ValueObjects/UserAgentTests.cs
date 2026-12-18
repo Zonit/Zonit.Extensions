@@ -242,19 +242,16 @@ public class UserAgentTests
         Assert.Equal("Za????", JsonSerializer.Deserialize<UserAgent>("\"Za\\u017C\\u00F3\\u0142\\u0107\"").Value);
         Assert.Equal(UserAgent.Empty, JsonSerializer.Deserialize<UserAgent>("\"   \""));
         Assert.Equal(UserAgent.Empty, JsonSerializer.Deserialize<UserAgent>("null"));
-        Assert.Equal(UserAgent.Empty, JsonSerializer.Deserialize<UserAgent>("42"));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UserAgent>("42"));
         Assert.Equal(UserAgent.MaxLength, JsonSerializer.Deserialize<UserAgent>("\"" + new string('a', 5000) + "\"").Value.Length);
     }
 
     private sealed record Visit(UserAgent Agent, string Path);
 
     [Fact]
-    public void Json_lenient_read_inside_an_object_keeps_the_reader_in_step()
+    public void Json_invalid_token_inside_an_object_throws()
     {
-        var visit = JsonSerializer.Deserialize<Visit>("""{"Agent":{"nested":[1,2]},"Path":"/x"}""")!;
-
-        Assert.Equal(UserAgent.Empty, visit.Agent);
-        Assert.Equal("/x", visit.Path);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Visit>("""{"Agent":{"nested":[1,2]},"Path":"/x"}"""));
 
         var roundTripped = JsonSerializer.Deserialize<Visit>(JsonSerializer.Serialize(new Visit(new UserAgent(Chrome), "/y")))!;
         Assert.Equal(new UserAgent(Chrome), roundTripped.Agent);

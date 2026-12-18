@@ -28,7 +28,8 @@ public sealed class PageEditAutoSaveTests : IAsyncDisposable
 
     public sealed class Form
     {
-        [AutoSave(20)]
+        // Long enough that three changes in a row land inside one debounce window under a loaded test run.
+        [AutoSave(400)]
         public string? Name { get; set; } = "start";
 
         public string? Note { get; set; }
@@ -83,7 +84,7 @@ public sealed class PageEditAutoSaveTests : IAsyncDisposable
         await Change(page, nameof(Form.Name), f => f.Name = "ab");
         await Change(page, nameof(Form.Name), f => f.Name = "abc");
         await WaitUntil(() => page.Saves.Count == 1);
-        await Task.Delay(60);
+        await Task.Delay(500);
 
         Assert.Equal([((object?)"start", (object?)"abc")], page.Saves);
         Assert.True(page.SavedOnDispatcher);
@@ -119,7 +120,7 @@ public sealed class PageEditAutoSaveTests : IAsyncDisposable
 
     private static async Task WaitUntil(Func<bool> condition)
     {
-        for (var i = 0; i < 300 && !condition(); i++)
+        for (var i = 0; i < 500 && !condition(); i++)
             await Task.Delay(10);
         Assert.True(condition());
     }

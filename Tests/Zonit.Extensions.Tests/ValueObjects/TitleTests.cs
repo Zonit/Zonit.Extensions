@@ -24,7 +24,7 @@ public class TitleTests
         Assert.Throws<ArgumentException>(() => new Title(value));
         Assert.False(Title.TryCreate(value, out var title));
         Assert.Equal(Title.Empty, title);
-        Assert.Equal(Title.Empty, JsonSerializer.Deserialize<Title>(JsonSerializer.Serialize(value)));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Title>(JsonSerializer.Serialize(value)));
     }
 
     [Fact]

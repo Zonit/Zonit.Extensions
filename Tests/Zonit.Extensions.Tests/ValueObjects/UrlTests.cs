@@ -149,7 +149,7 @@ public class UrlTests
         Assert.Equal(Url.Empty, url);
         Assert.Throws<UriFormatException>(() => new Url(input));
         Assert.Throws<UriFormatException>(() => new Url(new Uri(input)));
-        Assert.Equal(Url.Empty, JsonSerializer.Deserialize<Url>("\"" + input + "\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Url>("\"" + input + "\""));
     }
 
     [Fact]

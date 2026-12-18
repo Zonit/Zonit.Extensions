@@ -57,15 +57,22 @@ public class ValueObjectJsonConverterTests
     }
 
     [Theory]
-    [InlineData(typeof(Title), "\"!\"", true)]
-    [InlineData(typeof(Currency), "\"XYZ\"", false)]
-    [InlineData(typeof(Culture), "\"not a culture\"", false)]
-    public void Rejected_text_reads_as_Empty(Type type, string json, bool accepted)
-    {
-        var value = Read(type, json);
+    [InlineData(typeof(Currency), "\"XYZ\"")]
+    [InlineData(typeof(Culture), "\"not a culture\"")]
+    [InlineData(typeof(Title), "\"" + "0123456789012345678901234567890123456789012345678901234567890" + "\"")]
+    public void Rejected_text_throws_JsonException(Type type, string json)
+        => Assert.Throws<JsonException>(() => Read(type, json));
 
-        Assert.Equal(accepted, !Equals(value, Activator.CreateInstance(type)));
-    }
+    [Theory]
+    [InlineData(typeof(Title), "\"\"")]
+    [InlineData(typeof(Title), "\"   \"")]
+    [InlineData(typeof(Culture), "null")]
+    public void Blank_text_and_null_read_as_Empty(Type type, string json)
+        => Assert.Equal(Activator.CreateInstance(type), Read(type, json));
+
+    [Fact]
+    public void Accepted_text_reads_as_the_value()
+        => Assert.Equal(new Title("!"), Read(typeof(Title), "\"!\""));
 
     [Fact]
     public void A_string_longer_than_the_stack_buffer_is_read_whole()

@@ -352,7 +352,7 @@ public class IpAddressTests
     // ===== JSON =====
 
     [Fact]
-    public void Json_round_trip_and_lenient_read()
+    public void Json_round_trip_and_strict_read()
     {
         Assert.Equal("\"10.0.0.1\"", JsonSerializer.Serialize(new IpAddress("10.0.0.1")));
         Assert.Equal("\"2001:db8::1\"", JsonSerializer.Serialize(new IpAddress("2001:DB8::1")));
@@ -360,21 +360,18 @@ public class IpAddressTests
 
         Assert.Equal("2001:db8::1", JsonSerializer.Deserialize<IpAddress>("\"2001:DB8::1\"").Value);
         Assert.Equal("10.0.0.1", JsonSerializer.Deserialize<IpAddress>("\"\\u0031\\u0030.0.0.1\"").Value);
-        Assert.Equal(IpAddress.Empty, JsonSerializer.Deserialize<IpAddress>("\"not an ip\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<IpAddress>("\"not an ip\""));
         Assert.Equal(IpAddress.Empty, JsonSerializer.Deserialize<IpAddress>("null"));
-        Assert.Equal(IpAddress.Empty, JsonSerializer.Deserialize<IpAddress>("42"));
-        Assert.Equal(IpAddress.Empty, JsonSerializer.Deserialize<IpAddress>("\"" + new string('1', 5000) + "\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<IpAddress>("42"));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<IpAddress>("\"" + new string('1', 5000) + "\""));
     }
 
     private sealed record Session(IpAddress Ip, string Agent);
 
     [Fact]
-    public void Json_lenient_read_inside_an_object_keeps_the_reader_in_step()
+    public void Json_invalid_token_inside_an_object_throws()
     {
-        var session = JsonSerializer.Deserialize<Session>("""{"Ip":{"nested":[1,2]},"Agent":"x"}""")!;
-
-        Assert.Equal(IpAddress.Empty, session.Ip);
-        Assert.Equal("x", session.Agent);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Session>("""{"Ip":{"nested":[1,2]},"Agent":"x"}"""));
 
         var roundTripped = JsonSerializer.Deserialize<Session>(JsonSerializer.Serialize(new Session(new IpAddress("::1"), "y")))!;
         Assert.Equal(new IpAddress("::1"), roundTripped.Ip);
