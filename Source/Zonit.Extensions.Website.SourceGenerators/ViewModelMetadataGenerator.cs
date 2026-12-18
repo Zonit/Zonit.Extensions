@@ -586,7 +586,7 @@ public sealed class ViewModelMetadataGenerator : IIncrementalGenerator
         {
             var member = Escape(p.Name);
             sb.Append("                [\"").Append(p.Name).Append("\"] = new(");
-            sb.Append("\"").Append(p.Name).Append("\", ");
+            sb.Append('"').Append(p.Name).Append("\", ");
             sb.Append("typeof(").Append(p.TypeFullName).Append("), ");
             sb.Append("static vm => (object?)vm.").Append(member).Append(", ");
             sb.Append("static (vm, v) => vm.").Append(member).Append(" = (").Append(p.TypeFullName).Append(")v!");
