@@ -65,4 +65,24 @@ public class TitleTests
         Assert.False(Description.TryCreate(eightyOne, out _));
         Assert.Throws<ArgumentException>(() => new Description(eightyOne));
     }
+
+    [Fact]
+    public void CreateTruncated_cuts_on_a_grapheme_boundary()
+    {
+        var text = new string('a', Title.MaxLength - 1) + "\U0001F600tail"; // the emoji would straddle the limit
+
+        var title = Title.CreateTruncated(text);
+
+        Assert.Equal(new string('a', Title.MaxLength - 1), title.Value);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public void CreateTruncated_of_blank_is_empty(string? text)
+        => Assert.Equal(Title.Empty, Title.CreateTruncated(text));
+
+    [Fact]
+    public void CreateTruncated_keeps_a_valid_title()
+        => Assert.Equal("Acme  Inc".Replace("  ", " "), Title.CreateTruncated("  Acme   Inc ").Value);
 }

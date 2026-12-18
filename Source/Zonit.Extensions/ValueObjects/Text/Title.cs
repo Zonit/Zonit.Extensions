@@ -222,6 +222,42 @@ public readonly struct Title : IEquatable<Title>, IComparable<Title>, IParsable<
     }
 
     /// <summary>
+    /// A title for display that never fails: blank text is <see cref="Empty"/>, and text over
+    /// <see cref="MaxLength"/> is cut at the last grapheme boundary that fits, so an emoji or a letter
+    /// with its combining mark is never split.
+    /// </summary>
+    /// <remarks>
+    /// For labels built from data someone else controls — an organization name in a switcher — where a
+    /// shortened label still identifies the thing and an exception would cost the page. Not for input
+    /// that should be rejected: use the constructor or <see cref="TryCreate(string?, out Title)"/>.
+    /// </remarks>
+    public static Title CreateTruncated(string? value)
+    {
+        if (TryCreate(value, out var title))
+            return title;
+
+        if (string.IsNullOrWhiteSpace(value))
+            return Empty;
+
+        // Normalize first so the budget is spent on characters that survive normalization.
+        var normalized = Normalize(value);
+        if (normalized.Length > MaxLength)
+        {
+            var end = 0;
+            while (end < normalized.Length)
+            {
+                var next = end + StringInfo.GetNextTextElementLength(normalized, end);
+                if (next > MaxLength)
+                    break;
+                end = next;
+            }
+            normalized = normalized[..end];
+        }
+
+        return TryCreate(normalized, out title) ? title : Empty;
+    }
+
+    /// <summary>
     /// Tries to create a title from the specified value without throwing exceptions.
     /// </summary>
     /// <param name="value">Title text.</param>

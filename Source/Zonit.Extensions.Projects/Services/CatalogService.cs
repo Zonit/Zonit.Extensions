@@ -1,6 +1,4 @@
 using System.Collections.Immutable;
-using System.Globalization;
-using Zonit.Extensions.Text;
 
 namespace Zonit.Extensions.Projects.Services;
 
@@ -50,7 +48,7 @@ internal sealed class CatalogService : ICatalogProvider, IDisposable
         // a property that Razor evaluates while rendering.
         _project = current is null || current.Id == Guid.Empty
             ? Project.Empty
-            : new Project(current.Id, ToTitle(current.Name));
+            : new Project(current.Id, Title.CreateTruncated(current.Name));
 
         var src = _manager.Projects;
         if (src is null || src.Count == 0)
@@ -66,57 +64,10 @@ internal sealed class CatalogService : ICatalogProvider, IDisposable
             if (p is null || p.Id == Guid.Empty)
                 continue;
 
-            builder.Add(new Project(p.Id, ToTitle(p.Name)));
+            builder.Add(new Project(p.Id, Title.CreateTruncated(p.Name)));
         }
 
         _visible = builder.DrainToImmutable();
-    }
-
-    /// <summary>
-    /// Non-throwing <see cref="string"/> → <see cref="Title"/> projection for consumer-supplied names.
-    /// </summary>
-    /// <remarks>
-    /// Blank collapses to <see cref="Title.Empty"/>. Over-long text is cut at the last grapheme boundary
-    /// within the <see cref="Title.MaxLength"/> UTF-16 code units <see cref="Title"/> itself enforces,
-    /// because that cap is a <i>display</i>
-    /// constraint: a shortened label still identifies the project in a switcher, an empty one does
-    /// not, and neither may cost the user their page.
-    /// </remarks>
-    private static Title ToTitle(string? name)
-    {
-        if (Title.TryCreate(name, out var title))
-            return title;
-
-        if (string.IsNullOrWhiteSpace(name))
-            return Title.Empty;
-
-        // Normalize first so the budget is spent on characters that survive Title's own
-        // normalization, rather than on whitespace it is about to collapse.
-        var normalized = name.Trim().NormalizeWhitespace();
-        if (normalized.Length > Title.MaxLength)
-            normalized = normalized[..GraphemePrefixLength(normalized, Title.MaxLength)];
-
-        return Title.TryCreate(normalized, out title) ? title : Title.Empty;
-    }
-
-    /// <summary>
-    /// Length of the longest prefix of <paramref name="text"/> that fits <paramref name="maxLength"/>
-    /// UTF-16 code units (Title's unit) and ends on a grapheme boundary, so an emoji or a letter with
-    /// its combining mark is never cut in half.
-    /// </summary>
-    private static int GraphemePrefixLength(string text, int maxLength)
-    {
-        var end = 0;
-        while (end < text.Length)
-        {
-            var next = end + StringInfo.GetNextTextElementLength(text, end);
-            if (next > maxLength)
-                break;
-
-            end = next;
-        }
-
-        return end;
     }
 
     private void HandleStateChanged()
