@@ -5,7 +5,7 @@ globs: "**/*.razor"
 
 # Cultures — translations, active culture and time zone
 
-`Zonit.Extensions.Cultures` (10.0.0-preview.10) owns three things: a **process-wide translation
+`Zonit.Extensions.Cultures` owns three things: a **process-wide translation
 registry**, **per-scope culture / time-zone state**, and the **render-side facade** that turns a key
 into text. It has no ASP.NET dependency — the middleware, the prerender bridge and the `T()` helpers
 all live in `Zonit.Extensions.Website`.
@@ -21,7 +21,7 @@ all live in `Zonit.Extensions.Website`.
 | `SetCulture` and number formats | `ICultureManager.SetCulture` moves the scope's culture only. It does **not** touch `CultureInfo.CurrentCulture`, which is what `string.Format` inside `Translate(content, args)` uses. In a Website host the middleware sets both; in a Blazor circuit or a worker, a language switcher changes words but not `{0:N2}`. |
 | `AddRange` | Signature is `AddRange(List<Variable>)` — the concrete `List<T>`. An array or `IEnumerable<Variable>` does not compile. |
 | `Culture` / `Translation` are structs | `!= null` compiles and is always true. Test `HasValue` (Culture) or `IsEmpty` (Translation). |
-| The time-zone type is `Zone` | Renamed from `TimeZone` in 10.0.0-preview.10 — the old name was ambiguous with `System.TimeZone`. The **members** kept their names: `ICultureState.TimeZone`, `SetTimeZone(...)`, `CultureOption.DefaultTimeZone`. |
+| The time-zone type is `Zone` | Not `TimeZone`, which is ambiguous with `System.TimeZone`. The **members** say TimeZone: `ICultureState.TimeZone`, `SetTimeZone(...)`, `CultureOption.DefaultTimeZone`. |
 
 ## Registration
 
@@ -285,8 +285,7 @@ HTML outside a `PageBase`, use `translation.ToMarkup()` (extension in `Zonit.Ext
 2. Look `content` up in `TranslationRepository` (ordinal, O(1)), then scan that key's renditions for
    the **scope's current culture** (`OrdinalIgnoreCase`).
 3. Miss, and the current culture is not the configured default → retry against
-   `CultureOption.DefaultCulture`. *(This honours your configured default; earlier previews hardcoded
-   `en-US` here, which silently disabled the fallback for non-English apps.)*
+   `CultureOption.DefaultCulture`.
 4. Still a miss → record it (if tracking is on) and return `content` verbatim.
 5. If `args` is non-empty, the result goes through
    `string.Format(CultureInfo.CurrentCulture, …)`. A malformed format string is swallowed —
@@ -318,9 +317,8 @@ manager.SetTimeZone(Zone.Empty);             // back to CultureOption.DefaultTim
 ```
 
 The type is `Zonit.Extensions.Zone`; the **member** is still called `SetTimeZone`, and the read side is
-still `ICultureState.TimeZone`. Only the type was renamed (it was `TimeZone` up to preview.9, which
-could not be written unqualified because `System.TimeZone` still exists in .NET 11). No alias is needed
-now — `Zone` is unambiguous in a plain `using Zonit.Extensions;` file and in `_Imports.razor`.
+still `ICultureState.TimeZone`. `Zone` is unambiguous in a plain `using Zonit.Extensions;` file and in
+`_Imports.razor`.
 
 - Neither setter throws. `SetCulture` with a tag outside `SupportedCultures` — or with
   `Culture.Empty` — **silently** falls back to `DefaultCulture`. If you need to know whether the
