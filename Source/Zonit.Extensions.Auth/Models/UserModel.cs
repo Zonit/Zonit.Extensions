@@ -7,7 +7,18 @@ public class UserModel
     public string DisplayRole { get; set; } = "User";
     public string? Avatar { get; set; }
 
-    public string? FullName => $"{FirstName} {LastName}";
+    /// <summary>
+    /// <see cref="FirstName"/> and <see cref="LastName"/> joined by a space, either one alone, or
+    /// <see langword="null"/> when both are blank — never <c>" "</c>.
+    /// </summary>
+    public string? FullName => (string.IsNullOrWhiteSpace(FirstName), string.IsNullOrWhiteSpace(LastName)) switch
+    {
+        (false, false) => $"{FirstName!.Trim()} {LastName!.Trim()}",
+        (false, true) => FirstName!.Trim(),
+        (true, false) => LastName!.Trim(),
+        _ => null,
+    };
+
     public string? FirstName { get; set; }
     public string? LastName { get; set; }
 
@@ -15,9 +26,4 @@ public class UserModel
     public List<string> Roles { get; set; } = [];
 
     public List<CredentialModel> Credentials { get; set; } = [];
-
-    // Culture
-    // Data stworzenia
-    // Informacje
-    // Status
 }
