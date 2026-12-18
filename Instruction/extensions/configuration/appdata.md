@@ -17,24 +17,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddAppData();
 ```
 
-There is a second overload on `IServiceCollection`, for callers that never see the builder:
-
-```csharp
-builder.Services.AddAppData();
-```
-
-It reaches the same place: the host registers its `ConfigurationManager` as the `IConfiguration`
-service and that type implements `IConfigurationBuilder` as well, so adding a source to the resolved
-instance is immediately visible through `builder.Configuration` — it is the same object. This is how
-`services.AddWebsite()` loads settings without ever touching the builder.
-
-**Call it before `Build()`** either way. Kestrel and the logging providers read configuration while
+**Call it before `Build()`.** Kestrel and the logging providers read configuration while
 the host is being built, so the first line after `CreateBuilder(args)` is the right place; reaching
 the configuration manager is not the same as beating its readers. A missing settings directory is a
 valid state: the host runs on whatever other sources it has.
 
-`AddAppData()` is idempotent across **both** overloads — they share one marker service, so a repeat
-call keeps the first call's options and adds nothing twice.
+`AddAppData()` is idempotent: a repeat call keeps the first call's options and adds nothing twice.
 
 ## With Zonit.Extensions.Website
 

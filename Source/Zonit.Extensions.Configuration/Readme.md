@@ -21,16 +21,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddAppData();   // first line — Kestrel and logging read configuration during Build()
 ```
 
-There is a second overload on `IServiceCollection`, for callers that never see the host builder:
-
-```csharp
-builder.Services.AddAppData();
-```
-
-It works because the host registers its `ConfigurationManager` as the `IConfiguration` service and
-that type implements `IConfigurationBuilder` too, so the source list is reachable from the
-collection alone. Both overloads share one idempotency marker, and both must run before `Build()` —
-reaching the manager is not the same as beating Kestrel and the logging providers to it.
+Repeat calls are ignored; the first call's options apply.
 
 **Using Zonit.Extensions.Website?** Install this package too and put `builder.AddAppData()` **above**
 `AddWebsite`. `AddWebsite` deliberately does not call it: `o.AddArea<T>()` runs each area's

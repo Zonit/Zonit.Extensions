@@ -36,6 +36,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Source\Zonit.Extensions\Zonit.Extensions.csproj" />
     <ProjectReference Include="..\..\Source\Zonit.Extensions.Website\Zonit.Extensions.Website.csproj" />
+    <ProjectReference Include="..\..\Source\Zonit.Extensions.Configuration\Zonit.Extensions.Configuration.csproj" />
   </ItemGroup>
 
   <ItemGroup>

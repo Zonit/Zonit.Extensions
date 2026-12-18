@@ -48,13 +48,8 @@ public static class AppDataConfigurationExtensions
     /// <summary>Reserved suffix: loaded last within its directory, expected to be gitignored.</summary>
     private const string LocalSuffix = ".local.json";
 
-    /// <summary>
-    /// Idempotency marker, kept in the service collection rather than in
-    /// <see cref="IHostApplicationBuilder.Properties"/> so that both entry points share it — a
-    /// host may call <c>builder.AddAppData(…)</c> to override options and then
-    /// <c>services.AddWebsite()</c>, and the second call has to see the first.
-    /// </summary>
-    private sealed class AppDataMarker;
+    /// <summary>Idempotency key in <see cref="IHostApplicationBuilder.Properties"/>.</summary>
+    private static readonly object AppliedKey = new();
 
     /// <summary>
     /// Adds every JSON file under the settings directory to <paramref name="builder"/>'s
@@ -90,11 +85,10 @@ public static class AppDataConfigurationExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        // Guard before any work: AddWebsite() also calls this, and a host that calls it directly
-        // must not get every file inserted twice. Duplicate sources resolve to the same values,
-        // but they double the file watchers and turn the source list into noise for anyone
-        // debugging why a key has the value it has.
-        if (!TryMarkApplied(builder.Services))
+        // Guard before any work: a second call must not insert every file twice. Duplicate sources
+        // resolve to the same values, but they double the file watchers and turn the source list
+        // into noise for anyone debugging why a key has the value it has.
+        if (!builder.Properties.TryAdd(AppliedKey, true))
             return builder;
 
         var options = new AppDataOptions();
@@ -102,114 +96,6 @@ public static class AppDataConfigurationExtensions
 
         Apply(builder.Configuration, builder.Environment, options);
         return builder;
-    }
-
-    /// <summary>
-    /// Adds the settings files from a service collection, for callers that never see the host
-    /// builder — <c>services.AddWebsite()</c> being the one that matters.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>How a service collection reaches configuration.</b> The host registers its
-    /// <c>ConfigurationManager</c> as the <see cref="IConfiguration"/> service and registers
-    /// <see cref="IHostEnvironment"/> as a plain instance, and <c>ConfigurationManager</c>
-    /// implements <see cref="IConfigurationBuilder"/> as well as <see cref="IConfiguration"/>. So
-    /// both halves of what this needs are already in the collection, and adding a source to the
-    /// resolved instance is immediately visible through <c>builder.Configuration</c> — the object
-    /// is the same one.</para>
-    ///
-    /// <para><b>Still call it before <c>Build()</c>.</b> Reaching the manager is not the same as
-    /// beating the readers: Kestrel and the logging providers read configuration during host
-    /// construction, so a source added afterwards is simply late.</para>
-    ///
-    /// <para>The two service descriptors are the one assumption here. If a host registers them
-    /// differently this throws with instructions rather than silently loading nothing — a missing
-    /// settings file is not a failure mode anyone would notice until production behaves oddly.</para>
-    /// </remarks>
-    /// <exception cref="InvalidOperationException">
-    /// The host's configuration or environment could not be reached from the service collection.
-    /// </exception>
-    public static IServiceCollection AddAppData(
-        this IServiceCollection services,
-        Action<AppDataOptions>? configure = null)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-
-        if (!TryMarkApplied(services))
-            return services;
-
-        var environment = ResolveRegistered<IHostEnvironment>(services)
-            ?? throw new InvalidOperationException(
-                "AddAppData could not resolve IHostEnvironment from the service collection. Call " +
-                "builder.AddAppData(…) on the host builder instead, or turn the loader off where " +
-                "this was invoked from.");
-
-        if (ResolveRegistered<IConfiguration>(services) is not IConfigurationBuilder configuration)
-        {
-            throw new InvalidOperationException(
-                "AddAppData reached the host's IConfiguration but it is not an IConfigurationBuilder, " +
-                "so no source can be added to it. Call builder.AddAppData(…) on the host builder " +
-                "instead, or turn the loader off where this was invoked from.");
-        }
-
-        var options = new AppDataOptions();
-        configure?.Invoke(options);
-
-        Apply(configuration, environment, options);
-        return services;
-    }
-
-    /// <summary>
-    /// Adds a marker service on first call and reports whether the caller should proceed.
-    /// </summary>
-    private static bool TryMarkApplied(IServiceCollection services)
-    {
-        foreach (var descriptor in services)
-        {
-            if (descriptor.ServiceType == typeof(AppDataMarker))
-                return false;
-        }
-
-        services.Add(ServiceDescriptor.Singleton(new AppDataMarker()));
-        return true;
-    }
-
-    /// <summary>
-    /// Pulls an already-constructed service out of the collection without building a provider.
-    /// </summary>
-    /// <remarks>
-    /// Hosts register these two either as an instance or through a factory that ignores its
-    /// <see cref="IServiceProvider"/> and closes over the object the builder already holds.
-    /// Instance first; the factory is invoked with a null provider only as a fallback, and a
-    /// factory that does touch the provider fails with <see cref="NullReferenceException"/>,
-    /// which is caught here so the caller gets the explicit message above instead.
-    /// </remarks>
-    private static T? ResolveRegistered<T>(IServiceCollection services) where T : class
-    {
-        for (var i = services.Count - 1; i >= 0; i--)
-        {
-            var descriptor = services[i];
-
-            if (descriptor.ServiceType != typeof(T))
-                continue;
-
-            if (descriptor.ImplementationInstance is T instance)
-                return instance;
-
-            if (descriptor.ImplementationFactory is { } factory)
-            {
-                try
-                {
-                    if (factory(null!) is T produced)
-                        return produced;
-                }
-                catch (NullReferenceException)
-                {
-                    // Factory needs a real provider — nothing to salvage, keep looking.
-                }
-            }
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -225,7 +111,7 @@ public static class AppDataConfigurationExtensions
         var root = Path.GetFullPath(Path.Combine(contentRoot, options.SettingsPath));
         var relativeRoot = Path.GetRelativePath(contentRoot, root);
 
-        if (relativeRoot.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relativeRoot))
+        if (IsAboveRoot(relativeRoot) || Path.IsPathRooted(relativeRoot))
         {
             throw new ArgumentException(
                 $"SettingsPath '{options.SettingsPath}' resolves to '{root}', which is outside the " +
@@ -341,4 +227,12 @@ public static class AppDataConfigurationExtensions
             // pipeline there is no logger to report it to anyway.
         }
     }
+
+    /// <summary>
+    /// ".." or "../x" leaves the content root; a folder named "..settings" inside it does not.
+    /// </summary>
+    private static bool IsAboveRoot(string relativePath)
+        => relativePath == ".."
+           || relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+           || relativePath.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
 }
