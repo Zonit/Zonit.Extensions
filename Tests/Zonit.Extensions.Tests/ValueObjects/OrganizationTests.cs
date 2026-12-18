@@ -41,11 +41,13 @@ public class OrganizationTests
         => Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Organization>(json));
 
     [Fact]
-    public void Json_name_over_Title_MaxLength_throws_JsonException()
+    public void Json_name_read_from_storage_round_trips_past_Title_MaxLength()
     {
-        var json = $$"""{"id":"{{Id}}","name":"{{new string('x', Title.MaxLength + 1)}}"}""";
+        var longName = new string('x', Title.MaxLength + 10);
+        var value = new Organization(Id, Title.FromStorage(longName));
 
-        var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Organization>(json));
-        Assert.IsType<ArgumentException>(error.InnerException, exactMatch: false);
+        var read = JsonSerializer.Deserialize<Organization>(JsonSerializer.Serialize(value));
+
+        Assert.Equal(longName, read.Name.Value);
     }
 }

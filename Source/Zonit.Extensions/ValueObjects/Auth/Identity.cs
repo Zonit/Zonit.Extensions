@@ -264,7 +264,7 @@ public sealed class IdentityJsonConverter : JsonConverter<Identity>
                 if (id == Guid.Empty) return Identity.Empty;
                 return new Identity(
                     id,
-                    SnapshotJsonReader.CreateName(name, nameof(Identity)),
+                    SnapshotJsonReader.CreateName(name),
                     roles,
                     permissions);
             }

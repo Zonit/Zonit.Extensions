@@ -36,19 +36,13 @@ internal static class SnapshotJsonReader
             _ => throw new JsonException($"Invalid {typeName} {property}: expected a string, got a JSON {reader.TokenType}."),
         };
 
-    /// <summary>The <c>name</c> snapshot: blank is no name, otherwise a valid <see cref="Title"/>.</summary>
-    public static Title CreateName(string? name, string typeName)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-            return Title.Empty;
-
-        try
-        {
-            return new Title(name);
-        }
-        catch (ArgumentException ex)
-        {
-            throw new JsonException($"Invalid {typeName} name: {ex.Message}", ex);
-        }
-    }
+    /// <summary>
+    /// The <c>name</c> snapshot: blank is no name, otherwise the text as <see cref="Title.FromStorage"/> reads it.
+    /// </summary>
+    /// <remarks>
+    /// The snapshot is a copy of a stored name, written by the server (cookie state, prerender state, caches).
+    /// A name read from a row with <see cref="Title.FromStorage"/> can be longer than <see cref="Title.MaxLength"/>,
+    /// and it must read back as it was written rather than fail the whole identity.
+    /// </remarks>
+    public static Title CreateName(string? name) => Title.FromStorage(name);
 }

@@ -137,7 +137,7 @@ public sealed class ProjectJsonConverter : JsonConverter<Project>
                 if (id == Guid.Empty) return Project.Empty;
                 return new Project(
                     id,
-                    SnapshotJsonReader.CreateName(name, nameof(Project)),
+                    SnapshotJsonReader.CreateName(name),
                     UrlSlug.TryCreate(slug, out var s) ? s : UrlSlug.Empty);
             }
 

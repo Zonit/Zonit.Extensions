@@ -138,7 +138,7 @@ public sealed class OrganizationJsonConverter : JsonConverter<Organization>
                 if (id == Guid.Empty) return Organization.Empty;
                 return new Organization(
                     id,
-                    SnapshotJsonReader.CreateName(name, nameof(Organization)),
+                    SnapshotJsonReader.CreateName(name),
                     UrlSlug.TryCreate(slug, out var s) ? s : UrlSlug.Empty);
             }
 
