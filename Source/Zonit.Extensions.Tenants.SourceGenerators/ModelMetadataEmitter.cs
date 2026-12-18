@@ -57,30 +57,48 @@ internal static class ModelMetadataEmitter
 
             var properties = new List<string>();
             var enums = new SortedSet<string>(System.StringComparer.Ordinal);
+            var seen = new HashSet<string>(System.StringComparer.Ordinal);
 
-            foreach (var member in model.GetMembers())
+            // The model and its base classes, most derived first: an inherited property is stored
+            // like any other, and skipping it lost the stored value silently. An override or a `new`
+            // member hides the base one of the same name.
+            for (var type = model; type is not null && type.SpecialType != SpecialType.System_Object; type = type.BaseType)
             {
-                if (member is not IPropertySymbol property) continue;
-                if (property.IsStatic || property.IsIndexer) continue;
-                if (property.DeclaredAccessibility != Accessibility.Public) continue;
+                foreach (var member in type.GetMembers())
+                {
+                    if (member is not IPropertySymbol property) continue;
+                    if (property.IsStatic || property.IsIndexer) continue;
+                    if (property.DeclaredAccessibility != Accessibility.Public) continue;
+                    if (!seen.Add(property.Name)) continue;
 
-                // Read-only properties are not an obstacle — System.Text.Json simply never writes
-                // them back — but a property with no accessible setter cannot carry an override,
-                // and silently ignoring one would be indistinguishable from a typo. Skip the
-                // model so the author gets ZONITTS0003 instead.
-                if (property.GetMethod is null || property.GetMethod.DeclaredAccessibility != Accessibility.Public)
-                    return null;
-                if (property.SetMethod is null || property.SetMethod.DeclaredAccessibility != Accessibility.Public)
-                    return null;
+                    var json = JsonAttributes.Of(property);
+                    if (json.IgnoreAlways) continue;
 
-                if (!IsSupported(property.Type, enums))
-                    return null;
+                    // Read-only properties are not an obstacle — System.Text.Json simply never writes
+                    // them back — but a property with no accessible setter cannot carry an override,
+                    // and silently ignoring one would be indistinguishable from a typo. Skip the
+                    // model so the author gets ZONITTS0003 instead.
+                    if (property.GetMethod is null || property.GetMethod.DeclaredAccessibility != Accessibility.Public)
+                        return null;
+                    if (property.SetMethod is null || property.SetMethod.DeclaredAccessibility != Accessibility.Public)
+                        return null;
 
-                // FullyQualifiedFormat rather than a hand-prefixed "global::": it renders special
-                // types as their keyword (`string`, not `global::System.String`, which is a
-                // syntax error) and everything else with the global alias already attached.
-                var propertyType = property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                properties.Add($"{property.Name}|{propertyType}");
+                    if (!IsSupported(property.Type, enums))
+                        return null;
+
+                    // FullyQualifiedFormat rather than a hand-prefixed "global::": it renders special
+                    // types as their keyword (`string`, not `global::System.String`, which is a
+                    // syntax error) and everything else with the global alias already attached.
+                    var propertyType = property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    var declaringType = property.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    properties.Add(string.Join("|",
+                        property.Name,
+                        propertyType,
+                        property.SetMethod.IsInitOnly ? "init" : "set",
+                        json.Name ?? string.Empty,
+                        json.Condition ?? string.Empty,
+                        declaringType));
+                }
             }
 
             return properties.Count == 0
@@ -156,7 +174,7 @@ internal static class ModelMetadataEmitter
         sb.AppendLine();
         sb.AppendLine("/// <summary>");
         sb.AppendLine("/// Source-generated System.Text.Json metadata for the tenant setting models declared in");
-        sb.AppendLine("/// this assembly. Registered automatically — see <c>TenantSettingsExtensions.AddJsonContexts</c>.");
+        sb.AppendLine("/// this assembly. Registered automatically by a module initializer.");
         sb.AppendLine("/// </summary>");
         sb.AppendLine("/// <remarks>");
         sb.AppendLine("/// Built on <c>JsonMetadataServices</c>, the same public API the System.Text.Json generator");
@@ -208,7 +226,7 @@ internal static class ModelMetadataEmitter
     /// for it is registered.</para>
     ///
     /// <para>Hand-written <c>JsonSerializerContext</c>s covering setting models are registered the
-    /// same way, which is what makes <c>AddJsonContexts()</c> optional rather than required.</para>
+    /// same way, so nothing has to be registered by hand.</para>
     /// </remarks>
     private static void EmitModuleInitializer(StringBuilder sb, bool hasGenerated, IReadOnlyList<string> contexts)
     {
@@ -257,6 +275,10 @@ internal static class ModelMetadataEmitter
             var parts = line.Split('|');
             var name = parts[0];
             var propertyType = parts[1];
+            var initOnly = parts[2] == "init";
+            var jsonName = parts[3];
+            var condition = parts[4];
+            var member = Identifier(name);
 
             sb.AppendLine($"                    global::System.Text.Json.Serialization.Metadata.JsonMetadataServices.CreatePropertyInfo<{propertyType}>(");
             sb.AppendLine($"                        options, new global::System.Text.Json.Serialization.Metadata.JsonPropertyInfoValues<{propertyType}>");
@@ -265,13 +287,93 @@ internal static class ModelMetadataEmitter
             sb.AppendLine("                            IsPublic = true,");
             sb.AppendLine($"                            DeclaringType = typeof({type}),");
             sb.AppendLine($"                            PropertyName = \"{name}\",");
-            sb.AppendLine($"                            Getter = static obj => (({type})obj).{name},");
-            sb.AppendLine($"                            Setter = static (obj, value) => (({type})obj).{name} = value!,");
+            if (jsonName.Length > 0)
+                sb.AppendLine($"                            JsonPropertyName = {Literal(jsonName)},");
+            if (condition.Length > 0)
+                sb.AppendLine($"                            IgnoreCondition = global::System.Text.Json.Serialization.JsonIgnoreCondition.{condition},");
+            sb.AppendLine($"                            Getter = static obj => (({type})obj).{member},");
+            // An init accessor cannot be called from a lambda (CS8852); UnsafeAccessor reaches it
+            // without reflection, so it stays trim- and AOT-safe.
+            sb.AppendLine(initOnly
+                ? $"                            Setter = static (obj, value) => {InitAccessorName(model.ModelFullName, name)}(({type})obj, value!),"
+                : $"                            Setter = static (obj, value) => (({type})obj).{member} = value!,");
             sb.AppendLine("                        }),");
         }
 
         sb.AppendLine("                ],");
         sb.AppendLine("            });");
+
+        foreach (var line in model.Properties())
+        {
+            var parts = line.Split('|');
+            if (parts[2] != "init") continue;
+
+            sb.AppendLine();
+            sb.AppendLine($"    [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = \"set_{parts[0]}\")]");
+            sb.AppendLine($"    private static extern void {InitAccessorName(model.ModelFullName, parts[0])}({parts[5]} obj, {parts[1]} value);");
+        }
+    }
+
+    private static string InitAccessorName(string modelFullName, string property)
+        => "Init_" + modelFullName.Replace('.', '_').Replace('+', '_') + "_" + property;
+
+    /// <summary><c>@class</c> for a property named after a keyword.</summary>
+    private static string Identifier(string name)
+        => Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(name) != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None
+            ? "@" + name
+            : name;
+
+    private static string Literal(string value)
+        => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, quote: true);
+
+    /// <summary>The System.Text.Json attributes on a property that change its JSON contract.</summary>
+    private readonly struct JsonAttributes
+    {
+        public string? Name { get; private init; }
+
+        /// <summary>A <c>JsonIgnoreCondition</c> member name other than Always/Never, or null.</summary>
+        public string? Condition { get; private init; }
+
+        public bool IgnoreAlways { get; private init; }
+
+        public static JsonAttributes Of(IPropertySymbol property)
+        {
+            string? name = null;
+            string? condition = null;
+            var ignoreAlways = false;
+
+            foreach (var attribute in property.GetAttributes())
+            {
+                switch (attribute.AttributeClass?.ToDisplayString())
+                {
+                    case "System.Text.Json.Serialization.JsonPropertyNameAttribute"
+                        when attribute.ConstructorArguments.Length == 1 && attribute.ConstructorArguments[0].Value is string jsonName:
+                        name = jsonName;
+                        break;
+
+                    case "System.Text.Json.Serialization.JsonIgnoreAttribute":
+                        // Condition defaults to Always (1); Never is 0.
+                        var value = 1;
+                        foreach (var argument in attribute.NamedArguments)
+                        {
+                            if (argument.Key == "Condition" && argument.Value.Value is int set)
+                                value = set;
+                        }
+
+                        switch (value)
+                        {
+                            case 1: ignoreAlways = true; break;
+                            case 2: condition = "WhenWritingDefault"; break;
+                            case 3: condition = "WhenWritingNull"; break;
+                            case 4: condition = "WhenWriting"; break;
+                            case 5: condition = "WhenReading"; break;
+                        }
+                        break;
+                }
+            }
+
+            return new JsonAttributes { Name = name, Condition = condition, IgnoreAlways = ignoreAlways };
+        }
     }
 
     /// <summary>A collision-free method name for a model's factory.</summary>

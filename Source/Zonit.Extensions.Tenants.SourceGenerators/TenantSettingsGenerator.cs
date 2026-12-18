@@ -104,11 +104,11 @@ public sealed class TenantSettingsGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor UncoveredSettingModel = new(
         id: "ZONITTS0003",
         title: "Tenant setting model has no source-generated JSON metadata",
-        messageFormat: "Tenant setting model '{0}' (used by '{1}') has a shape this generator does not describe, so it hydrates reflectively and will throw under Native AOT or trimming. Add [JsonSerializable(typeof({0}))] to a JsonSerializerContext, which AddJsonContexts() then registers for you.",
+        messageFormat: "Tenant setting model '{0}' (used by '{1}') has a shape this generator does not describe, so it hydrates reflectively and will throw under Native AOT or trimming. Add [JsonSerializable(typeof({0}))] to a JsonSerializerContext in this assembly; it is registered automatically.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Metadata is generated for flat models — properties that are scalars, enums, or nullables of either, with public getters and setters. A nested object, a collection, a dictionary or a get-only property falls outside that, and describing a model only partially would be worse than not describing it: the missing property would bind to its default and look like data loss. Supply a JsonSerializerContext for such a model instead.");
+        description: "Metadata is generated for flat models — properties that are scalars, enums, or nullables of either, with public getters and public set or init accessors, declared on the model or its base classes. A nested object, a collection, a dictionary or a get-only property falls outside that, and describing a model only partially would be worse than not describing it: the missing property would bind to its default and look like data loss. Supply a JsonSerializerContext for such a model instead.");
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -231,8 +231,8 @@ public sealed class TenantSettingsGenerator : IIncrementalGenerator
 
             if (setting.Model is null)
             {
-                // Not describable here: a nested object, a collection, an init-only or
-                // getter-only property. Hydration still works reflectively, so this is a warning
+                // Not describable here: a nested object, a collection or a getter-only
+                // property. Hydration still works reflectively, so this is a warning
                 // rather than an error — but it will throw under AOT, and the fix is one attribute.
                 spc.ReportDiagnostic(Diagnostic.Create(
                     UncoveredSettingModel,
@@ -247,7 +247,7 @@ public sealed class TenantSettingsGenerator : IIncrementalGenerator
         }
 
         // Hand-written contexts covering setting models are registered by the same module
-        // initializer, which is what makes AddJsonContexts() optional rather than required.
+        // initializer, so nothing has to be registered by hand.
         var contexts = new SortedSet<string>(System.StringComparer.Ordinal);
         foreach (var setting in settings)
         {
@@ -566,80 +566,8 @@ public sealed class TenantSettingsGenerator : IIncrementalGenerator
             }
         }
 
-        EmitJsonContextRegistration(sb, settings, coverage);
-
         sb.AppendLine("}");
         return sb.ToString();
-    }
-
-    /// <summary>
-    /// Emits <c>AddJsonContexts</c> — the one call that registers every
-    /// <c>JsonSerializerContext</c> covering this namespace's setting models, so a consumer names
-    /// its contexts once (in <c>[JsonSerializable]</c>) instead of twice.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>What this can and cannot remove.</b> It removes the <i>registration</i> —
-    /// hand-writing <c>o.AddJsonContext(FooJsonContext.Default).AddJsonContext(BarJsonContext.Default)</c>
-    /// and keeping that list in sync as settings are added. It cannot remove the
-    /// <c>[JsonSerializable]</c> attribute itself: Roslyn generators do not observe each other's
-    /// output, so an attribute emitted here would be invisible to the System.Text.Json generator
-    /// and the context would fail to compile with <c>CS0534</c>. That attribute is the input the
-    /// other generator needs, and it has to be in hand-written source.</para>
-    ///
-    /// <para>Nothing is emitted when no context covers any of this namespace's models — an app
-    /// hydrating reflectively has nothing to register, and an empty method would only invite a
-    /// call that does nothing.</para>
-    /// </remarks>
-    private static void EmitJsonContextRegistration(
-        StringBuilder sb,
-        IReadOnlyList<SettingInfo> settings,
-        Dictionary<string, string> coverage)
-    {
-        var contexts = new SortedSet<string>(System.StringComparer.Ordinal);
-        var hasGenerated = false;
-
-        foreach (var setting in settings)
-        {
-            if (coverage.TryGetValue(setting.ModelFullName, out var context))
-                contexts.Add(context);
-            else if (setting.Model is not null)
-                hasGenerated = true;
-        }
-
-        if (contexts.Count == 0 && !hasGenerated) return;
-
-        sb.AppendLine("    /// <summary>");
-        sb.AppendLine("    /// Registers the JSON metadata for every <c>Setting&lt;T&gt;</c> declared in this");
-        sb.AppendLine("    /// assembly, so hydration needs no reflection and survives trimming and Native AOT.");
-        sb.AppendLine("    /// </summary>");
-        sb.AppendLine("    /// <remarks>");
-        sb.AppendLine("    /// Covers both halves: metadata this generator produced for flat setting models, and any");
-        sb.AppendLine("    /// hand-written <c>JsonSerializerContext</c> whose <c>[JsonSerializable]</c> entries cover a");
-        sb.AppendLine("    /// setting model. Hand-written contexts are registered first, so supplying one for a model");
-        sb.AppendLine("    /// overrides the generated description of it.");
-        sb.AppendLine("    /// </remarks>");
-        sb.AppendLine("    /// <example>");
-        sb.AppendLine("    /// <code>");
-        sb.AppendLine("    /// builder.Services.AddTenantsExtension(o =&gt; o.AddJsonContexts());");
-        sb.AppendLine("    /// </code>");
-        sb.AppendLine("    /// </example>");
-        sb.AppendLine(
-            "    public static global::Zonit.Extensions.Tenants.Settings.TenantSettingsOptions AddJsonContexts(" +
-            "this global::Zonit.Extensions.Tenants.Settings.TenantSettingsOptions options)");
-        sb.AppendLine("    {");
-
-        foreach (var context in contexts)
-            sb.AppendLine($"        options.AddJsonContext(global::{context}.Default);");
-
-        if (hasGenerated)
-        {
-            sb.AppendLine(
-                $"        options.AddJsonResolver(global::{MetadataNamespace}.TenantSettingsJsonMetadata.Default);");
-        }
-
-        sb.AppendLine("        return options;");
-        sb.AppendLine("    }");
-        sb.AppendLine();
     }
 
     private static string FieldName(string propertyName)

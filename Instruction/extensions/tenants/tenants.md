@@ -441,9 +441,10 @@ the generator registered, which is how you pin precedence if two assemblies desc
 
 **Covered:** properties whose type is a scalar (`string`, numerics, `bool`, `char`, `Guid`,
 `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `Uri`, `Version`), an enum, or a
-nullable of either — with public getters and setters.
+nullable of either — with public getters and `set` or `init` accessors, declared on the model or a
+base class. `[JsonPropertyName]` and `[JsonIgnore]` are honoured.
 
-**Not covered:** nested objects, collections, dictionaries, get-only or init-only properties. Such
+**Not covered:** nested objects, collections, dictionaries, get-only properties. Such
 a model reports **ZONITTS0003** and is skipped *whole* — describing it partially would let a
 missing property bind to its default and look like data loss. Supply a context for it:
 
