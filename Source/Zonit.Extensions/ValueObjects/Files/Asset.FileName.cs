@@ -216,8 +216,13 @@ public readonly partial struct Asset
             {
                 var ext = Path.GetExtension(sanitized);
                 var name = Path.GetFileNameWithoutExtension(sanitized);
-                var maxNameLength = MaxLength - ext.Length;
-                sanitized = name[..Math.Min(name.Length, maxNameLength)] + ext;
+
+                // An "extension" that leaves no room for a name is not an extension: cut the whole
+                // text instead ("a." + 300 × 'x' used to throw ArgumentOutOfRangeException).
+                sanitized = ext.Length >= MaxLength / 2
+                    ? sanitized[..MaxLength]
+                    : name[..Math.Min(name.Length, MaxLength - ext.Length)] + ext;
+                sanitized = sanitized.Trim('.', ' ');
             }
 
             return string.IsNullOrEmpty(sanitized)

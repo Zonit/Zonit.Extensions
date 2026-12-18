@@ -104,4 +104,15 @@ public class AssetFileNameTests
     [Fact]
     public void Json_with_a_control_character_in_the_name_is_rejected()
         => Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Asset>("""{"data":"aGVsbG8=","name":"a\tb.txt"}"""));
+
+    [Theory]
+    [InlineData(300)]
+    [InlineData(254)]
+    public void Sanitize_cuts_a_name_whose_extension_is_longer_than_the_limit(int extensionLength)
+    {
+        var sanitized = Asset.FileName.Sanitize("a." + new string('x', extensionLength));
+
+        Assert.True(sanitized.Value.Length <= Asset.FileName.MaxLength);
+        Assert.StartsWith("a.", sanitized.Value);
+    }
 }
