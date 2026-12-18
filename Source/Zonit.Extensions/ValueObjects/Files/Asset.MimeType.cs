@@ -305,13 +305,6 @@ public readonly partial struct Asset
         }
 
         /// <summary>
-        /// Gets the typical file extension for this MIME type.
-        /// </summary>
-        /// <remarks>Deprecated: Use <see cref="Extension"/> property instead.</remarks>
-        [Obsolete("Use Extension property instead.")]
-        public string GetExtension() => Extension;
-
-        /// <summary>
         /// Creates a MimeType from a file extension.
         /// </summary>
         public static MimeType FromExtension(string extension)

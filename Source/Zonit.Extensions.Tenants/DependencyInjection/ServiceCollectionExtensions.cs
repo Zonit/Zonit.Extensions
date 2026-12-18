@@ -26,7 +26,7 @@ public static class ZonitTenantsServiceCollectionExtensions
     /// resolvable, so <c>TenantMiddleware</c>'s "solo site — nothing registered" branch could
     /// never run: every single-site request instead paid an async round trip to the null
     /// source, got <see langword="null"/> back (raising <c>OnChange</c>), and then fell back to
-    /// <see cref="Tenant.Solo"/> (raising <c>OnChange</c> a second time) — which re-ran every
+    /// <see cref="Tenant.Default"/> (raising <c>OnChange</c> a second time) — which re-ran every
     /// component's data load twice per render pass. Leaving the seam unregistered lets the
     /// middleware's own null check do the job it documents.</para>
     /// </remarks>

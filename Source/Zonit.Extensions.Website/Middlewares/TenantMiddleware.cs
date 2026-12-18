@@ -25,13 +25,13 @@ namespace Zonit.Extensions.Website.Middlewares;
 /// shape:</para>
 /// <list type="bullet">
 ///   <item><b>Solo site</b> (most apps): no <see cref="ITenantSource"/> registered.
-///         The middleware seeds the scoped repository with <see cref="Tenant.Solo"/>
+///         The middleware seeds the scoped repository with <see cref="Tenant.Default"/>
 ///         (id = <see cref="Guid.Empty"/>, domain = <c>"*"</c>) so settings always
 ///         surface their defaults via the standard <see cref="ITenantProvider"/> API
 ///         — zero ceremony for the host.</item>
 ///   <item><b>Multi-site</b> (white-label SaaS): host registers an
 ///         <see cref="ITenantSource"/>, the middleware resolves by host name. When
-///         the manager doesn't recognise the host, it falls back to <see cref="Tenant.Solo"/>
+///         the manager doesn't recognise the host, it falls back to <see cref="Tenant.Default"/>
 ///         rather than <see langword="null"/> — pages still render with defaults
 ///         instead of crashing on null-deref.</item>
 /// </list>

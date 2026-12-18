@@ -26,7 +26,7 @@ namespace Zonit.Extensions.Website.Hydration;
 ///
 /// <para><b>Solo tenants are persisted too.</b> Unlike <c>AuthStateBridge</c>, which skips
 /// <c>Identity.Empty</c> because the circuit already starts there, the circuit does <i>not</i>
-/// start at <see cref="Tenant.Solo"/> — it starts at <see langword="null"/>, and the two are
+/// start at <see cref="Tenant.Default"/> — it starts at <see langword="null"/>, and the two are
 /// distinguishable through <c>ITenantProvider.Current</c>. Persisting the sentinel (~80 bytes)
 /// is what makes the interactive pass observe exactly what the prerender observed.</para>
 ///

@@ -43,7 +43,7 @@ public sealed class Tenant
 
     /// <summary>
     /// Primary host name this tenant answers to (e.g. <c>"acme.example.com"</c>), or <c>"*"</c>
-    /// for <see cref="Solo"/>.
+    /// for <see cref="Default"/>.
     /// </summary>
     /// <remarks>
     /// <para><b>Nothing in the framework matches on this value.</b> Host-to-tenant resolution is
@@ -93,11 +93,4 @@ public sealed class Tenant
     /// <summary>True when this tenant has no identity and answers to any host.</summary>
     public bool IsDefault => Id is null && Domain == "*";
 
-    /// <inheritdoc cref="Default"/>
-    [Obsolete($"Renamed to {nameof(Default)}. 'Solo' described the single-site host that produced it rather than what the value is. Note that nothing produces it any more: an unresolved scope has a null Current. This alias will be removed in the next preview.")]
-    public static readonly Tenant Solo = Default;
-
-    /// <inheritdoc cref="IsDefault"/>
-    [Obsolete($"Renamed to {nameof(IsDefault)}. This alias will be removed in the next preview.")]
-    public bool IsSolo => IsDefault;
 }

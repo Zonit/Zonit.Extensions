@@ -62,7 +62,6 @@ public static class ZonitCulturesServiceCollectionExtensions
 
         // Translation registries — shared across the process.
         services.TryAddSingleton<TranslationRepository>();
-        services.TryAddSingleton<DefaultTranslationRepository>();
 
         // The missing-key store is the only bounded one: its keys are arbitrary Translate()
         // arguments, so it needs a ceiling to stay a diagnostic buffer rather than an

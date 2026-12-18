@@ -609,18 +609,6 @@ public readonly partial struct Asset : IEquatable<Asset>
     #region Data Conversion
 
     /// <summary>
-    /// Gets data as Base64 string. Alias for <see cref="Base64"/> property.
-    /// </summary>
-    [Obsolete("Use Base64 property instead.")]
-    public string ToBase64() => Base64;
-
-    /// <summary>
-    /// Gets data URL. Alias for <see cref="DataUrl"/> property.
-    /// </summary>
-    [Obsolete("Use DataUrl property instead.")]
-    public string ToDataUrl() => DataUrl;
-
-    /// <summary>
     /// Opens a non-writable, non-resizable MemoryStream over the data.
     /// </summary>
     /// <remarks>
@@ -753,12 +741,6 @@ public readonly partial struct Asset : IEquatable<Asset>
 
     /// <inheritdoc cref="WithName(FileName)"/>
     public Asset WithName(string newName) => new(_data ?? [], newName, MediaType, Id, CreatedAt);
-
-    /// <summary>
-    /// Creates a copy with different MIME type.
-    /// </summary>
-    [Obsolete("MediaType is detected from binary signature and should not be changed manually.")]
-    public Asset WithMediaType(MimeType newMediaType) => new(_data ?? [], OriginalName.Value, newMediaType, Id, CreatedAt);
 
     #endregion
 

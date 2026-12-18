@@ -219,31 +219,7 @@ public readonly partial struct Asset
         _ => MimeType.OctetStream
     };
 
-    #region Signature Validation (backward compatibility)
-
-    /// <summary>
-    /// Detects file signature. Alias for <see cref="Signature"/> property.
-    /// </summary>
-    [Obsolete("Use Signature property instead.")]
-    public SignatureType DetectSignature() => Signature;
-
-    /// <summary>
-    /// Gets MIME type from signature. Alias for <see cref="MediaType"/> property.
-    /// </summary>
-    [Obsolete("Use MediaType property instead.")]
-    public MimeType GetSignatureMimeType() => GetMimeTypeFromSignature(Signature);
-
-    /// <summary>
-    /// Gets actual MIME type. Alias for <see cref="MediaType"/> property.
-    /// </summary>
-    [Obsolete("Use MediaType property instead.")]
-    public MimeType GetActualMimeType() => MediaType;
-
-    /// <summary>
-    /// Gets data URL with actual MIME type. Alias for <see cref="DataUrl"/> property.
-    /// </summary>
-    [Obsolete("Use DataUrl property instead.")]
-    public string ToActualDataUrl() => DataUrl;
+    #region Signature Validation
 
     /// <summary>
     /// Validates that the file signature was detected successfully.
@@ -310,18 +286,6 @@ public readonly partial struct Asset
 
     private static bool IsIsoBaseMedia(MimeType mimeType) =>
         mimeType == MimeType.VideoMp4 || mimeType == MimeType.VideoMov;
-
-    /// <summary>
-    /// Gets a warning message if signature could not be detected.
-    /// </summary>
-    [Obsolete("MediaType is now always validated from signature. Use IsSignatureValid() to check if signature was detected.")]
-    public string? GetSignatureMismatchWarning()
-    {
-        if (Signature == SignatureType.Unknown)
-            return $"Could not detect file signature. Using fallback MIME type: '{MediaType.Value}'.";
-
-        return null;
-    }
 
     #endregion
 }
