@@ -41,10 +41,18 @@ public sealed class SiteSettingsModel
     [StringLength(1000, ErrorMessage = "About must be at most 1000 characters.")]
     public string? About { get; set; }
 
-    [Display(Name = "Default Language", Description = "Language used when the visitor has expressed no preference (BCP 47, e.g. 'en-US', 'pl-PL'). Must be one of the site's supported cultures.")]
-    [Required(ErrorMessage = "Default language is required.")]
+    /// <summary>
+    /// This site's default language when the visitor has expressed no preference, or
+    /// <see langword="null"/> to use the application's <c>Culture:DefaultCulture</c>.
+    /// </summary>
+    /// <remarks>
+    /// Used after the URL, the language cookie and the browser's Accept-Language. Before 11.0 this
+    /// defaulted to <c>pl-PL</c> and outranked <c>DefaultCulture</c>, so a site that set neither fell
+    /// back to Polish.
+    /// </remarks>
+    [Display(Name = "Default Language", Description = "Language used when the visitor has expressed no preference (BCP 47, e.g. 'en-US', 'pl-PL'). Must be one of the site's supported cultures. Empty uses the application default.")]
     [StringLength(10, MinimumLength = 2, ErrorMessage = "Default language code must be 2-10 characters.")]
-    public string Language { get; set; } = "pl-PL";
+    public string? Language { get; set; }
 
     [Display(Name = "Logo URL", Description = "URL to the main logo displayed on the website.")]
     [StringLength(200, ErrorMessage = "Logo URL cannot exceed 200 characters.")]

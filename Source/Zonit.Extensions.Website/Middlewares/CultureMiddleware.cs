@@ -222,8 +222,11 @@ internal sealed class CultureMiddleware(
         // One comparison covers the culture spelling, the language-root trailing slash and an
         // untranslated route spelling. BuildPath cannot return null here: Match only ever yields
         // a culture that is in the allow-list, which is the same set SegmentFor is built from.
+        // A redirect is for GET and HEAD: a 301 on a POST makes the browser repeat it as a GET and
+        // the form data is lost. Other methods carry on at the address they used.
         var canonicalPath = _policy.BuildPath(found.Culture, localizedPath)!;
-        if (!string.Equals(canonicalPath, path, StringComparison.Ordinal))
+        if (!string.Equals(canonicalPath, path, StringComparison.Ordinal)
+            && (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)))
             return RedirectPermanent(context, canonicalPath);
 
         // Move the segment from Path into PathBase. Order matters: read the site's own path base
@@ -334,32 +337,108 @@ internal sealed class CultureMiddleware(
     private static string ResolveOrigin(HttpContext context)
         => $"{context.Request.Scheme}://{context.Request.Host.Value}";
 
-    /// <summary>Cookie → <c>Accept-Language</c> → configured default, first supported wins.</summary>
+    /// <summary>
+    /// Cookie → <c>Accept-Language</c> → the tenant's language → <c>DefaultCulture</c>; the first that
+    /// names a supported culture wins. (A URL prefix, when there is one, has already won.)
+    /// </summary>
     private string ResolveFromRequest(HttpContext context, CultureOption options, ITenantProvider tenant)
     {
         // Trust the cookie when supported; ignore otherwise. Stale or forged values must never
         // select a language the app cannot actually render. The value carries renewal stamps since
         // 11.0 (pl-pl|last|first); one written before has none and reads as it is.
         var cookie = SlidingCookie.ReadValue(context.Request.Cookies[_site.Cultures.CookieName]);
-        if (!string.IsNullOrWhiteSpace(cookie) && TryNormalize(cookie, options, out var fromCookie))
+        if (!string.IsNullOrWhiteSpace(cookie) && TryMatchSupported(cookie, options, out var fromCookie))
             return fromCookie;
 
-        // First entry only — full quality-factor negotiation belongs in a dedicated middleware
-        // if a project ever needs it.
-        var preferred = context.Request.GetTypedHeaders()
-            .AcceptLanguage?.FirstOrDefault()?.Value.ToString();
-        if (!string.IsNullOrWhiteSpace(preferred) && TryNormalize(preferred, options, out var fromHeader))
+        // The browser's languages, most preferred first. "pl" and "pl-PL" both select a supported
+        // pl-pl: a browser set to Polish often sends only the bare language.
+        if (TryNegotiate(context.Request.Headers.AcceptLanguage, options, out var fromHeader))
             return fromHeader;
 
-        // The tenant's own default language. This outranks the framework default because in a
-        // multi-site host each brand legitimately speaks a different one, and the tenant is the
-        // only layer that knows which brand this request arrived at. Its middleware runs ahead of
-        // this one specifically so the value is here to read.
-        if (TryNormalize(tenant.Settings.Site.Language, options, out var fromTenant))
+        // The tenant's own default language, when it has one. In a multi-site host each brand
+        // legitimately speaks a different one, and the tenant is the only layer that knows which
+        // brand this request arrived at. Its middleware runs ahead of this one so the value is here.
+        if (TryMatchSupported(tenant.Settings.Site.Language, options, out var fromTenant))
             return fromTenant;
 
         // Re-checked defensively: a typo in appsettings should render English, not crash.
-        return TryNormalize(options.DefaultCulture, options, out var defaulted) ? defaulted : "en-us";
+        return TryMatchSupported(options.DefaultCulture, options, out var defaulted) ? defaulted : "en-us";
+    }
+
+    /// <summary>
+    /// The supported culture the <c>Accept-Language</c> header prefers: entries by quality (q=0 never),
+    /// each matched exactly first and then by its language (<c>pl</c>, <c>pl-PL</c> → <c>pl-pl</c>).
+    /// </summary>
+    internal static bool TryNegotiate(Microsoft.Extensions.Primitives.StringValues header, CultureOption options, out string culture)
+    {
+        culture = string.Empty;
+        if (header.Count == 0)
+            return false;
+
+        if (!StringWithQualityHeaderValue.TryParseList(header, out var entries) || entries.Count == 0)
+            return false;
+
+        // Stable sort by quality: equal weights keep the browser's order. Bounded so a hostile
+        // header cannot make this loop long.
+        var ranked = entries
+            .Take(32)
+            .Select((entry, index) => (Tag: entry.Value.Value, Quality: entry.Quality ?? 1, Index: index))
+            .Where(e => e.Quality > 0 && !string.IsNullOrEmpty(e.Tag) && e.Tag != "*")
+            .OrderByDescending(e => e.Quality)
+            .ThenBy(e => e.Index);
+
+        foreach (var entry in ranked)
+        {
+            if (TryMatchSupported(entry.Tag, options, out culture))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Matches untrusted text against the allow-list without asking ICU about it: ICU accepts any
+    /// well-formed tag and caches it for the life of the process, which turns junk cookies and
+    /// headers into memory growth. Exact tag first, then the same language (<c>pl</c> or
+    /// <c>pl-PL</c> → the first supported <c>pl-*</c>).
+    /// </summary>
+    internal static bool TryMatchSupported(string? raw, CultureOption options, out string canonical)
+    {
+        canonical = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        var tag = raw.AsSpan().Trim();
+        if (tag.Length > 35) // longest sensible BCP-47 tag; anything longer is not a culture
+            return false;
+
+        var supported = options.SupportedCultures;
+        foreach (var candidate in supported)
+        {
+            if (tag.Equals(candidate, StringComparison.OrdinalIgnoreCase))
+            {
+                canonical = candidate.ToLowerInvariant();
+                return true;
+            }
+        }
+
+        var dash = tag.IndexOfAny('-', '_');
+        var language = dash < 0 ? tag : tag[..dash];
+        if (language.Length is < 2 or > 3)
+            return false;
+
+        foreach (var candidate in supported)
+        {
+            if (candidate.Length > language.Length
+                && candidate[language.Length] == '-'
+                && candidate.AsSpan(0, language.Length).Equals(language, StringComparison.OrdinalIgnoreCase))
+            {
+                canonical = candidate.ToLowerInvariant();
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void Apply(string culture, ICultureManager cultureManager)
@@ -418,34 +497,4 @@ internal sealed class CultureMiddleware(
     /// </summary>
     private static void AddVary(HttpContext context)
         => context.Response.Headers.Append(HeaderNames.Vary, "Cookie, Accept-Language");
-
-    private static bool TryNormalize(string? raw, CultureOption options, out string canonical)
-    {
-        canonical = string.Empty;
-        if (string.IsNullOrWhiteSpace(raw))
-            return false;
-
-        CultureInfo info;
-        try
-        {
-            info = CultureInfo.GetCultureInfo(raw);
-        }
-        catch (CultureNotFoundException)
-        {
-            return false;
-        }
-
-        var candidate = info.Name.ToLowerInvariant();
-        var supported = options.SupportedCultures;
-        for (int i = 0; i < supported.Length; i++)
-        {
-            if (string.Equals(supported[i], candidate, StringComparison.OrdinalIgnoreCase))
-            {
-                canonical = candidate;
-                return true;
-            }
-        }
-
-        return false;
-    }
 }
