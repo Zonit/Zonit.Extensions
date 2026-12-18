@@ -694,16 +694,4 @@ public sealed class ViewModelMetadataGenerator : IIncrementalGenerator
     /// <c>SyntaxTree</c> it came from, which is a new object after every edit; caching it would
     /// defeat the incremental pipeline.
     /// </summary>
-    private sealed record LocationInfo(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan)
-    {
-        internal static LocationInfo? From(Location? location)
-        {
-            if (location is null || !location.IsInSource || location.SourceTree is null)
-                return null;
-
-            return new LocationInfo(location.SourceTree.FilePath, location.SourceSpan, location.GetLineSpan().Span);
-        }
-
-        internal Location ToLocation() => Location.Create(FilePath, TextSpan, LineSpan);
-    }
 }

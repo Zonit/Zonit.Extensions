@@ -127,7 +127,7 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
             foreach (var page in pages)
             {
                 foreach (var diagnostic in page.Diagnostics)
-                    spc.ReportDiagnostic(diagnostic);
+                    spc.ReportDiagnostic(diagnostic.ToDiagnostic());
             }
 
             var usable = pages.Where(static p => p.Path is not null).ToArray();
@@ -182,7 +182,7 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
         if (sitemap is null && llms is null)
             return null;
 
-        var diagnostics = new List<Diagnostic>();
+        var diagnostics = new List<DiagnosticInfo>();
         var name = type.ToDisplayString();
 
         // [WebsiteSitemap("/explicit")] first, then whatever [Route] says. Roslyn hands over the
@@ -192,20 +192,20 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
 
         if (route is null)
         {
-            diagnostics.Add(Diagnostic.Create(
-                MissingRoute, Locate(type), name, sitemap is not null ? SitemapAttribute : LlmsAttribute));
-            return new PageDeclaration(null, false, "Unset", null, null, null, null, null, null, diagnostics);
+            diagnostics.Add(new DiagnosticInfo(
+                MissingRoute, LocationInfo.From(Locate(type)), name, sitemap is not null ? SitemapAttribute : LlmsAttribute));
+            return new PageDeclaration(null, false, "Unset", null, null, null, null, default, null, diagnostics);
         }
 
         if (route.IndexOf('{') >= 0)
         {
-            diagnostics.Add(Diagnostic.Create(ParameterisedRoute, Locate(type), name, route));
-            return new PageDeclaration(null, false, "Unset", null, null, null, null, null, null, diagnostics);
+            diagnostics.Add(new DiagnosticInfo(ParameterisedRoute, LocationInfo.From(Locate(type)), name, route));
+            return new PageDeclaration(null, false, "Unset", null, null, null, null, default, null, diagnostics);
         }
 
         var cultures = CulturesOf(sitemap);
         var lastModified = Named(sitemap, "LastModified");
-        Validate(name, cultures, lastModified, Locate(type), diagnostics);
+        Validate(name, cultures, lastModified, LocationInfo.From(Locate(type)), diagnostics);
 
         return new PageDeclaration(
             route,
@@ -357,7 +357,7 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
             return null;
 
         var file = System.IO.Path.GetFileName(text.Path);
-        var diagnostics = new List<Diagnostic>();
+        var diagnostics = new List<DiagnosticInfo>();
 
         // An explicit path in [WebsiteSitemap("...")] wins — it exists precisely for the cases the
         // directive cannot cover.
@@ -366,22 +366,22 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
 
         if (route is null)
         {
-            diagnostics.Add(Diagnostic.Create(
-                MissingRoute, Location.None, file, hasSitemap ? SitemapAttribute : LlmsAttribute));
-            return new PageDeclaration(null, false, "Unset", null, null, null, null, null, null, diagnostics);
+            diagnostics.Add(new DiagnosticInfo(
+                MissingRoute, LocationInfo.InFile(text.Path), file, hasSitemap ? SitemapAttribute : LlmsAttribute));
+            return new PageDeclaration(null, false, "Unset", null, null, null, null, default, null, diagnostics);
         }
 
         if (route.IndexOf('{') >= 0)
         {
             // The whole reason opt-in beats opt-out: a template is not a URL, and here that is a
             // named, actionable build warning instead of a template silently reaching the XML.
-            diagnostics.Add(Diagnostic.Create(ParameterisedRoute, Location.None, file, route));
-            return new PageDeclaration(null, false, "Unset", null, null, null, null, null, null, diagnostics);
+            diagnostics.Add(new DiagnosticInfo(ParameterisedRoute, LocationInfo.InFile(text.Path), file, route));
+            return new PageDeclaration(null, false, "Unset", null, null, null, null, default, null, diagnostics);
         }
 
         var cultures = CultureArguments(sitemapArgs);
         var lastModified = NamedString(sitemapArgs, "LastModified");
-        Validate(file, cultures, lastModified, Location.None, diagnostics);
+        Validate(file, cultures, lastModified, LocationInfo.InFile(text.Path), diagnostics);
 
         return new PageDeclaration(
             route,
@@ -530,8 +530,8 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
     {
         var parts = new List<string>(2);
 
-        if (page.Cultures is { Length: > 0 })
-            parts.Add("Cultures = " + Cultures(page.Cultures));
+        if (page.Cultures.Length > 0)
+            parts.Add("Cultures = " + Cultures(page.Cultures.AsArray()));
 
         if (!string.IsNullOrWhiteSpace(page.LastModified))
             parts.Add("LastModified = " + Literal(page.LastModified));
@@ -556,18 +556,36 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// Every culture this machine's ICU data knows, for membership testing.
+    /// Whether <paramref name="tag"/> is a BCP-47 language tag this generator can vouch for: an ISO 639-1
+    /// language, optionally a script and a region (<c>pl</c>, <c>pl-PL</c>, <c>zh-Hant-TW</c>, <c>es-419</c>).
     /// </summary>
     /// <remarks>
-    /// <c>CultureInfo.GetCultureInfo</c> is the obvious check and the wrong one: ICU accepts any
-    /// well-formed tag, so <c>zz-nope</c> comes back as a perfectly valid "unknown culture" object
-    /// and the typo sails through to run time, where it silently narrows the page to nothing. The
-    /// predicate that actually catches it is membership in the installed set. Built once per
-    /// compilation — around eight hundred entries, read on a path that runs a handful of times.
+    /// Deterministic on purpose: the build machine's ICU data (what this used to ask) differs between
+    /// machines, and on invariant-globalization CI it knows no culture at all, so every tag was reported.
+    /// A typo in the language (<c>zz-nope</c>, <c>polish</c>) is still caught; a real language with a
+    /// region it is not spoken in is left to run time.
     /// </remarks>
-    private static readonly HashSet<string> KnownCultures = new(
-        CultureInfo.GetCultures(CultureTypes.AllCultures).Select(static c => c.Name),
-        StringComparer.OrdinalIgnoreCase);
+    private static bool IsCultureTag(string tag)
+    {
+        var parts = tag.Split('-');
+        if (parts[0].Length != 2 || !Iso639.Contains(parts[0].ToLowerInvariant()))
+            return false;
+
+        var i = 1;
+        if (i < parts.Length && parts[i].Length == 4 && parts[i].All(char.IsLetter))
+            i++;
+        if (i < parts.Length && ((parts[i].Length == 2 && parts[i].All(char.IsLetter)) || (parts[i].Length == 3 && parts[i].All(char.IsDigit))))
+            i++;
+        return i == parts.Length;
+    }
+
+    private static readonly HashSet<string> Iso639 = new(
+        ("aa ab ae af ak am an ar as av ay az ba be bg bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu " +
+         "fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko " +
+         "kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi " +
+         "pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk " +
+         "ur uz ve vi vo wa wo xh yi yo za zh zu").Split(' '),
+        StringComparer.Ordinal);
 
     /// <summary>
     /// Validates the author's tags and dates. Both are strings in an attribute because the language
@@ -575,21 +593,21 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
     /// done here instead — earlier, and with a squiggle on the line that is wrong.
     /// </summary>
     private static void Validate(
-        string name, string[]? cultures, string? lastModified, Location location, List<Diagnostic> diagnostics)
+        string name, string[]? cultures, string? lastModified, LocationInfo? location, List<DiagnosticInfo> diagnostics)
     {
         if (cultures is not null)
         {
             foreach (var culture in cultures)
             {
-                if (!KnownCultures.Contains(culture))
-                    diagnostics.Add(Diagnostic.Create(UnknownCulture, location, name, culture));
+                if (!IsCultureTag(culture))
+                    diagnostics.Add(new DiagnosticInfo(UnknownCulture, location, name, culture));
             }
         }
 
         if (lastModified is not null &&
             !DateTimeOffset.TryParse(lastModified, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
         {
-            diagnostics.Add(Diagnostic.Create(UnparsableDate, location, name, lastModified));
+            diagnostics.Add(new DiagnosticInfo(UnparsableDate, location, name, lastModified));
         }
     }
 
@@ -623,9 +641,9 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
         string? LlmsDescription,
         string? LlmsTitle,
         string? LlmsSection,
-        string[]? Cultures,
+        EquatableArray<string> Cultures,
         string? LastModified,
-        List<Diagnostic> Diagnostics)
+        EquatableArray<DiagnosticInfo> Diagnostics)
     {
         /// <summary>
         /// Folds a second declaration for the same path into this one. Whoever said something
@@ -640,8 +658,8 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
             LlmsDescription ?? other.LlmsDescription,
             LlmsTitle ?? other.LlmsTitle,
             LlmsSection ?? other.LlmsSection,
-            Cultures ?? other.Cultures,
+            Cultures.IsDefault ? other.Cultures : Cultures,
             LastModified ?? other.LastModified,
-            Diagnostics.Concat(other.Diagnostics).ToList());
+            Diagnostics.Concat(other.Diagnostics).ToArray());
     }
 }
