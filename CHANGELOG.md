@@ -12,7 +12,51 @@ Every package in this repository versions together — there is no partial upgra
 
 ---
 
-## 11.0.0-preview.2 — 2026-12-11
+## 11.0.0-preview.3 — 2026-12-18
+
+The first preview on nuget.org after preview.1: preview.2 was never published, its entry below ships
+here. The recipe is `.zonit/extensions/core/upgrading.md`. The full notes are `Docs/RELEASE-NOTES-11.0.0.md`.
+
+### Breaking — API (compile errors)
+
+- `AddAuthExtension()`, `AddCulturesExtension()`, `AddOrganizationsExtension()`,
+  `AddProjectsExtension()`, `AddTenantsExtension()` → `AddZonitAuth()`, `AddZonitCultures()`,
+  `AddZonitOrganizations()`, `AddZonitProjects()`, `AddZonitTenants()`. The Website's own
+  `Add*Extension()`/`UseCookiesExtension()` are internal.
+- Package and namespace `Zonit.Extensions.Website.MudBlazor` → `Zonit.Extensions.MudBlazor`.
+- `OnRefreshChangeAsync`/`OnUIRefreshChangeAsync` → `OnRefreshAsync(RefreshReason, CancellationToken)`.
+- Theme enums → `ThemeFontFamily`, `ThemeFontScale`, `ThemeRoundness`, `ThemeShadow`.
+- Removed:
+  - `Tenant.Solo`/`IsSolo` (use `Default`/`IsDefault`)
+  - the generated `AddJsonContexts()`
+  - Asset's `ToBase64`, `ToDataUrl`, `WithMediaType`, `DetectSignature`, `GetSignatureMimeType`,
+    `GetActualMimeType`, `ToActualDataUrl`, `GetSignatureMismatchWarning`
+  - `MimeType.GetExtension()`
+  - `XmlConvertible`
+  - `AddDataProtectionWithAutoAppName`
+  - `DefaultTranslationRepository`
+- The built-in `string.ToHref()` makes a local `ToHref(this string)` ambiguous: delete the local one.
+
+### Breaking — behaviour
+
+- `TM()` HTML-encodes its arguments; markup must be `MarkupString`.
+- Value-object JSON is strict: invalid text throws `JsonException`.
+- `SiteSetting.Language` defaults to `null` (was `pl-PL`). Detection order is URL prefix > cookie >
+  `Accept-Language` > the tenant's language > `Culture:DefaultCulture`.
+- Circuit cookies are allow-listed: `AddCircuitCookies(...)`.
+- Forwarded headers are trusted from loopback and private networks only.
+- `"1,000,000"` parses as one million.
+
+### New
+
+- `PageBase.NotFound()`, `SiteOptions.UseNotFoundPage<TPage>()`, `SiteOptions.StalePostRedirect`.
+- `Owner`/`OwnerKind`, `FromStorage` on every string value object, `string.ToHref()`,
+  `Title.CreateTruncated`, `MimeType.Essence`, `Asset.SignatureType` `Heic`/`Avif`/`M4a`.
+- Analyzers ZONITWEB0001 and ZONITWEB0002.
+
+---
+
+## 11.0.0-preview.2 — 2026-12-11 (not published; shipped in preview.3)
 
 ### Fixed — AI assistant instructions
 
