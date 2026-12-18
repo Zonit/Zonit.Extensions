@@ -92,9 +92,10 @@
       picks it up like any other guide. An assistant working in a consumer repository otherwise has
       no way to answer "is this API new, renamed, or gone?" — it sees the current surface and the
       consumer's code, and nothing about which release moved what. Packed from the repo file, so
-      there is one changelog and no copy to drift.
+      there is one changelog and no copy to drift — and only into the core package, which every
+      other package depends on, so a consumer gets one copy instead of one per area.
     -->
-    <None Include="$(MSBuildThisFileDirectory)..\CHANGELOG.md"
+    <None Include="$(MSBuildThisFileDirectory)..\CHANGELOG.md" Condition="'$(ZonitInstructionArea)' == 'core'"
           Pack="true" PackagePath="Instruction\extensions\$(ZonitInstructionArea)\changelog.md" Visible="false" />
   </ItemGroup>
 

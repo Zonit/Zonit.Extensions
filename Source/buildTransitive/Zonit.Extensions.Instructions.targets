@@ -29,8 +29,10 @@
     packages. So every project of a solution writes the same files, whichever packages it
     references (built per project, a solution whose projects referenced different packages
     rewrote them on every build). Only this installer's own areas are read (ZonitExtEmit),
-    because .zonit/extensions/ also holds other Zonit libraries' guides. To drop the guides
-    of a package you removed, delete its .zonit/extensions/<area>/ folder and build.
+    because .zonit/extensions/ also holds other Zonit libraries' guides. A guide a newer package
+    no longer ships is deleted, with its editor files; the guides of a package you removed
+    entirely stay until you delete its .zonit/extensions/<area>/ folder (another project of the
+    solution may still reference it).
 
     Because Zonit.Extensions (the value-object foundation) is a transitive dependency of
     every other package, its core docs are always present. That is intended — the VO
@@ -66,7 +68,7 @@
     ============================================================================
   -->
 
-  <!-- Import-once guard: all 8 packages ship this identical installer (each named per package
+  <!-- Import-once guard: every package ships this identical installer (each named per package
        so NuGet auto-imports it). Only the first import defines tasks and the target; the rest
        still contribute their <ZonitExtDocRoot> items from their own stubs. -->
   <PropertyGroup>
@@ -93,19 +95,25 @@
     <Task>
       <Code Type="Fragment" Language="cs"><![CDATA[
         string Combine(string a, string b) { return System.IO.Path.Combine(a, b); }
+        // The git root wins: a solution nested inside the repository (a sample, a plugin folder with
+        // its own .sln) is not where the editors look. Without git, the OUTERMOST solution is the
+        // workspace; then the first folder an editor marks.
         var dir = new System.IO.DirectoryInfo(StartDir);
-        string repoRoot = null, editorRoot = null;
+        string gitRoot = null, solutionRoot = null, editorRoot = null;
         while (dir != null)
         {
             string p = dir.FullName;
             try
             {
-                if (repoRoot == null &&
-                    (System.IO.Directory.Exists(Combine(p, ".git"))
-                  || System.IO.File.Exists(Combine(p, ".git"))
-                  || System.IO.Directory.GetFiles(p, "*.sln").Length > 0
-                  || System.IO.Directory.GetFiles(p, "*.slnx").Length > 0))
-                    repoRoot = p;
+                if (System.IO.Directory.Exists(Combine(p, ".git")) || System.IO.File.Exists(Combine(p, ".git")))
+                {
+                    gitRoot = p;
+                    break;  // the repository is the definitive boundary
+                }
+
+                if (System.IO.Directory.GetFiles(p, "*.sln").Length > 0
+                 || System.IO.Directory.GetFiles(p, "*.slnx").Length > 0)
+                    solutionRoot = p;
 
                 if (editorRoot == null &&
                     (System.IO.Directory.Exists(Combine(p, ".claude"))
@@ -117,10 +125,9 @@
             }
             catch { /* unreadable ancestor: keep walking */ }
 
-            if (repoRoot != null) break;  // the repo root is the definitive boundary
             dir = dir.Parent;
         }
-        Root = repoRoot ?? editorRoot ?? StartDir;
+        Root = gitRoot ?? solutionRoot ?? editorRoot ?? StartDir;
       ]]></Code>
     </Task>
   </UsingTask>
@@ -162,6 +169,28 @@
                     "Zonit.Extensions: skipped " + path + " (" + e.Message + ")");
                 return false;
             }
+        }
+
+        // Files this installer wrote for a guide that no longer exists (renamed, removed, or its package
+        // dropped). Only its own prefix in its own folder, so nothing a person wrote is touched.
+        bool DeleteStale(string folder, string pattern, System.Collections.Generic.HashSet<string> keep)
+        {
+            bool deleted = false;
+            try
+            {
+                if (!System.IO.Directory.Exists(folder)) return false;
+                foreach (var file in System.IO.Directory.GetFiles(folder, pattern))
+                {
+                    if (keep.Contains(file)) continue;
+                    System.IO.File.Delete(file);
+                    deleted = true;
+                }
+            }
+            catch (System.Exception e) when (e is System.IO.IOException || e is System.UnauthorizedAccessException)
+            {
+                Log.LogMessage(Microsoft.Build.Framework.MessageImportance.Low, "Zonit.Extensions: cleanup skipped (" + e.Message + ")");
+            }
+            return deleted;
         }
 
         bool Inject(string file, string content, string header)
@@ -280,26 +309,33 @@
             ch |= WriteIfChanged(System.IO.Path.Combine(dir, "zonit-extensions.mdc"),
                 "---" + NL + "description: \"Zonit.Extensions: strict value objects; AddWebsite/UseWebsite wire the whole stack\"" +
                 NL + "alwaysApply: true" + NL + "---" + NL + NL + umbrella + NL);
+            var written = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             foreach (var d in docs)
             {
                 if (d[3].Length == 0) continue;
                 string front = "---" + NL + "description: \"" + d[2].Replace("\"", "'") + "\"" + NL +
                                "globs: " + d[3] + NL + "alwaysApply: false" + NL + "---" + NL + NL;
-                ch |= WriteIfChanged(System.IO.Path.Combine(dir, "zonit-ext-" + d[0] + "-" + d[1] + ".mdc"), front + d[4]);
+                string file = System.IO.Path.Combine(dir, "zonit-ext-" + d[0] + "-" + d[1] + ".mdc");
+                written.Add(file);
+                ch |= WriteIfChanged(file, front + d[4]);
             }
+            ch |= DeleteStale(dir, "zonit-ext-*.mdc", written);
         }
         else if (Editor == "copilot")
         {
             ch |= Inject(System.IO.Path.Combine(ProjectRoot, ".github", "copilot-instructions.md"),
                          umbrella, "# Copilot instructions");
             string dir = System.IO.Path.Combine(ProjectRoot, ".github", "instructions");
+            var written = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             foreach (var d in docs)
             {
                 if (d[3].Length == 0) continue;
                 string front = "---" + NL + "applyTo: \"" + d[3] + "\"" + NL + "---" + NL + NL;
-                ch |= WriteIfChanged(
-                    System.IO.Path.Combine(dir, "zonit-ext-" + d[0] + "-" + d[1] + ".instructions.md"), front + d[4]);
+                string file = System.IO.Path.Combine(dir, "zonit-ext-" + d[0] + "-" + d[1] + ".instructions.md");
+                written.Add(file);
+                ch |= WriteIfChanged(file, front + d[4]);
             }
+            ch |= DeleteStale(dir, "zonit-ext-*.instructions.md", written);
         }
         else if (Editor == "claude")
         {
@@ -341,6 +377,10 @@
                      and '$(ZonitExtInstructions)' != 'false'
                      and '$(ZonitExtEditors)' != 'none'
                      and '$(ContinuousIntegrationBuild)' != 'true'
+                     and '$(CI)' != 'true'
+                     and '$(TF_BUILD)' != 'True'
+                     and '$(GITHUB_ACTIONS)' != 'true'
+                     and '$(DesignTimeBuild)' != 'true'
                      and '@(ZonitExtDocRoot)' != ''">
 
     <!-- 1. Resolve the workspace root (explicit anchor, else upward search). -->
@@ -386,6 +426,16 @@
           SourceFiles="@(_ZonitExtTreeFile)"
           DestinationFiles="@(_ZonitExtTreeFile->'$(_ZonitExtDocsDir)\%(Area)\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true" OverwriteReadOnlyFiles="true" />
+
+    <!-- 3b. A guide renamed or removed in a newer package leaves its old copy behind: delete the files in
+             each area this build installed that the package no longer ships. Areas of packages this
+             project does not reference are left alone (another project may install them). -->
+    <ItemGroup Condition="'$(_ZonitExtAnyEditor)' == 'true'">
+      <_ZonitExtInstalled Include="@(_ZonitExtTreeFile->'$(_ZonitExtDocsDir)\%(Area)\%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_ZonitExtOnDisk Include="$(_ZonitExtDocsDir)\%(ZonitExtDocRoot.Area)\**\*.md" />
+      <_ZonitExtStale Include="@(_ZonitExtOnDisk)" Exclude="@(_ZonitExtInstalled)" />
+    </ItemGroup>
+    <Delete Condition="'$(_ZonitExtAnyEditor)' == 'true'" Files="@(_ZonitExtStale)" ContinueOnError="true" />
 
     <!-- 4. Compile the folder into each surface (index always; editors only when detected). -->
     <ZonitExtEmit Condition="'$(_ZonitExtAnyEditor)' == 'true'" Editor="index" DocsDir="$(_ZonitExtDocsDir)" ProjectRoot="$(_ZonitExtRoot)" Root="$(ZonitExtInstructionsRoot)">

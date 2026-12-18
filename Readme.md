@@ -131,8 +131,9 @@ authored docs live in [`Instruction/extensions/`](Instruction/extensions/); each
 only its own folder, so you get docs for what you installed — Cultures alone gives you the cultures
 guide, adding Website makes the website guides appear. The maps below list the guides found in
 `.zonit/extensions/` (each doc's frontmatter gives its summary and file patterns), so every project of
-a solution writes the same files whichever packages it references. To drop the guides of a package you
-removed, delete its `.zonit/extensions/<area>/` folder and build.
+a solution writes the same files whichever packages it references. A guide that a newer version no
+longer ships is removed on the next build, with its editor files. To drop the guides of a package you
+removed entirely, delete its `.zonit/extensions/<area>/` folder and build.
 
 On the first build after install, the shared installer writes into the workspace root (the nearest
 ancestor holding `.git` or a solution file):
