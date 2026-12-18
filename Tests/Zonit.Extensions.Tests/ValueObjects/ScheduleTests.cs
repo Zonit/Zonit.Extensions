@@ -197,4 +197,23 @@ public class ScheduleTests
     [MemberData(nameof(Schedules))]
     public void Json_round_trips(Schedule schedule)
         => Assert.Equal(schedule, JsonSerializer.Deserialize<Schedule>(JsonSerializer.Serialize(schedule)));
+
+    [Theory]
+    [InlineData("""{"dayOfWeek":9}""")]
+    [InlineData("""{"dayOfWeek":-1}""")]
+    [InlineData("""{"hour":30}""")]
+    [InlineData("""{"interval":"00:00:00"}""")]
+    [InlineData("""{"interval":"not a time"}""")]
+    public void Json_object_with_an_out_of_range_field_throws_JsonException(string json)
+        => Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Schedule>(json));
+
+    [Fact]
+    public void Day_of_week_outside_0_to_6_is_rejected()
+        => Assert.Throws<ArgumentOutOfRangeException>(() => new Schedule { DayOfWeek = (DayOfWeek)9 });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void A_non_positive_interval_is_rejected(int seconds)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => new Schedule { Interval = TimeSpan.FromSeconds(seconds) });
 }

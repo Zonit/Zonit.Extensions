@@ -122,8 +122,10 @@ public sealed class ScheduleJsonConverter : JsonConverter<Schedule>
                 case "interval":
                     if (reader.TokenType == JsonTokenType.String)
                     {
-                        if (TimeSpan.TryParse(reader.GetString(), out var ts))
+                        if (TimeSpan.TryParse(reader.GetString(), CultureInfo.InvariantCulture, out var ts))
                             interval = ts;
+                        else
+                            throw new JsonException("Invalid Schedule interval.");
                     }
                     else if (reader.TokenType == JsonTokenType.Number)
                     {
@@ -170,17 +172,25 @@ public sealed class ScheduleJsonConverter : JsonConverter<Schedule>
             }
         }
 
-        return new Schedule
+        try
         {
-            Interval = interval,
-            Second = second,
-            Minute = minute,
-            Hour = hour,
-            DayOfMonth = dayOfMonth,
-            Month = month,
-            DayOfWeek = dayOfWeek,
-            MaxExecutions = maxExecutions
-        };
+            return new Schedule
+            {
+                Interval = interval,
+                Second = second,
+                Minute = minute,
+                Hour = hour,
+                DayOfMonth = dayOfMonth,
+                Month = month,
+                DayOfWeek = dayOfWeek,
+                MaxExecutions = maxExecutions
+            };
+        }
+        catch (ArgumentException ex)
+        {
+            // {"hour":30} or {"dayOfWeek":9}: bad input is a 400, not a 500.
+            throw new JsonException($"Invalid Schedule: {ex.Message}", ex);
+        }
     }
 
     /// <inheritdoc />

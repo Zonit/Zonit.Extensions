@@ -115,6 +115,7 @@ public readonly record struct Schedule : IEquatable<Schedule>
     /// Interval between executions. If set, calendar fields are ignored.
     /// Use for "every N seconds/minutes/hours" schedules.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The interval is zero or negative.</exception>
     public TimeSpan? Interval
     {
         get
@@ -122,7 +123,14 @@ public readonly record struct Schedule : IEquatable<Schedule>
             var ticks = XorTicks(_intervalTicks);
             return ticks == NullIntervalTicks ? null : TimeSpan.FromTicks(ticks);
         }
-        init => _intervalTicks = XorTicks(value?.Ticks ?? NullIntervalTicks);
+        init
+        {
+            // A zero or negative interval never fires, and it made a value that was neither Empty
+            // nor HasValue.
+            if (value is { Ticks: <= 0 } invalid)
+                throw new ArgumentOutOfRangeException(nameof(Interval), invalid, "Interval must be positive.");
+            _intervalTicks = XorTicks(value?.Ticks ?? NullIntervalTicks);
+        }
     }
 
     /// <summary>
@@ -176,7 +184,7 @@ public readonly record struct Schedule : IEquatable<Schedule>
     public DayOfWeek? DayOfWeek
     {
         get => Decode(_dayOfWeek) is { } value ? (DayOfWeek)value : null;
-        init => _dayOfWeek = Xor(value.HasValue ? (sbyte)value.Value : NullSentinel);
+        init => _dayOfWeek = Xor(value.HasValue ? ValidateRange((int)value.Value, 0, 6, nameof(DayOfWeek)) : NullSentinel);
     }
 
     /// <summary>
