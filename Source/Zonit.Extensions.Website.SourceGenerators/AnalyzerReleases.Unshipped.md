@@ -13,3 +13,5 @@ ZONITSM0001 | Zonit.Sitemap | Warning | A page declares [Sitemap] but its route 
 ZONITSM0002 | Zonit.Sitemap | Warning | A page declares [Sitemap] or [Llms] but no route was found next to it. Add an @page directive or state the path with [Sitemap("/path")].
 ZONITSM0003 | Zonit.Sitemap | Warning | [WebsiteSitemap] lists a culture .NET does not recognise as a BCP-47 tag. Attribute arguments cannot be a value object, so the validation a Culture would have given is done here instead.
 ZONITSM0004 | Zonit.Sitemap | Warning | [WebsiteSitemap] sets LastModified to something that is not an ISO-8601 date. An unparsable value is omitted from the sitemap entirely.
+ZONITWEB0001 | Zonit.Extensions.Website | Warning | A T() key contains HTML tags; T() returns text that Razor encodes, so the tags show. Use TM().
+ZONITWEB0002 | Zonit.Extensions.Website | Warning | A string argument to TM() contains HTML tags; TM() encodes its arguments since 11.0. Pass markup as a MarkupString.
