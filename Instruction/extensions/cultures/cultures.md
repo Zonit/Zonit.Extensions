@@ -111,11 +111,11 @@ The JSON above leaves **exactly** `pl-pl` and `en-us` in the allow-list. That is
 because it is not what `ConfigurationBinder` does on its own: binding a collection that already
 holds items appends to it (deliberate framework behaviour — "binding to array has to preserve
 already initialized arrays with values"), so the naive implementation would hand you 19 entries,
-the 17 defaults plus two duplicates, and a host could add a language but never remove one.
+the 25 defaults plus two duplicates, and a host could add a language but never remove one.
 `AddZonitCultures` blanks the defaults before binding whenever the section defines the key.
 
-- Key absent → the 17 defaults.
-- `"SupportedCultures": []`, or entries that are not scalars → the 17 defaults. An allow-list
+- Key absent → the 25 defaults.
+- `"SupportedCultures": []`, or entries that are not scalars → the 25 defaults. An allow-list
   nothing can match is never the intended reading, and it would strand every request on the
   middleware's hardcoded `en-us`.
 - Layered sources compose the ordinary way: an env var `Culture__SupportedCultures__2=fr-fr`
@@ -155,7 +155,6 @@ without touching configuration.
 | Service | Lifetime | Notes |
 | --- | --- | --- |
 | `TranslationRepository` | Singleton | The live registry. Process-wide, `ConcurrentDictionary`, ordinal keys. |
-| `DefaultTranslationRepository` | Singleton | Registered but never read by the framework. Ignore it. |
 | `MissingTranslationRepository` | Singleton | Bounded diagnostic buffer, see below. |
 | `ITranslationManager` | Singleton | Safe to inject into an `IHostedService`. |
 | `ILanguageProvider` | Singleton | Frozen registry of the 25 built-ins. |
@@ -330,13 +329,12 @@ now — `Zone` is unambiguous in a plain `using Zonit.Extensions;` file and in `
   `ExtensionsBase` subscribes the first time the page touches `T()` / `Culture`, so a `PageBase` page
   re-renders on its own.
 - `ICultureState.Supported` is `ImmutableArray<LanguageModel>`, one entry per configured tag, built
-  through `ILanguageProvider.GetByCode`. That lookup **never fails**: an unknown tag silently yields
-  the English model, so `SupportedCultures = ["pl-pl", "uk-ua"]` renders a picker with two entries
-  where the second says "English". Only the 25 built-ins are real:
-  `ar-sa bg-bg bn-bd cs-cz da-dk de-de el-gr en-us es-es et-ee fi-fi fr-fr hu-hu it-it lt-lt lv-lv mt-mt nl-nl no-no pl-pl pt-pt ro-ro ru-ru sk-sk sv-se`.
-- `LanguageModel.NativeName` falls back to `EnglishName` on the older built-ins (`"Polish"`, not
-  `"polski"`); the eight added in preview.18 set it properly, and `IsRightToLeft` is `false` even for `ar-sa`. If you want a real endonym, use the
-  `Culture` VO: `((Culture)"pl-pl").NativeName` → `"polski (Polska)"`.
+  through `ILanguageProvider.GetByCode`. A tag with a built-in model gets it (25:
+  `ar-sa bg-bg bn-bd cs-cz da-dk de-de el-gr en-us es-es et-ee fi-fi fr-fr hu-hu it-it lt-lt lv-lv mt-mt nl-nl no-no pl-pl pt-pt ro-ro ru-ru sk-sk sv-se`);
+  any other valid tag (`uk-ua`, `pt-br`) gets a model described from the culture data, without a flag.
+  `TryGetByCode` answers whether a built-in exists.
+- `LanguageModel.NativeName` is the endonym (`"polski"`, `"Deutsch"`); `IsRightToLeft` is `true` for Arabic,
+  and the Website emits `<html dir="rtl">` for a right-to-left culture.
 - `LanguageModel.IconFlag` is an inline `<svg>` string — wrap it in `(MarkupString)`.
 
 ### How the request culture is chosen (Website hosts)
@@ -348,8 +346,11 @@ now — `Zone` is unambiguous in a plain `using Zonit.Extensions;` file and in `
    **not** fold and simply falls through. On a match the path is rewritten to `/orders` before
    routing, so your `@page` templates never contain the prefix.
 2. **`Culture` cookie**, when its value canonicalises into `SupportedCultures`.
-3. **`Accept-Language`**, first entry only (no quality-factor negotiation).
-4. `CultureOption.DefaultCulture`, else `"en-us"`.
+3. **`Accept-Language`**: every entry by quality (`q=0` skipped), each matched exactly and then by language
+   (`pl` and `pl-PL` select a supported `pl-pl`; `en-GB` selects `en-us`). The text is matched against
+   `SupportedCultures` as text, never handed to ICU.
+4. The tenant's `Site.Language`, when set.
+5. `CultureOption.DefaultCulture`, else `"en-us"`.
 
 The resolved value is pushed into `CultureInfo.CurrentCulture`, `CurrentUICulture` and the scoped
 `ICultureManager`, and written back to the `Culture` cookie (1 year, `SameSite=Lax`,

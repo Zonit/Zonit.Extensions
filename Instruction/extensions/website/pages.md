@@ -84,29 +84,28 @@ never touches `Workspace` will not re-render when the workspace changes.
 | `Workspace` | `IWorkspaceProvider` | `Zonit.Extensions.Organizations` | **re-runs `OnInitializedAsync`** |
 | `Catalog` | `ICatalogProvider` | `Zonit.Extensions.Projects` | **re-runs `OnInitializedAsync`** |
 | `Tenant` | `ITenantProvider` | `Zonit.Extensions.Tenants` | **re-runs `OnInitializedAsync`** |
-| `Authenticated` | `IAuthenticatedProvider` | `Zonit.Extensions.Auth` | not subscribed |
+| `Authenticated` | `IAuthenticatedProvider` | `Zonit.Extensions.Auth` | **re-runs `OnInitializedAsync`** |
 | `Toast` | `IToastProvider` | `Zonit.Extensions.Website` | not subscribed |
 | `Cookie` | `ICookieProvider` | `Zonit.Extensions.Website` | not subscribed |
 | `BreadcrumbsProvider` | `IBreadcrumbsProvider` | `Zonit.Extensions.Website` | UI re-render |
 | `LayoutContext` | `ILayoutContext` | `Zonit.Extensions.Website` | not subscribed |
 | `Navigation` | `NavigationManager` | ASP.NET Core | `[Inject]`, plain |
 
-Two refresh hooks, both `protected virtual async void`:
+One refresh hook: `protected virtual Task OnRefreshAsync(RefreshReason reason, CancellationToken cancellationToken)`.
+It runs when a subscribed provider changes (culture, breadcrumbs, workspace, catalog, tenant, the signed-in
+identity, an `Options<T>()` value): on the dispatcher, awaited, one at a time (a newer change cancels the token
+of the running one), with exceptions going to the nearest `ErrorBoundary`. The default re-runs
+`OnInitializedAsync(cancellationToken)` for a data change and only re-renders for `Culture`/`Breadcrumbs`;
+`PageBase` republishes its meta afterwards. Override it to react to one reason only, and call `base`.
 
-- `OnUIRefreshChangeAsync()` — `InvokeAsync(StateHasChanged)` only.
-- `OnRefreshChangeAsync()` — re-runs `OnInitializedAsync(ComponentToken)` then re-renders. This
-  is what makes `LoadAsync` re-run on a workspace / catalog / tenant switch. It returns
-  immediately when the token is already cancelled.
-
-`PageViewBase<T>` deliberately does **not** override `OnRefreshChangeAsync` any more. In
-preview.9 it did, and because the base is `async void` the `IsLoading` guard usually had not been
-set yet — one provider change produced up to two backend loads.
+`Authenticated` is subscribed too: a sign-in, sign-out or a new name, roles or permissions refreshes the page
+with `RefreshReason.Authentication`.
 
 ### Translation
 
 ```csharp
 public string        T(string content, params object[] args)          // plain string
-public MarkupString  TM(string content, params object[] args)         // raw HTML, unencoded
+public MarkupString  TM(string content, params object?[] args)        // trusted template; args HTML-encoded (MarkupString args raw)
 public Translation   Translate(string content, params object[] args)  // the value object
 ```
 

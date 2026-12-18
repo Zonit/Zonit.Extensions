@@ -165,8 +165,6 @@ if (Tenants.Resolution is TenantResolution.Unknown)
     return Results.NotFound();
 ```
 
-`Tenant.Solo` / `IsSolo` still exist as `[Obsolete]` aliases for `Default` / `IsDefault` and will be
-removed in the next preview.
 
 ## Implementing `ITenantSource`
 
@@ -273,7 +271,7 @@ re-renders open Blazor circuits: a reload invalidates hydrated settings and rais
 |---|---|---|---|
 | `site` | `SiteSetting` | `Title` (required, 3–30) | `"New website"` |
 | | | `MetaDescription` (required, 10–160) | `"This is a new website created"` |
-| | | `Language` (required, 2–10, BCP 47) | `"pl-PL"` |
+| | | `Language` (optional, 2–10, BCP 47; empty uses `Culture:DefaultCulture`) | `null` |
 | | | `LogoUrl`, `FaviconUrl` (`string?`, ≤200) | `null` |
 | `theme` | `ThemeSetting` | `PrimaryColor` / `SecondaryColor` / `AccentColor` | `#2563EB` / `#7C3AED` / `#DC2626` |
 | | | `NeutralColor` / `SurfaceColor` / `ContentColor` | `#F1F5F9` / `#FFFFFF` / `#0F172A` |
@@ -559,7 +557,7 @@ constructor: `Settings => _settings ??= new TenantSettings(this)`.
 
 | Change | What to do |
 |---|---|
-| `Tenant.Solo` → `Tenant.Default`, `IsSolo` → `IsDefault` | Rename. The old names still work as `[Obsolete]` aliases and go away next preview. |
+| `Tenant.Solo` → `Tenant.Default`, `IsSolo` → `IsDefault` | Rename (the aliases are removed in 11.0). |
 | `Current` stays nullable | Unchanged from preview.10. `Initialize(null)` resets the scope. Settings never read it, so no null checks are needed for `Settings` / `GetSetting<T>()`. |
 | New `TenantResolution Resolution` on both interfaces | Implementers (test doubles, decorators) must add it. Multi-domain hosts should handle `Unknown`. |
 | `Setting<T>.Hydrate(string)` → `Hydrate(string, JsonSerializerOptions)`, and now `virtual` | Delete your override **and** your per-setting `JsonSerializerContext` — the generator emits the metadata. Keep them only for nested/collection models or custom JSON rules; if you keep the override, add the parameter. |
