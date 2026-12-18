@@ -70,7 +70,7 @@ All of them live in namespace `Zonit.Extensions` — one namespace, no sub-names
 | `Organization`, `Project` | `readonly struct` | — | `Guid.Empty` throws | n/a (from `Guid`) |
 
 `Title`, `Description`, `Permission`, `Role`, `Credential`, `Currency`, `Zone`, `UrlPath`, `IpAddress`,
-`Country`, `Slug`, `UrlSlug` (since 10.0.0-preview.30), `UserAgent`, `Url` (since 11.0) expose a
+`Country`, `Slug`, `UrlSlug`, `UserAgent`, `Url` expose a
 `public const int MaxLength`. `Content`, `Culture`, `Color` **do not**. `Percent` has no length; it exposes `Precision` (18) and
 `Scale` (4) for its column instead.
 
@@ -133,7 +133,7 @@ not blank. `UrlSlug` rewrites its input instead of rejecting it, so its `TryCrea
 letter or digit survived:
 
 ```csharp
-UrlSlug.TryCreate("!!!", out var slug);   // false (true before 10.0.0-preview.30), slug is Empty
+UrlSlug.TryCreate("!!!", out var slug);   // false, slug is Empty
 new UrlSlug("!!!");                       // UrlSlug.Empty — the constructor still never throws
 ```
 
@@ -162,7 +162,7 @@ Url.TryCreate(input, allowRelative: false, out var link2);   // the non-throwing
 A value that starts with `/` or `\` (`/payments`, `//cdn.example.com/x`, `\\server\share`) or with a
 drive (`C:\x`) is a relative reference on every OS, kept as written. `System.Uri` alone makes
 `/payments` the absolute `file:///payments` on Linux and macOS, and `C:\x` a `file:` URL on Windows;
-`Url` does neither (since 11.0), so such a value never passes `allowRelative: false`. Write
+`Url` does neither, so such a value never passes `allowRelative: false`. Write
 `file:///C:/x` when you mean a file URL.
 
 Two `Url`s are equal when their scheme and host match without regard to case and everything else —

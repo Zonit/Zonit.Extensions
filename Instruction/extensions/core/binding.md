@@ -27,7 +27,7 @@ attributes on the types themselves.
 ### 1. Validating converters — `ValueObjectTypeConverter<T>`
 
 These types carry `[TypeConverter(typeof(ValueObjectTypeConverter<T>))]`, which requires
-`T : IParsable<T>` (since 11.0). The converter reads with `T.TryParse(text, culture, out var value)` — a
+`T : IParsable<T>`. The converter reads with `T.TryParse(text, culture, out var value)` — a
 direct static-interface call, no reflection, no boxing of arguments — and writes with `value.ToString()`;
 every built-in type's `TryParse` is its `TryCreate` and its `ToString()` its `Value`. Only the optional
 public static `MinLength`/`MaxLength` fields, which shape the error message, are read by reflection.
@@ -72,11 +72,11 @@ field, so a cleared VAT field is "no rate", never a silent 0 %.
 
 `Url` and `Content` accept effectively any non-blank string, so conversion never produces an
 error and the model silently holds a useless value. `UrlSlug` rewrites instead of rejecting — it fails
-only when nothing survives (`"!!!"`, since 10.0.0-preview.30) — so `"Gold"` binds as `"gold"`; for a
+only when nothing survives (`"!!!"`) — so `"Gold"` binds as `"gold"`; for a
 slug that must be valid as typed, bind `Slug`, which rejects instead of rewriting:
 
 ```csharp
-UrlSlug.TryCreate("!!!", out var slug);   // false (true before 10.0.0-preview.30)
+UrlSlug.TryCreate("!!!", out var slug);   // false
 Url u = "total nonsense";                 // HasValue true, IsAbsolute false
 ```
 
