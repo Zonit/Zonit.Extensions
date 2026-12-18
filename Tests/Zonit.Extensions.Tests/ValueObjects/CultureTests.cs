@@ -142,4 +142,32 @@ public class CultureTests
             .Select(line => line.Split('=', 2))
             .ToDictionary(parts => parts[0], parts => parts.Length > 1 ? parts[1] : "");
     }
+
+    [Fact]
+    public void An_unknown_name_is_rejected_without_an_exception()
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        var thrown = 0;
+        EventHandler<System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs> count = (_, _) =>
+        {
+            if (Environment.CurrentManagedThreadId == thread)
+                Interlocked.Increment(ref thrown);
+        };
+
+        _ = Culture.TryCreate("pl-PL", out _); // warm the name set up
+        AppDomain.CurrentDomain.FirstChanceException += count;
+        try
+        {
+            Assert.False(Culture.TryCreate("zz-ZZ", out _));
+            Assert.False(Culture.TryCreate("not a culture", out _));
+            Assert.True(Culture.TryCreate("pl-pl", out var polish));
+            Assert.Equal("pl-PL", polish.Value);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= count;
+        }
+
+        Assert.Equal(0, thrown);
+    }
 }

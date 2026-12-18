@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -113,6 +114,19 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
             throw new CultureNotFoundException($"Culture '{value}' is not a valid culture code.");
 
         _value = cultureInfo.Name;
+    }
+
+    // For a value already validated and canonicalised.
+    private Culture(string canonical, bool _) => _value = canonical;
+
+    /// <summary>The canonical name of <paramref name="value"/>, without throwing for an unknown one.</summary>
+    private static bool TryCanonicalize(string value, [NotNullWhen(true)] out string? canonical)
+    {
+        if (GlobalizationInvariant)
+            return TryCanonicalizeTag(value, out canonical);
+
+        canonical = TryLookup(value, out var cultureInfo) ? cultureInfo.Name : null;
+        return canonical is not null;
     }
 
     /// <summary>
@@ -361,16 +375,15 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
             return false;
         }
 
-        try
+        // No exception for an unknown name: junk Accept-Language and cookie values arrive here.
+        if (TryCanonicalize(value, out var canonical))
         {
-            culture = new Culture(value);
+            culture = new Culture(canonical, false);
             return true;
         }
-        catch (CultureNotFoundException)
-        {
-            culture = Empty;
-            return false;
-        }
+
+        culture = Empty;
+        return false;
     }
 
     /// <summary>
@@ -441,21 +454,17 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
     /// </remarks>
     private static bool TryLookup(string name, [NotNullWhen(true)] out CultureInfo? cultureInfo)
     {
-        if (name.IndexOf('_') < 0)
+        // Predefined names are looked up in a set built once, so an unknown name costs a hash
+        // lookup, not a first-chance CultureNotFoundException (three of them, before).
+        if (name.IndexOf('_') < 0 && PredefinedNames.TryGetValue(name, out var predefined))
         {
-            try
-            {
-                cultureInfo = CultureInfo.GetCultureInfo(name, predefinedOnly: true);
-                return true;
-            }
-            catch (CultureNotFoundException)
-            {
-            }
+            cultureInfo = CultureInfo.GetCultureInfo(predefined, predefinedOnly: true);
+            return true;
         }
 
         var separator = name.AsSpan().IndexOfAny('-', '_');
         var language = separator < 0 ? name : name[..separator];
-        if (language.Length > 0 && IsPredefined(language))
+        if (language.Length > 0 && PredefinedNames.ContainsKey(language))
         {
             try
             {
@@ -464,6 +473,8 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
             }
             catch (CultureNotFoundException)
             {
+                // A known language with a malformed rest ("pl-!!"): the rare path, never reached by
+                // a name whose language is unknown.
             }
         }
 
@@ -471,18 +482,12 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
         return false;
     }
 
-    private static bool IsPredefined(string name)
-    {
-        try
-        {
-            CultureInfo.GetCultureInfo(name, predefinedOnly: true);
-            return true;
-        }
-        catch (CultureNotFoundException)
-        {
-            return false;
-        }
-    }
+    /// <summary>Every predefined culture name (case-insensitive) → its canonical spelling. Built once.</summary>
+    private static System.Collections.Frozen.FrozenDictionary<string, string> PredefinedNames
+        => field ??= CultureInfo.GetCultures(CultureTypes.AllCultures)
+            .Where(c => c.Name.Length > 0)
+            .DistinctBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+            .ToFrozenDictionary(c => c.Name, c => c.Name, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Probes once whether the runtime carries culture data.
