@@ -1,9 +1,8 @@
-﻿using Microsoft.AspNetCore.Components;
+using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using System.Diagnostics.CodeAnalysis;
 using Zonit.Extensions.Cultures;
 using Zonit.Extensions.Auth;
 using Zonit.Extensions.Organizations;
@@ -12,9 +11,8 @@ using Zonit.Extensions.Tenants;
 
 namespace Zonit.Extensions.Website;
 
-public abstract class ExtensionsBase : Base, IDisposable
+public abstract class ExtensionsBase : Base
 {
-    private bool _disposed;
     private readonly Dictionary<Type, IDisposable> _optionsMonitorSubscriptions = new();
 
     [Inject]
@@ -53,48 +51,128 @@ public abstract class ExtensionsBase : Base, IDisposable
             ServiceProvider.GetService<ICurrentSite>()?.UrlPolicy));
 
     /// <summary>
-    /// Określa, czy komponent powinien zarządzać okruszkami (breadcrumbs). <br />
-    /// - true: Inicjalizuje okruszki z wartością Breadcrumbs <br />
-    /// - false: Nie zmienia aktualnych okruszków (używane w modalach) <br />
-    /// - null: Kasuje okruszki <br />
+    /// Whether this component manages the breadcrumbs:
+    /// <c>true</c> sets them to <see cref="Breadcrumbs"/>, <c>false</c> leaves them as they are (modals),
+    /// <c>null</c> clears them.
     /// </summary>
     protected virtual bool? ShowBreadcrumbs { get; } = false;
 
-    /// <summary>
-    /// Lista okruszków (breadcrumbs) do wyświetlenia.
-    /// </summary>
+    /// <summary>The breadcrumbs to show when <see cref="ShowBreadcrumbs"/> is <c>true</c>.</summary>
     protected virtual List<BreadcrumbsModel>? Breadcrumbs { get; }
 
-    private readonly Lazy<ICultureProvider> _culture;
-    protected ICultureProvider Culture => _culture.Value;
+    // Services resolved on first use; the event handlers are kept so Dispose unsubscribes the same delegates.
+    private ICultureProvider? _culture;
+    private IWorkspaceProvider? _workspace;
+    private ICatalogProvider? _catalog;
+    private IAuthenticatedProvider? _authenticated;
+    private IBreadcrumbsProvider? _breadcrumbs;
+    private ITenantProvider? _tenant;
+    private IToastProvider? _toast;
+    private ICookieProvider? _cookie;
+    private ILayoutContext? _layoutContext;
+    private readonly Action _cultureChanged;
+    private readonly Action _breadcrumbsChanged;
+    private readonly Action _workspaceChanged;
+    private readonly Action _catalogChanged;
+    private readonly Action _tenantChanged;
+    private readonly Action _authenticationChanged;
 
-    private readonly Lazy<IWorkspaceProvider> _workspace;
-    protected IWorkspaceProvider Workspace => _workspace.Value;
+    /// <summary>Translations for the current culture. A culture change re-renders the component.</summary>
+    protected ICultureProvider Culture
+    {
+        get
+        {
+            if (_culture is null)
+            {
+                _culture = GetService<ICultureProvider>();
+                _culture.OnChange += _cultureChanged;
+            }
+            return _culture;
+        }
+    }
 
-    private readonly Lazy<ICatalogProvider> _catalog;
-    protected ICatalogProvider Catalog => _catalog.Value;
+    /// <summary>The selected organization. A change re-runs <see cref="OnRefreshAsync"/>.</summary>
+    protected IWorkspaceProvider Workspace
+    {
+        get
+        {
+            if (_workspace is null)
+            {
+                _workspace = GetService<IWorkspaceProvider>();
+                _workspace.OnChange += _workspaceChanged;
+            }
+            return _workspace;
+        }
+    }
 
-    private readonly Lazy<IAuthenticatedProvider> _authenticated;
-    protected IAuthenticatedProvider Authenticated => _authenticated.Value;
+    /// <summary>The selected project. A change re-runs <see cref="OnRefreshAsync"/>.</summary>
+    protected ICatalogProvider Catalog
+    {
+        get
+        {
+            if (_catalog is null)
+            {
+                _catalog = GetService<ICatalogProvider>();
+                _catalog.OnChange += _catalogChanged;
+            }
+            return _catalog;
+        }
+    }
 
-    private readonly Lazy<IBreadcrumbsProvider> _breadcrumbs;
-    protected IBreadcrumbsProvider BreadcrumbsProvider => _breadcrumbs.Value;
+    /// <summary>
+    /// The signed-in identity. A sign-in, sign-out or a change of name, roles or permissions re-runs
+    /// <see cref="OnRefreshAsync"/> with <see cref="RefreshReason.Authentication"/>.
+    /// </summary>
+    protected IAuthenticatedProvider Authenticated
+    {
+        get
+        {
+            if (_authenticated is null)
+            {
+                _authenticated = GetService<IAuthenticatedProvider>();
+                _authenticated.OnChange += _authenticationChanged;
+            }
+            return _authenticated;
+        }
+    }
 
-    private readonly Lazy<IToastProvider> _toast;
-    protected IToastProvider Toast => _toast.Value;
+    /// <summary>The breadcrumbs. A change re-renders the component.</summary>
+    protected IBreadcrumbsProvider BreadcrumbsProvider
+    {
+        get
+        {
+            if (_breadcrumbs is null)
+            {
+                _breadcrumbs = GetService<IBreadcrumbsProvider>();
+                _breadcrumbs.OnChange += _breadcrumbsChanged;
+            }
+            return _breadcrumbs;
+        }
+    }
 
-    private readonly Lazy<ICookieProvider> _cookie;
-    protected ICookieProvider Cookie => _cookie.Value;
+    /// <summary>Toast notifications.</summary>
+    protected IToastProvider Toast => _toast ??= GetService<IToastProvider>();
 
-    private readonly Lazy<ITenantProvider> _tenant;
+    /// <summary>Request cookies.</summary>
+    protected ICookieProvider Cookie => _cookie ??= GetService<ICookieProvider>();
+
     /// <summary>
     /// Current tenant + per-domain settings (Site, Theme, Maintenance, etc.).
-    /// Subscribes to <see cref="ITenantProvider.OnChange"/> so a tenant switch (e.g.
-    /// admin impersonation in multi-site mode) re-runs the component's data load.
+    /// A tenant switch (e.g. admin impersonation in multi-site mode) re-runs <see cref="OnRefreshAsync"/>.
     /// </summary>
-    protected ITenantProvider Tenant => _tenant.Value;
+    protected ITenantProvider Tenant
+    {
+        get
+        {
+            if (_tenant is null)
+            {
+                _tenant = GetService<ITenantProvider>();
+                _tenant.OnChange += _tenantChanged;
+            }
+            return _tenant;
+        }
+    }
 
-    private readonly Lazy<ILayoutContext> _layoutContext;
     /// <summary>
     /// Per-circuit dynamic layout-override channel. Exposed as <c>protected</c> so
     /// <see cref="PageBase"/> can surface a typed <c>LayoutKey</c> property without
@@ -102,63 +180,18 @@ public abstract class ExtensionsBase : Base, IDisposable
     /// the layout transition is consumed by <c>ZonitRouteView</c>, not by the page
     /// itself.
     /// </summary>
-    protected ILayoutContext LayoutContext => _layoutContext.Value;
+    protected ILayoutContext LayoutContext => _layoutContext ??= GetService<ILayoutContext>();
+
+    private CancellationTokenSource? _refresh;
 
     protected ExtensionsBase()
     {
-        _culture = new Lazy<ICultureProvider>(() =>
-        {
-            var service = GetService<ICultureProvider>();
-            service.OnChange += OnUIRefreshChangeAsync;
-            return service;
-        });
-
-        _workspace = new Lazy<IWorkspaceProvider>(() =>
-        {
-            var service = GetService<IWorkspaceProvider>();
-            service.OnChange += OnRefreshChangeAsync;
-            return service;
-        });
-
-        _catalog = new Lazy<ICatalogProvider>(() =>
-        {
-            var service = GetService<ICatalogProvider>();
-            service.OnChange += OnRefreshChangeAsync;
-            return service;
-        });
-
-        _authenticated = new Lazy<IAuthenticatedProvider>(() =>
-        {
-            return GetService<IAuthenticatedProvider>();
-        });
-
-        _breadcrumbs = new Lazy<IBreadcrumbsProvider>(() =>
-        {
-            var service = GetService<IBreadcrumbsProvider>();
-            service.OnChange += OnUIRefreshChangeAsync;
-            return service;
-        });
-
-        _toast = new Lazy<IToastProvider>(() =>
-        {
-            return GetService<IToastProvider>();
-        });
-
-        _cookie = new Lazy<ICookieProvider>(() =>
-        {
-            return GetService<ICookieProvider>();
-        });
-
-        _tenant = new Lazy<ITenantProvider>(() =>
-        {
-            var service = GetService<ITenantProvider>();
-            // Treat tenant changes the same as Workspace/Catalog — re-run data load,
-            // since per-domain settings often parameterise what data even gets fetched.
-            service.OnChange += OnRefreshChangeAsync;
-            return service;
-        });
-
-        _layoutContext = new Lazy<ILayoutContext>(GetService<ILayoutContext>);
+        _cultureChanged = () => QueueRefresh(RefreshReason.Culture);
+        _breadcrumbsChanged = () => QueueRefresh(RefreshReason.Breadcrumbs);
+        _workspaceChanged = () => QueueRefresh(RefreshReason.Workspace);
+        _catalogChanged = () => QueueRefresh(RefreshReason.Catalog);
+        _tenantChanged = () => QueueRefresh(RefreshReason.Tenant);
+        _authenticationChanged = () => QueueRefresh(RefreshReason.Authentication);
     }
 
     protected override void OnInitialized()
@@ -175,41 +208,30 @@ public abstract class ExtensionsBase : Base, IDisposable
         => ServiceProvider.GetRequiredService<T>();
 
     /// <summary>
-    /// Pobiera opcje konfiguracji typu <typeparamref name="TModel"/> z automatycznym odświeżaniem interfejsu przy zmianie.
+    /// The current <typeparamref name="TModel"/> options. A configuration reload re-runs
+    /// <see cref="OnRefreshAsync"/> with <see cref="RefreshReason.Options"/>.
     /// </summary>
     /// <remarks>
-    /// Wymaga <c>IOptionsMonitor&lt;TModel&gt;</c>, które używa bezparametrowego konstruktora i refleksji
-    /// nad publicznymi właściwościami <typeparamref name="TModel"/> do bindingu konfiguracji.
-    /// W trybie trimmed/AOT, <typeparamref name="TModel"/> musi mieć zachowane publiczne konstruktory i właściwości.
+    /// Resolving <c>IOptionsMonitor&lt;TModel&gt;</c> does not bind anything; binding happens where the
+    /// options are configured (<c>services.Configure&lt;TModel&gt;(section)</c>), which is where trimming
+    /// and AOT warnings belong.
     /// </remarks>
-    /// <typeparam name="TModel">Typ modelu opcji (musi mieć bezparametrowy konstruktor).</typeparam>
-    /// <returns>Aktualne wartości opcji z monitorowaniem.</returns>
-    [RequiresUnreferencedCode("IOptionsMonitor<T> binds configuration using reflection over TModel's public properties.")]
-    [RequiresDynamicCode("IOptionsMonitor<T> may require runtime code generation for TModel binding.")]
-    protected TModel Options<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TModel>() where TModel : class, new()
+    protected TModel Options<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TModel>() where TModel : class
     {
         var monitor = ServiceProvider.GetRequiredService<IOptionsMonitor<TModel>>();
 
-        // Zarejestruj callback tylko jeśli jeszcze nie istnieje dla tego typu
         if (!_optionsMonitorSubscriptions.ContainsKey(typeof(TModel)))
         {
-            var subscription = monitor.OnChange((options, name) =>
-            {
-                OnRefreshChangeAsync();
-            });
-
-            // Zapisuj subscription tylko jeśli nie jest null
-            if (subscription != null)
+            var subscription = monitor.OnChange((_, _) => QueueRefresh(RefreshReason.Options));
+            if (subscription is not null)
                 _optionsMonitorSubscriptions[typeof(TModel)] = subscription;
         }
 
         return monitor.CurrentValue;
     }
 
-    // *** PROSTE ROZWIĄZANIE: T() = string, TH() = HTML MarkupString ***
-    
     /// <summary>
-    /// Zwraca tłumaczenie jako string (domyślna metoda dla parametrów komponentów)
+    /// The translation of <paramref name="content"/> as plain text. Razor HTML-encodes it.
     /// </summary>
     public string T(string content, params object[] args)
         => Culture.Translate(content, args).ToString();
@@ -227,92 +249,80 @@ public abstract class ExtensionsBase : Base, IDisposable
     public Translation Translate(string content, params object[] args)
         => Culture.Translate(content, args);
 
-    protected override void Dispose(bool disposing)
+    /// <summary>
+    /// Runs when something the component depends on changes: the culture, the breadcrumbs, the
+    /// selected organization or project, the tenant, the signed-in identity or an
+    /// <see cref="Options{TModel}"/> value. The component re-renders afterwards.
+    /// </summary>
+    /// <remarks>
+    /// <para>Runs on the renderer's dispatcher, one at a time: a new change cancels
+    /// <paramref name="cancellationToken"/> of the refresh still running, so an older load can never
+    /// overwrite a newer one. An exception reaches the nearest <c>ErrorBoundary</c>.</para>
+    /// <para>The default re-runs <see cref="Base.OnInitializedAsync(CancellationToken)"/> for a data
+    /// change and does nothing for <see cref="RefreshReason.Culture"/> and
+    /// <see cref="RefreshReason.Breadcrumbs"/>, which only re-render.</para>
+    /// </remarks>
+    protected virtual Task OnRefreshAsync(RefreshReason reason, CancellationToken cancellationToken)
+        => reason is RefreshReason.Culture or RefreshReason.Breadcrumbs
+            ? Task.CompletedTask
+            : OnInitializedAsync(cancellationToken);
+
+    private void QueueRefresh(RefreshReason reason)
     {
-        if (_disposed)
+        if (ComponentToken.IsCancellationRequested)
             return;
 
-        if (disposing)
+        // Provider events arrive on any thread (IOptionsMonitor raises on the reload thread): marshal
+        // to the dispatcher before touching component state.
+        _ = InvokeAsync(() => RefreshAsync(reason));
+    }
+
+    private async Task RefreshAsync(RefreshReason reason)
+    {
+        if (ComponentToken.IsCancellationRequested)
+            return;
+
+        _refresh?.Cancel();
+        using var refresh = CancellationTokenSource.CreateLinkedTokenSource(ComponentToken);
+        _refresh = refresh;
+
+        try
         {
-            if (_culture.IsValueCreated)
-                _culture.Value.OnChange -= OnUIRefreshChangeAsync;
+            await OnRefreshAsync(reason, refresh.Token);
 
-            if (_workspace.IsValueCreated)
-                _workspace.Value.OnChange -= OnRefreshChangeAsync;
+            if (!refresh.IsCancellationRequested)
+                StateHasChanged();
+        }
+        catch (OperationCanceledException) when (refresh.IsCancellationRequested)
+        {
+            // Superseded by a newer change, or the component is gone.
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+        finally
+        {
+            if (ReferenceEquals(_refresh, refresh))
+                _refresh = null;
+        }
+    }
 
-            if (_catalog.IsValueCreated)
-                _catalog.Value.OnChange -= OnRefreshChangeAsync;
-
-            if (_breadcrumbs.IsValueCreated)
-                _breadcrumbs.Value.OnChange -= OnUIRefreshChangeAsync;
-
-            if (_tenant.IsValueCreated)
-                _tenant.Value.OnChange -= OnRefreshChangeAsync;
-
-            // Dispose wszystkich subskrypcji IOptionsMonitor
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !IsDisposed)
+        {
+            if (_culture is not null) _culture.OnChange -= _cultureChanged;
+            if (_workspace is not null) _workspace.OnChange -= _workspaceChanged;
+            if (_catalog is not null) _catalog.OnChange -= _catalogChanged;
+            if (_authenticated is not null) _authenticated.OnChange -= _authenticationChanged;
+            if (_breadcrumbs is not null) _breadcrumbs.OnChange -= _breadcrumbsChanged;
+            if (_tenant is not null) _tenant.OnChange -= _tenantChanged;
             foreach (var subscription in _optionsMonitorSubscriptions.Values)
-            {
-                subscription?.Dispose();
-            }
+                subscription.Dispose();
             _optionsMonitorSubscriptions.Clear();
         }
 
-        _disposed = true;
         base.Dispose(disposing);
-    }
-
-    // Bez finalizatora — patrz komentarz na końcu Base: jedyne zasoby tej klasy to
-    // subskrypcje zdarzeń, których finalizator i tak nie może bezpiecznie zwolnić.
-
-    /// <summary>
-    /// Metoda do odświeżania tylko interfejsu użytkownika bez przeładowania danych
-    /// </summary>
-    protected virtual async void OnUIRefreshChangeAsync()
-    {
-        try
-        {
-            var token = ComponentToken;
-
-            if (token.IsCancellationRequested)
-                return;
-
-            await InvokeAsync(StateHasChanged);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Błąd podczas odświeżania interfejsu komponentu {ComponentType}: {Message}",
-                GetType().Name, ex.Message);
-        }
-    }
-
-    /// <summary>
-    /// Klasa do ponownego przeładowania treści na stronie, danych np z bazy danych
-    /// </summary>
-    protected virtual async void OnRefreshChangeAsync()
-    {
-        try
-        {
-            var token = ComponentToken;
-
-            // Komponent mógł zostać już zniszczony (zdarzenie dostawcy w wyścigu
-            // z odsubskrybowaniem) — wtedy ComponentToken jest anulowany i nie ma sensu
-            // uruchamiać całego OnInitializedAsync od nowa.
-            if (token.IsCancellationRequested)
-                return;
-
-            await OnInitializedAsync(token);
-
-            if (token.IsCancellationRequested)
-                return;
-
-            await InvokeAsync(StateHasChanged);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Błąd podczas odświeżania komponentu {ComponentType}: {Message}",
-                GetType().Name, ex.Message);
-        }
     }
 }

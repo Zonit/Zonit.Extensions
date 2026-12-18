@@ -156,6 +156,15 @@ public abstract class PageBase : ExtensionsBase
     /// cancellation-token ones that pages override, so a page cannot silently opt out of having
     /// its own metadata published by forgetting a <c>base</c> call.</para>
     /// </remarks>
+    /// <inheritdoc />
+    protected override async Task OnRefreshAsync(RefreshReason reason, CancellationToken cancellationToken)
+    {
+        await base.OnRefreshAsync(reason, cancellationToken);
+
+        // A workspace switch or a new culture can change the title and description.
+        Republish();
+    }
+
     private void Republish()
     {
         if (_metaPublished)

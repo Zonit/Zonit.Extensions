@@ -50,7 +50,7 @@ internal sealed partial class TenantRepository(
         Resolution = tenant is null ? TenantResolution.None : TenantResolution.Resolved;
 
         // No-op guard. Re-seeding the value already in effect would clear TenantService's
-        // hydrated cache and re-run every component's OnRefreshChangeAsync for nothing, and the
+        // hydrated cache and re-run every component's OnRefreshAsync for nothing, and the
         // paths that do exactly that are the common ones: a state bridge restoring what the scope
         // already had, a host re-seeding on every render.
         if (ReferenceEquals(_current, tenant))

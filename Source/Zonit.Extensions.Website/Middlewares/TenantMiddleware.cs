@@ -53,7 +53,7 @@ internal sealed class TenantMiddleware(RequestDelegate next, WebsiteOptions opti
         // that does not recognise the host leaves the scope on Tenant.Default. Both used to be
         // spelled out as explicit Initialize(Tenant.Solo) calls, and the second one raised a
         // *second* OnChange for one logical resolution — every subscriber (the hydrated-settings
-        // cache, every component's OnRefreshChangeAsync) ran twice per request because of it.
+        // cache, every component's OnRefreshAsync) ran twice per request because of it.
         await repository.InitializeAsync(httpContext.Request.Host.Host, httpContext.RequestAborted);
 
         // An ITenantSource was asked about this host and did not recognise it. Carrying on would
