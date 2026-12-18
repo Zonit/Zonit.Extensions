@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.Logging;
 using System.ComponentModel.DataAnnotations;
@@ -64,11 +64,13 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
     protected virtual bool TrackChanges => true;
     protected virtual bool PreventDuplicateSubmissions => true;
 
-    private DateTime? _lastSubmitTime;
-    private readonly TimeSpan _duplicateSubmissionThreshold = TimeSpan.FromSeconds(1);
+    private long? _lastSubmitTimestamp;
+    private static readonly TimeSpan DuplicateSubmissionThreshold = TimeSpan.FromSeconds(1);
 
-    // Auto-save na polach
-    private readonly Dictionary<string, Timer> _fieldAutoSaveTimers = [];
+    // Per-field auto-save: the pending save (cancelled by the next change) and the value the field
+    // had before the burst of changes it is debouncing.
+    private readonly Dictionary<string, CancellationTokenSource> _pendingAutoSaves = [];
+    private readonly Dictionary<string, object?> _autoSaveOldValues = [];
     private readonly Dictionary<string, object?> _lastFieldValues = [];
 
     // "typ.pole" już zgłoszone przez GetNestedModelFieldValue — patrz tam.
@@ -103,13 +105,14 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
             EditContext.OnFieldChanged += HandleModelFieldChanged;
             EditContext.OnValidationRequested += HandleValidationRequested;
             ValidationMessages = new ValidationMessageStore(EditContext);
+            SeedFieldValues();
 
             if (TrackChanges)
                 HasChanges = false;
         }
     }
 
-    private async void HandleModelFieldChanged(object? sender, FieldChangedEventArgs e)
+    private void HandleModelFieldChanged(object? sender, FieldChangedEventArgs e)
     {
         if (TrackChanges)
             HasChanges = true;
@@ -118,17 +121,49 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
         var currentValue = GetFieldValue(e.FieldIdentifier);
         var previousValue = _lastFieldValues.TryGetValue(fieldName, out var prev) ? prev : null;
 
-        // Zachowaj aktualną wartość dla przyszłych porównań
+        // Remember the current value for the next comparison.
         _lastFieldValues[fieldName] = currentValue;
 
-        // Auto-save dla konkretnego pola
-        HandleFieldAutoSave(e.FieldIdentifier);
+        HandleFieldAutoSave(fieldName, previousValue, currentValue);
 
-        // Wywołaj OnModelChanged dla każdej zmiany modelu
+        // Not async void: an exception from an OnModelChanged override reaches the ErrorBoundary
+        // instead of tearing down the circuit.
         var cancellationToken = ComponentToken;
-        await OnModelChanged(fieldName, previousValue, currentValue, cancellationToken);
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                await OnModelChanged(fieldName, previousValue, currentValue, cancellationToken);
+                StateHasChanged();
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                await DispatchExceptionAsync(ex);
+            }
+        });
+    }
 
-        StateHasChanged();
+    // The first change of a field reports the value the model was loaded with as its old value.
+    private void SeedFieldValues()
+    {
+        _lastFieldValues.Clear();
+        _autoSaveOldValues.Clear();
+
+        if (ViewModelMetadata<TViewModel>.Instance is { } metadata)
+        {
+            foreach (var (name, accessor) in metadata.Properties)
+                _lastFieldValues[name] = accessor.Get(Model);
+            return;
+        }
+
+        foreach (var property in typeof(TViewModel).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.CanRead && property.GetIndexParameters().Length == 0)
+                _lastFieldValues[property.Name] = property.GetValue(Model);
+        }
     }
 
     protected virtual void HandleInvalidSubmit(string message)
@@ -197,7 +232,8 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
         if (valid is false)
             return;
 
-        if (PreventDuplicateSubmissions && IsDuplicateSubmission())
+        // A second click while the first submit is still running is a duplicate too.
+        if (PreventDuplicateSubmissions && (Processing || IsDuplicateSubmission()))
             return;
 
         Processing = true;
@@ -236,7 +272,7 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
                 OnAfterSubmit(success);
 
                 if (PreventDuplicateSubmissions)
-                    _lastSubmitTime = DateTime.Now;
+                    _lastSubmitTimestamp = TimeProvider.System.GetTimestamp();
             }
         }
     }
@@ -308,10 +344,8 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
 
     private bool IsDuplicateSubmission()
     {
-        var isDuplicate = _lastSubmitTime.HasValue &&
-               DateTime.Now - _lastSubmitTime.Value < _duplicateSubmissionThreshold;
-
-        return isDuplicate;
+        return _lastSubmitTimestamp is { } last
+            && TimeProvider.System.GetElapsedTime(last) < DuplicateSubmissionThreshold;
     }
 
     private void CleanModelData()
@@ -372,44 +406,60 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
         }
     }
 
-    private void HandleFieldAutoSave(FieldIdentifier fieldIdentifier)
+    private void HandleFieldAutoSave(string fieldName, object? previousValue, object? currentValue)
     {
-        var fieldName = fieldIdentifier.FieldName;
-
         if (!IsFieldAutoSaveEnabled(fieldName))
             return;
 
-        if (_fieldAutoSaveTimers.TryGetValue(fieldName, out var existingTimer))
-        {
-            existingTimer.Dispose();
-        }
+        // A burst of changes is saved once, after the delay; the save sees the value from before the
+        // burst (or from before a failed save) as its old value.
+        if (_pendingAutoSaves.Remove(fieldName, out var pending))
+            pending.Cancel();
+        _autoSaveOldValues.TryAdd(fieldName, previousValue);
 
-        var currentValue = GetFieldValue(fieldIdentifier);
-        var previousValue = _lastFieldValues.TryGetValue(fieldName, out var prev) ? prev : null;
-
+        var oldValue = _autoSaveOldValues[fieldName];
         var delay = GetFieldAutoSaveDelay(fieldName);
-        var cancellationToken = ComponentToken;
+        var save = CancellationTokenSource.CreateLinkedTokenSource(ComponentToken);
+        _pendingAutoSaves[fieldName] = save;
 
-        _fieldAutoSaveTimers[fieldName] = new Timer(async _ =>
+        // On the dispatcher, not a ThreadPool timer: component state is only touched there, and an
+        // exception from an override goes to the ErrorBoundary instead of crashing the process.
+        _ = InvokeAsync(async () =>
         {
             try
             {
-                if (!cancellationToken.IsCancellationRequested)
-                {
-                    await AutoSaveAsync(fieldName, previousValue, currentValue, cancellationToken);
-                    _lastFieldValues[fieldName] = currentValue;
-                }
+                await Task.Delay(delay, save.Token);
+                await AutoSaveAsync(fieldName, oldValue, currentValue, save.Token);
+
+                if (IsPending(fieldName, save))
+                    _autoSaveOldValues.Remove(fieldName);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (save.IsCancellationRequested)
             {
+                // A newer change replaced this save, or the component is gone.
             }
             catch (Exception ex)
             {
-
-                await HandleFieldAutoSaveError(fieldName, ex, cancellationToken);
+                try
+                {
+                    await HandleFieldAutoSaveError(fieldName, ex, ComponentToken);
+                }
+                catch (Exception handlerError)
+                {
+                    await DispatchExceptionAsync(handlerError);
+                }
             }
-        }, null, delay, Timeout.InfiniteTimeSpan);
+            finally
+            {
+                if (IsPending(fieldName, save))
+                    _pendingAutoSaves.Remove(fieldName);
+                save.Dispose();
+            }
+        });
     }
+
+    private bool IsPending(string fieldName, CancellationTokenSource save)
+        => _pendingAutoSaves.TryGetValue(fieldName, out var current) && ReferenceEquals(current, save);
 
     private TimeSpan GetFieldAutoSaveDelay(string fieldName)
     {
@@ -640,11 +690,9 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
                 ValidationMessages = null;
             }
 
-            foreach (var timer in _fieldAutoSaveTimers.Values)
-            {
-                timer.Dispose();
-            }
-            _fieldAutoSaveTimers.Clear();
+            // Cancelled through ComponentToken (linked) in base.Dispose; nothing else to stop.
+            _pendingAutoSaves.Clear();
+            _autoSaveOldValues.Clear();
             _lastFieldValues.Clear();
         }
 
