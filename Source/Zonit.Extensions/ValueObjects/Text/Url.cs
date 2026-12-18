@@ -177,15 +177,34 @@ public readonly struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, 
     /// address, so here they are relative references on every OS — accepted only when relative URLs are,
     /// and never given a <c>file</c> scheme. <c>file:///…</c> written out is still an absolute URL.
     /// </remarks>
-    private static bool TryParseUri(string trimmedValue, bool allowRelative, [NotNullWhen(true)] out Uri? uri)
+    private static bool TryParseUri(string trimmedValue, bool allowRelative, [NotNullWhen(true)] out Uri? uri, bool stored = false)
     {
         if (IsImplicitFilePath(trimmedValue))
         {
             uri = null;
-            return allowRelative && Uri.TryCreate(trimmedValue, UriKind.Relative, out uri);
+            return allowRelative && (stored || IsPlausibleRelative(trimmedValue)) && Uri.TryCreate(trimmedValue, UriKind.Relative, out uri);
         }
 
-        return Uri.TryCreate(trimmedValue, allowRelative ? UriKind.RelativeOrAbsolute : UriKind.Absolute, out uri);
+        if (Uri.TryCreate(trimmedValue, UriKind.Absolute, out uri))
+            return true;
+
+        // System.Uri accepts almost any text as a relative reference ("not a url %%"). A relative URL here is
+        // a path, query or fragment: no whitespace or control characters, and every '%' starts an escape.
+        // Stored values keep the old, lenient reading.
+        return allowRelative && (stored || IsPlausibleRelative(trimmedValue)) && Uri.TryCreate(trimmedValue, UriKind.Relative, out uri);
+    }
+
+    private static bool IsPlausibleRelative(ReadOnlySpan<char> value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (char.IsWhiteSpace(c) || char.IsControl(c))
+                return false;
+            if (c == '%' && (i + 2 >= value.Length || !char.IsAsciiHexDigit(value[i + 1]) || !char.IsAsciiHexDigit(value[i + 2])))
+                return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -242,14 +261,12 @@ public readonly struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, 
     /// <exception cref="UriFormatException">Thrown when the result is longer than <see cref="MaxLength"/>.</exception>
     public Url WithQueryParameter(string key, string value)
     {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        ArgumentNullException.ThrowIfNull(value);
         if (Uri is null)
             throw new InvalidOperationException("Cannot add query parameter to an empty URL.");
-        
-        var builder = new UriBuilder(Uri);
-        var query = System.Web.HttpUtility.ParseQueryString(builder.Query);
-        query[key] = value;
-        builder.Query = query.ToString();
-        return new Url(builder.Uri);
+
+        return RewriteQuery(key, $"{Uri.EscapeDataString(key)}={Uri.EscapeDataString(value)}");
     }
 
     /// <summary>
@@ -260,14 +277,57 @@ public readonly struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, 
     /// <exception cref="InvalidOperationException">Thrown when the URL has no value.</exception>
     public Url WithoutQueryParameter(string key)
     {
+        ArgumentException.ThrowIfNullOrEmpty(key);
         if (Uri is null)
             throw new InvalidOperationException("Cannot remove query parameter from an empty URL.");
-        
-        var builder = new UriBuilder(Uri);
-        var query = System.Web.HttpUtility.ParseQueryString(builder.Query);
-        query.Remove(key);
-        builder.Query = query.ToString();
-        return new Url(builder.Uri);
+
+        return RewriteQuery(key, replacement: null);
+    }
+
+    /// <summary>
+    /// Drops every <paramref name="key"/> pair from the query and, when <paramref name="replacement"/> is given,
+    /// puts it where the first one was (or at the end). Every other pair is kept byte for byte: re-encoding them
+    /// (<c>%20</c> to <c>+</c>) breaks signed URLs such as S3 pre-signed links.
+    /// </summary>
+    private Url RewriteQuery(string key, string? replacement)
+    {
+        var text = Value;
+        var hash = text.IndexOf('#');
+        var fragment = hash < 0 ? string.Empty : text[hash..];
+        var beforeFragment = hash < 0 ? text : text[..hash];
+        var mark = beforeFragment.IndexOf('?');
+        var path = mark < 0 ? beforeFragment : beforeFragment[..mark];
+        var query = mark < 0 ? string.Empty : beforeFragment[(mark + 1)..];
+
+        var pairs = new List<string>();
+        var replaced = false;
+        foreach (var pair in query.Split('&'))
+        {
+            if (pair.Length == 0)
+                continue;
+
+            var equals = pair.IndexOf('=');
+            var name = Uri.UnescapeDataString((equals < 0 ? pair : pair[..equals]).Replace('+', ' '));
+            if (!string.Equals(name, key, StringComparison.Ordinal))
+            {
+                pairs.Add(pair);
+                continue;
+            }
+
+            if (replacement is not null && !replaced)
+            {
+                pairs.Add(replacement);
+                replaced = true;
+            }
+        }
+
+        if (replacement is not null && !replaced)
+            pairs.Add(replacement);
+
+        var rebuilt = pairs.Count == 0
+            ? path + fragment
+            : $"{path}?{string.Join('&', pairs)}{fragment}";
+        return new Url(rebuilt, allowRelative: !IsAbsolute);
     }
 
     /// <summary>
@@ -450,6 +510,11 @@ public readonly struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, 
     /// Tries to create a URL from the specified address.
     /// Accepts both absolute (<c>https://example.com</c>) and relative (<c>/path</c>) URLs.
     /// </summary>
+    /// <remarks>
+    /// Unlike <see cref="Url(string)"/>, which requires an absolute URL, this and the implicit conversion accept
+    /// a relative one, as navigation and breadcrumbs need. A relative URL is a path, query or fragment without
+    /// whitespace or control characters, whose every <c>%</c> starts an escape.
+    /// </remarks>
     /// <param name="value">URL address.</param>
     /// <param name="url">Created URL or default if value is invalid.</param>
     /// <returns>True if URL was created, false otherwise.</returns>
@@ -499,7 +564,7 @@ public readonly struct Url : IEquatable<Url>, IComparable<Url>, IParsable<Url>, 
     /// </remarks>
     public static Url FromStorage(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value) || !TryParseUri(value.Trim(), allowRelative: true, out var uri))
+        if (string.IsNullOrWhiteSpace(value) || !TryParseUri(value.Trim(), allowRelative: true, out var uri, stored: true))
             return Empty;
 
         return new Url(uri, _: true);

@@ -176,4 +176,41 @@ public class UrlTests
 
         Assert.Throws<UriFormatException>(() => url.WithQueryParameter("key", "value"));
     }
+
+    [Fact]
+    public void WithQueryParameter_keeps_the_other_pairs_byte_for_byte()
+    {
+        var signed = new Url("https://bucket.s3.amazonaws.com/a.pdf?X-Amz-Credential=AKIA%2F20261218&q=a%20b&X-Amz-Signature=abc");
+
+        var result = signed.WithQueryParameter("download", "1");
+
+        Assert.Equal("https://bucket.s3.amazonaws.com/a.pdf?X-Amz-Credential=AKIA%2F20261218&q=a%20b&X-Amz-Signature=abc&download=1", result.Value);
+    }
+
+    [Fact]
+    public void WithQueryParameter_replaces_an_existing_key_in_place()
+        => Assert.Equal("https://x.test/?a=1&b=new%20value&c=3#top",
+            new Url("https://x.test/?a=1&b=2&c=3#top").WithQueryParameter("b", "new value").Value);
+
+    [Fact]
+    public void WithoutQueryParameter_removes_only_that_key()
+        => Assert.Equal("https://x.test/p?q=a%20b", new Url("https://x.test/p?q=a%20b&page=2").WithoutQueryParameter("page").Value);
+
+    [Fact]
+    public void Query_parameters_work_on_a_relative_url()
+        => Assert.Equal("/search?q=x&page=2", Url.Create("/search?q=x", allowRelative: true).WithQueryParameter("page", "2").Value);
+
+    [Theory]
+    [InlineData("not a url %%")]
+    [InlineData("a b")]
+    [InlineData("100%")]
+    public void Text_that_is_not_a_relative_reference_is_rejected(string input)
+    {
+        Assert.False(Url.TryCreate(input, out _));
+        Assert.False(((Url)input).HasValue);
+    }
+
+    [Fact]
+    public void FromStorage_still_reads_a_lenient_relative_value()
+        => Assert.True(Url.FromStorage("old value with spaces").HasValue);
 }
