@@ -221,7 +221,7 @@
                            "user-agent", "schedule", "assets", "binding", "exceptions", "observability",
                            "auth", "appdata", "cultures", "organizations", "projects", "tenants",
                            "hosting", "areas", "pages", "layouts", "hydration", "permissions", "ui-services", "seo",
-                           "document", "sitemaps", "aot", "mudblazor", "changelog" };
+                           "document", "sitemaps", "aot", "mudblazor", "upgrading", "changelog" };
 
         // Read every doc of those areas in the materialized folder: frontmatter description and globs, and the
         // body after the frontmatter. A doc without a description is listed under its first heading. The same
