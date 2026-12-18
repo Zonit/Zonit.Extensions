@@ -1,0 +1,48 @@
+name: Build and Test
+
+on:
+  pull_request:
+  push:
+    branches: [master, net11]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Restore
+        run: dotnet restore Zonit.Extensions.sln
+
+      # Analyzer warnings are errors here: the packages ship with none, trim/AOT included.
+      - name: Build
+        run: dotnet build Zonit.Extensions.sln -c Release --no-restore -warnaserror
+
+      - name: Test
+        run: >-
+          dotnet test Zonit.Extensions.sln -c Release --no-build
+          --logger "trx;LogFileName=results.trx" --results-directory TestResults
+
+      # Packing runs the instruction-docs packaging targets; a broken pack fails here, not at release time.
+      - name: Pack
+        run: dotnet pack Zonit.Extensions.sln -c Release --no-build -o artifacts
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: TestResults
