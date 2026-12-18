@@ -223,29 +223,39 @@ JsonSerializer.Serialize(Currency.PLN);         // "PLN"
 JsonSerializer.Serialize(new Percent(23.5m));   // 23.5    (a number; a null Percent? is null)
 ```
 
-Reads are **lenient by design** — a payload you do not control must not throw mid-deserialization:
+Reads are **strict**, one policy for every value object: `null`, `""` and blank text read as `Empty`; text
+that is not a valid value, and a token that is not a string, throw `JsonException`, which ASP.NET Core answers
+with a 400 instead of a silent blank:
 
 ```csharp
-// 200 characters into a 60-character Title:
-JsonSerializer.Deserialize<Title>("\"" + new string('x', 200) + "\"").HasValue;   // false, no exception
+JsonSerializer.Deserialize<Title>("\"" + new string('x', 200) + "\"");   // JsonException
+JsonSerializer.Deserialize<Title>("null");                                // Title.Empty
+JsonSerializer.Deserialize<Price>("-5");                                  // -5: whatever Write produces reads back
 ```
 
-So a round-trip through JSON can silently drop an over-long value. Validate after deserializing when the
-field is required.
-
-The numeric value objects are the exception — `Price`, `Money`, `Percent` and `FileSize` read strictly.
-Whatever their converter writes reads back to the same value (a negative `Price` included), and anything
-else throws `JsonException`, which ASP.NET Core answers with a 400 instead of a silent `Zero` amount:
-
-```csharp
-JsonSerializer.Deserialize<Money>("\"abc\"");   // JsonException (was Money.Zero before 10.0.0-preview.30)
-JsonSerializer.Deserialize<Price>("-5");        // -5 (was Price.Zero)
-JsonSerializer.Deserialize<Price>("null");      // Price.Zero — null into a non-nullable Price/Money/Percent
-```
+Values stored past today's rules are read from the database with `FromStorage(string?)`, which every
+string value object has and which never throws; do not route stored data through JSON reads.
 
 Every value object carries its own `[JsonConverter]` attribute, so there is nothing to register in
 `JsonSerializerOptions`. (`ValueObjectJsonConverterFactory`, which only repeated those attributes, was
 removed in 11.0: delete any `Converters.Add(new ValueObjectJsonConverterFactory())`.)
+
+## Owner
+
+`Owner` is the one owner of a record: a user, an organization or a project. Use it instead of several
+nullable id columns of which exactly one may be set (a wallet owned by a user or by an organization).
+
+```csharp
+Owner owner = Owner.User(userId);             // or Organization(id), Project(id); Identity/Organization/Project convert implicitly
+owner.ToString();                             // "user:8c7d2f0e-…"  (URLs, JSON, logs)
+Owner.TryParse("project:8c7d…", null, out var parsed);
+if (owner.IsOrganization) { … }
+```
+
+Zonit.Database maps an `Owner` property as two columns, `{Name}Kind` (tinyint) and `{Name}Id`, with one index
+on both. A record with an organization, a project *and* an author keeps those as `Organization`, `Project` and
+`Identity`: that is a scope, not an owner. Which organization a project belongs to is the Projects service's
+answer, not encoded here.
 
 ## EF Core mapping
 

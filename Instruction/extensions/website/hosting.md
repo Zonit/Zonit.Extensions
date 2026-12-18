@@ -134,7 +134,7 @@ Every toggle is per-Site. Two Sites in one host can disagree on all of them.
 | `Hsts` | `bool` | `true` | `UseHsts()` — non-Development only |
 | `HttpsRedirection` | `bool` | `true` | `UseHttpsRedirection()` |
 | `Compression` | `bool` | `true` | `UseResponseCompression()` — zstd, Brotli, gzip (preferred in that order on equal q) |
-| `Proxy` | `bool` | `false` | `UseForwardedHeaders()` — non-Development only |
+| `Proxy` | `bool` | `false` | `UseForwardedHeaders()` — non-Development only; trusts loopback and private networks; add others (Cloudflare) via `ForwardedHeadersOptions.KnownIPNetworks` |
 | `AntiForgery` | `bool` | `true` | `UseAntiforgery()` — token check on form posts; see "Forms and CSRF" below |
 | `SecurityHeaders` | `bool` | `true` | adds `X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Referrer-Policy`, masks `Server` |
 | `ExceptionHandlerPath` | `string?` | `"/error"` | non-Development only; `null` disables |

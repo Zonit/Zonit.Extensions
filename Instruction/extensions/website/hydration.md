@@ -98,8 +98,13 @@ All six are registered by `AddWebsite()` via
 | `CultureStateBridge` | `ZonitCulturesExtension` | `string` (BCP 47 tag) | `ICultureManager.SetCulture` | culture `HasValue` |
 | `WorkspaceStateBridge` | `ZonitOrganizationsExtension` | `Organizations.StateModel` | `IWorkspaceManager.Initialize` | `manager.State` non-null |
 | `CatalogStateBridge` | `ZonitProjectsExtension` | `Projects.StateModel` | `ICatalogManager.Initialize` | `manager.State` non-null |
-| `CookieStateBridge` | `ZonitCookiesExtension` | `List<CookieModel>` | `ICookiesRepository.Initialize` | at least one cookie |
+| `CookieStateBridge` | `ZonitCookiesExtension` | `List<CookieModel>` (allow-listed only) | `ICookiesRepository.Initialize` | at least one listed cookie |
 | `TenantStateBridge` | `ZonitTenantsExtension` | `TenantSnapshot` | `ITenantRepository.Initialize` | tenant resolved |
+
+Only allow-listed cookies travel into the circuit: the Site's theme cookie and the names registered with
+`services.AddCircuitCookies("ui.theme", ...)`. The persisted state is readable by script in Auto/WebAssembly,
+so the session cookie and `.AspNetCore.*` never travel, even when listed; read the identity through
+`IAuthenticatedProvider` instead.
 
 `AuthStateBridge` restores only when the circuit's `AuthenticationStateProvider` has not been handed
 a principal by the host. With the kernel's provider it always has — the circuit takes the identity

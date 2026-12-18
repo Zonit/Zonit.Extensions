@@ -172,6 +172,18 @@ Prefer the class attributes `[LayoutKey("…")]` / `[NoLayout]` — they are rea
 instantiated, so there is no flicker. Setting `LayoutKey` after first render costs one extra
 render with the new chrome. Details in `.zonit/extensions/website/layouts.md`.
 
+`NotFound()` answers 404 for a route parameter that names nothing; the Site renders its not-found page
+(`o.UseNotFoundPage<NotFound>()` on the Site, a page with its own `@page "/not-found"`), in static and
+interactive rendering, and for routes no page matches:
+
+```csharp
+Model = await Articles.FindAsync(Slug, cancellationToken);
+if (Model is null) { NotFound(); return; }
+```
+
+A form POST that a page can no longer take (a stale tab: signed out elsewhere, or the form is gone) is answered
+303 to the page instead of a bare 400 (`SiteOptions.StalePostRedirect`, on by default).
+
 ## `PageViewBase<T>` — read-only pages
 
 ```csharp
