@@ -29,8 +29,8 @@ namespace Zonit.Extensions.Website;
 /// reflection-visible; a string resolved against <c>ILayoutRegistry</c> does not, and it matches
 /// how every other layout in this framework is selected.</para>
 ///
-/// <para>Replaceable: <c>AppBase.RoutesComponent</c> points here by default, and a derived shell
-/// can point it anywhere.</para>
+/// <para>Replaceable: <c>AppBase.BuildRoutes()</c> renders this by default, and a derived shell
+/// can override it.</para>
 /// </remarks>
 public sealed class WebsiteRoutes : ComponentBase
 {
@@ -88,8 +88,15 @@ public sealed class WebsiteRoutes : ComponentBase
     /// lives alongside an area.
     /// </summary>
     private IEnumerable<Assembly> ResolveAssemblies()
+        => ResolveAssemblies(AppAssembly ?? Assembly.GetEntryAssembly(), Site.Areas, AdditionalAssemblies);
+
+    /// <summary>
+    /// Each area's <see cref="IWebsiteArea.ComponentsAssembly"/> — the assembly endpoint mapping uses — so a
+    /// page in an overridden components assembly is routable interactively as well as in SSR.
+    /// </summary>
+    internal static List<Assembly> ResolveAssemblies(
+        Assembly? app, IEnumerable<IWebsiteArea> areas, IEnumerable<Assembly>? additional)
     {
-        var app = AppAssembly ?? Assembly.GetEntryAssembly();
         var seen = new HashSet<Assembly>();
 
         if (app is not null)
@@ -97,16 +104,16 @@ public sealed class WebsiteRoutes : ComponentBase
 
         var result = new List<Assembly>();
 
-        foreach (var area in Site.Areas)
+        foreach (var area in areas)
         {
-            var assembly = area.GetType().Assembly;
+            var assembly = area.ComponentsAssembly;
             if (seen.Add(assembly))
                 result.Add(assembly);
         }
 
-        if (AdditionalAssemblies is not null)
+        if (additional is not null)
         {
-            foreach (var assembly in AdditionalAssemblies)
+            foreach (var assembly in additional)
                 if (seen.Add(assembly))
                     result.Add(assembly);
         }
