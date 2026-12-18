@@ -94,4 +94,8 @@ public class IdentityTests
         Assert.Equal(Id, envelope.Owner.Id);
         Assert.Equal("ok", envelope.After);
     }
+
+    [Fact]
+    public void ToString_without_a_name_is_the_id_alone()
+        => Assert.Equal(Id.ToString(), new Identity(Id, Title.Empty, [new Role("admin")], []).ToString());
 }

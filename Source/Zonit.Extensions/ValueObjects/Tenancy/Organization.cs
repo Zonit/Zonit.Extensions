@@ -67,7 +67,7 @@ public readonly struct Organization : IEquatable<Organization>, IParsable<Organi
     public static bool operator ==(Organization a, Organization b) => a.Equals(b);
     public static bool operator !=(Organization a, Organization b) => !a.Equals(b);
 
-    public override string ToString() => HasSnapshot ? $"{_name.Value} ({_id})" : _id.ToString();
+    public override string ToString() => _name.HasValue ? $"{_name.Value} ({_id})" : _id.ToString();
 
     public static Organization Create(string value) =>
         TryCreate(value, out var o) ? o : throw new FormatException($"Cannot parse '{value}' as Organization.");

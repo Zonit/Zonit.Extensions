@@ -133,7 +133,7 @@ public readonly struct Identity : IEquatable<Identity>, IParsable<Identity>
     public static bool operator ==(Identity a, Identity b) => a.Equals(b);
     public static bool operator !=(Identity a, Identity b) => !a.Equals(b);
 
-    public override string ToString() => HasSnapshot ? $"{_name.Value} ({_id})" : _id.ToString();
+    public override string ToString() => _name.HasValue ? $"{_name.Value} ({_id})" : _id.ToString();
 
     /// <summary>Creates an Id-only identity from a Guid string.</summary>
     public static Identity Create(string value) =>

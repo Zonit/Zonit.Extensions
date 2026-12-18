@@ -50,4 +50,8 @@ public class OrganizationTests
 
         Assert.Equal(longName, read.Name.Value);
     }
+
+    [Fact]
+    public void ToString_without_a_name_is_the_id_alone()
+        => Assert.Equal(Id.ToString(), new Organization(Id, Title.Empty, new UrlSlug("acme")).ToString());
 }

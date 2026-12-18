@@ -66,7 +66,7 @@ public readonly struct Project : IEquatable<Project>, IParsable<Project>
     public static bool operator ==(Project a, Project b) => a.Equals(b);
     public static bool operator !=(Project a, Project b) => !a.Equals(b);
 
-    public override string ToString() => HasSnapshot ? $"{_name.Value} ({_id})" : _id.ToString();
+    public override string ToString() => _name.HasValue ? $"{_name.Value} ({_id})" : _id.ToString();
 
     public static Project Create(string value) =>
         TryCreate(value, out var p) ? p : throw new FormatException($"Cannot parse '{value}' as Project.");
