@@ -37,6 +37,11 @@
     <ProjectReference Include="..\..\Source\Zonit.Extensions\Zonit.Extensions.csproj" />
     <ProjectReference Include="..\..\Source\Zonit.Extensions.Website\Zonit.Extensions.Website.csproj" />
     <ProjectReference Include="..\..\Source\Zonit.Extensions.Configuration\Zonit.Extensions.Configuration.csproj" />
+    <ProjectReference Include="..\..\Source\Zonit.Extensions.Tenants\Zonit.Extensions.Tenants.csproj" />
+    <ProjectReference Include="..\..\Source\Zonit.Extensions.Cultures\Zonit.Extensions.Cultures.csproj" />
+    <ProjectReference Include="..\..\Source\Zonit.Extensions.Auth\Zonit.Extensions.Auth.csproj" />
+    <ProjectReference Include="..\..\Source\Zonit.Extensions.Organizations\Zonit.Extensions.Organizations.csproj" />
+    <ProjectReference Include="..\..\Source\Zonit.Extensions.Projects\Zonit.Extensions.Projects.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -86,12 +86,17 @@ internal static class ConfigurationJsonWriter
         Type? expected,
         JsonSerializerOptions? options)
     {
-        // Property metadata for this level, when the model type is registered. Absent metadata is
-        // not an error — every child then falls back to the text heuristic.
-        var properties = expected is not null && options is not null
-            && options.TryGetTypeInfo(expected, out var info)
-            ? info.Properties
-            : null;
+        // Metadata for this level, when the model type is registered. Absent metadata is not an
+        // error — every child then falls back to the text heuristic.
+        var info = TypeInfoOf(expected, options);
+
+        // A dictionary's children are its entries: each one is the value type, whatever its key.
+        // Without this, a Dictionary<string, string> entry "2026" or "true" was written as a number
+        // or a bool and the whole setting failed to read.
+        var entryType = info is { Kind: JsonTypeInfoKind.Dictionary }
+            ? info.ElementType
+            : info is null ? DictionaryValueTypeOf(expected) : null;
+        var properties = info is { Kind: JsonTypeInfoKind.Object } ? info.Properties : null;
 
         writer.WriteStartObject();
 
@@ -102,7 +107,7 @@ internal static class ConfigurationJsonWriter
             // lets appsettings.json use the natural "Title" while blobs use "title".
             writer.WritePropertyName(child.Key);
 
-            Type? childType = null;
+            var childType = entryType;
             if (properties is not null)
             {
                 foreach (var property in properties)
@@ -127,7 +132,9 @@ internal static class ConfigurationJsonWriter
         Type? expected,
         JsonSerializerOptions? options)
     {
-        var elementType = ElementTypeOf(expected);
+        var elementType = TypeInfoOf(expected, options) is { Kind: JsonTypeInfoKind.Enumerable } info
+            ? info.ElementType
+            : ElementTypeOf(expected);
 
         writer.WriteStartArray();
 
@@ -158,6 +165,13 @@ internal static class ConfigurationJsonWriter
 
         return children.Length > 0;
     }
+
+    private static JsonTypeInfo? TypeInfoOf(Type? type, JsonSerializerOptions? options)
+        => type is not null && options is not null && options.TryGetTypeInfo(type, out var info) ? info : null;
+
+    /// <summary>The value type of a generic dictionary with no metadata (<c>Dictionary&lt;K, V&gt;</c>).</summary>
+    private static Type? DictionaryValueTypeOf(Type? type)
+        => type is { IsGenericType: true } && type.GetGenericArguments() is [_, var value] ? value : null;
 
     private static Type? ElementTypeOf(Type? collection)
     {
