@@ -83,6 +83,14 @@ public readonly struct Slug : IEquatable<Slug>, IComparable<Slug>, IParsable<Slu
     public static Slug Create(string value) => new(value);
 
     /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static Slug FromStorage(string? value) => TryCreate(value, out var stored) ? stored : Empty;
+
+    /// <summary>
     /// Validates <paramref name="value"/> as a slug without throwing. Nothing is trimmed or changed.
     /// </summary>
     /// <param name="value">The candidate slug.</param>

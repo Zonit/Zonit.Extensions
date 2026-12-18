@@ -118,6 +118,14 @@ public readonly partial struct Credential : IEquatable<Credential>, IComparable<
     }
 
     /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static Credential FromStorage(string? value) => TryCreate(value, out var stored) ? stored : Empty;
+
+    /// <summary>
     /// Creates a credential from a Guid identifier (machine-issued).
     /// <see cref="Kind"/> will be <see cref="CredentialKind.Id"/>.
     /// </summary>

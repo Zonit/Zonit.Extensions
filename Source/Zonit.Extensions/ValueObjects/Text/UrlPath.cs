@@ -93,6 +93,14 @@ public readonly struct UrlPath : IEquatable<UrlPath>, IComparable<UrlPath>, IPar
     public static UrlPath Create(string? value) => new(value);
 
     /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static UrlPath FromStorage(string? value) => TryCreate(value, out var stored) ? stored : Empty;
+
+    /// <summary>
     /// Non-throwing factory. False for null, blank, over-long or absolute input — blank text is
     /// "no path", which the constructor maps to <see cref="Empty"/> but this method reports as a
     /// failure, like every other value object's <c>TryCreate</c>.

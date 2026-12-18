@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
@@ -266,6 +266,14 @@ public readonly struct Zone : IEquatable<Zone>, IParsable<Zone>, ISpanParsable<Z
 
     /// <inheritdoc />
     public override string ToString() => Value;
+
+    /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static Zone FromStorage(string? value) => TryCreate(value, out var stored) ? stored : Empty;
 
     /// <summary>
     /// Attempts to build a <see cref="Zone"/> from <paramref name="value"/>. Returns

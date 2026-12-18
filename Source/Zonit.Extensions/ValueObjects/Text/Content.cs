@@ -136,6 +136,14 @@ public readonly struct Content : IEquatable<Content>, IComparable<Content>, IPar
     public static Content Create(string value) => new(value);
 
     /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static Content FromStorage(string? value) => TryCreate(value, out var stored) ? stored : Empty;
+
+    /// <summary>
     /// Tries to create content from the specified value without throwing exceptions.
     /// </summary>
     /// <param name="value">Content text.</param>

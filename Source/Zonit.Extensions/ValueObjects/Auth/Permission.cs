@@ -83,6 +83,14 @@ public readonly partial struct Permission : IEquatable<Permission>, IComparable<
     }
 
     /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static Permission FromStorage(string? value) => TryCreate(value, out var stored) ? stored : Empty;
+
+    /// <summary>
     /// Checks whether <paramref name="other"/> is granted by this permission, expanding wildcards.
     /// E.g. <c>"orders.*"</c>.Implies(<c>"orders.read"</c>) → true.
     /// </summary>

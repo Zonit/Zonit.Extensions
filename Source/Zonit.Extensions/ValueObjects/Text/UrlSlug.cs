@@ -1,4 +1,4 @@
-﻿using Diacritics.Extensions;
+using Diacritics.Extensions;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -271,6 +271,14 @@ public readonly struct UrlSlug : IEquatable<UrlSlug>, IComparable<UrlSlug>, IPar
     /// Generates a slug from the specified text, like the constructor.
     /// </summary>
     public static UrlSlug Create(string value) => new(value);
+
+    /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static UrlSlug FromStorage(string? value) => TryCreate(value, out var stored) ? stored : Empty;
 
     /// <summary>
     /// Generates a slug from the specified text, reporting whether one could be made.

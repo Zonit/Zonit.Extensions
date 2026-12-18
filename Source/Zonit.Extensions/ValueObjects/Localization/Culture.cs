@@ -340,6 +340,14 @@ public readonly struct Culture : IEquatable<Culture>, IComparable<Culture>, IPar
     public static Culture Create(string value) => new(value);
 
     /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static Culture FromStorage(string? value) => TryCreate(value, out var stored) ? stored : Empty;
+
+    /// <summary>
     /// Tries to create a culture from the specified language code.
     /// </summary>
     /// <param name="value">Culture code.</param>

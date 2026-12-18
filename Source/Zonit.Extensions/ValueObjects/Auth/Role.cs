@@ -78,6 +78,14 @@ public readonly partial struct Role : IEquatable<Role>, IComparable<Role>, IPars
 
     public static Role Create(string value) => new(value);
 
+    /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static Role FromStorage(string? value) => TryCreate(value, out var stored) ? stored : Empty;
+
     public static bool TryCreate(string? value, out Role role)
     {
         if (string.IsNullOrWhiteSpace(value))

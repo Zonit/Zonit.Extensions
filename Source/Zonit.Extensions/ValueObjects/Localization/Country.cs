@@ -153,6 +153,14 @@ public readonly struct Country : IEquatable<Country>, IComparable<Country>, IPar
     public static Country Create(string code) => new(code);
 
     /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static Country FromStorage(string? value) => TryCreate(value, out var stored) ? stored : Empty;
+
+    /// <summary>
     /// Tries to create a country without throwing.
     /// </summary>
     /// <param name="code">Two-letter code, case-insensitive; surrounding whitespace is ignored.</param>

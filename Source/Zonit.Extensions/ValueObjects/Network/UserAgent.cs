@@ -127,6 +127,14 @@ public readonly partial struct UserAgent : IEquatable<UserAgent>, IComparable<Us
     public static UserAgent Create(string value) => new(value);
 
     /// <summary>
+    /// Reads a value a persistence layer stored — an EF Core value converter, a repository mapping a
+    /// column. Never throws: text that no longer passes the current rules reads as <see cref="Empty"/>
+    /// instead of failing the whole query.
+    /// </summary>
+    /// <remarks>Use it only for reading what was stored, never for user input.</remarks>
+    public static UserAgent FromStorage(string? value) => FromHeader(value);
+
+    /// <summary>
     /// Wraps <paramref name="value"/> if it is already normalized, without throwing. Does not trim or
     /// repair — <c>" Mozilla/5.0"</c> is rejected; <see cref="FromHeader"/> would accept it.
     /// </summary>
