@@ -130,6 +130,19 @@ public readonly partial struct Asset
             return next < 0 ? rest : rest[..next];
         }
 
+        /// <summary>
+        /// The type and subtype without parameters: <c>"text/plain"</c> for <c>"text/plain; charset=utf-8"</c>.
+        /// </summary>
+        public string Essence
+        {
+            get
+            {
+                var value = Value;
+                var semicolon = value.IndexOf(';');
+                return semicolon < 0 ? value : value[..semicolon].TrimEnd();
+            }
+        }
+
         /// <summary>Checks if this is an image MIME type.</summary>
         public bool IsImage => TypeSpan.Equals("image", StringComparison.OrdinalIgnoreCase);
 
@@ -143,7 +156,7 @@ public readonly partial struct Asset
         public bool IsText => TypeSpan.Equals("text", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Checks if this is a document (PDF, DOC, DOCX, etc.).</summary>
-        public bool IsDocument => Value switch
+        public bool IsDocument => Essence switch
         {
             "application/pdf" => true,
             "application/msword" => true,
@@ -156,7 +169,7 @@ public readonly partial struct Asset
         };
 
         /// <summary>Checks if this is an archive (ZIP, RAR, 7z, etc.).</summary>
-        public bool IsArchive => Value switch
+        public bool IsArchive => Essence switch
         {
             "application/zip" => true,
             "application/x-zip-compressed" => true,
@@ -172,7 +185,7 @@ public readonly partial struct Asset
         /// <summary>
         /// Gets the typical file extension for this MIME type (e.g., ".pdf").
         /// </summary>
-        public string Extension => Value switch
+        public string Extension => Essence switch
         {
             "image/jpeg" => ".jpg",
             "image/png" => ".png",
@@ -242,6 +255,17 @@ public readonly partial struct Asset
                 return null;
             }
 
+            // The value ends up in a Content-Type header: CR/LF or any other control character would
+            // split or corrupt it.
+            foreach (var c in normalizedValue)
+            {
+                if (char.IsControl(c))
+                {
+                    error = "MIME type cannot contain control characters.";
+                    return null;
+                }
+            }
+
             var slash = normalizedValue.IndexOf('/');
             if (slash < 0)
             {
@@ -249,7 +273,13 @@ public readonly partial struct Asset
                 return null;
             }
 
-            if (normalizedValue.AsSpan(0, slash).IsWhiteSpace() || SubtypeSegment(normalizedValue, slash).IsWhiteSpace())
+            var semicolon = normalizedValue.IndexOf(';');
+            var subtype = semicolon < 0
+                ? normalizedValue.AsSpan(slash + 1)
+                : normalizedValue.AsSpan(slash + 1, Math.Max(0, semicolon - slash - 1));
+            if (semicolon >= 0 && semicolon < slash
+                || !IsRestrictedName(normalizedValue.AsSpan(0, slash))
+                || !IsRestrictedName(subtype.TrimEnd()))
             {
                 error = "MIME type must have format 'type/subtype'.";
                 return null;
@@ -257,6 +287,21 @@ public readonly partial struct Asset
 
             error = null;
             return normalizedValue;
+        }
+
+        /// <summary>
+        /// RFC 6838 restricted-name: a letter or digit, then letters, digits and <c>!#$&amp;-^_.+</c>.
+        /// </summary>
+        private static bool IsRestrictedName(ReadOnlySpan<char> name)
+        {
+            if (name.Length == 0 || !char.IsAsciiLetterOrDigit(name[0]))
+                return false;
+            foreach (var c in name)
+            {
+                if (!char.IsAsciiLetterOrDigit(c) && c is not ('!' or '#' or '$' or '&' or '-' or '^' or '_' or '.' or '+'))
+                    return false;
+            }
+            return true;
         }
 
         /// <summary>

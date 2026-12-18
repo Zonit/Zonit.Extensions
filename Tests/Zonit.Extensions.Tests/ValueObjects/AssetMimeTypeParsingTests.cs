@@ -30,10 +30,38 @@ public class AssetMimeTypeParsingTests
         "ŻÓŁW/ĘĆ",
     };
 
+    // 11.0 checks the RFC 6838 name grammar: these passed the Split-based check but are not MIME types.
+    private static readonly HashSet<string> RejectedSince11 = ["a/b/c", "a/;", "a/ b ;c", "ŻÓŁW/ĘĆ"];
+
+    [Theory]
+    [InlineData("text/plain\r\nX-Injected: yes")]
+    [InlineData("text/plain\nx")]
+    [InlineData("text/pl\u0000ain")]
+    public void Control_characters_are_rejected(string value)
+        => Assert.False(Asset.MimeType.TryCreate(value, out _));
+
+    [Fact]
+    public void Parameters_do_not_hide_the_extension_or_kind()
+    {
+        var mime = new Asset.MimeType("text/plain; charset=utf-8");
+
+        Assert.Equal("text/plain", mime.Essence);
+        Assert.Equal(".txt", mime.Extension);
+        Assert.True(new Asset.MimeType("application/pdf; x=1").IsDocument);
+        Assert.True(new Asset.MimeType("application/zip;x=1").IsArchive);
+    }
+
     [Theory]
     [MemberData(nameof(Values))]
     public void Constructor_decides_as_before(string value)
     {
+        if (RejectedSince11.Contains(value))
+        {
+            Assert.Throws<ArgumentException>(() => new Asset.MimeType(value));
+            Assert.False(Asset.MimeType.TryCreate(value, out _));
+            return;
+        }
+
         var expected = Outcome(() => OldValidate(value));
         var actual = Outcome(() => new Asset.MimeType(value).Value);
 
@@ -100,4 +128,19 @@ public class AssetMimeTypeParsingTests
 
     private static string OldSubtype(string value)
         => value.Contains('/') ? value.Split('/')[1].Split(';')[0].Trim() : string.Empty;
+
+    [Fact]
+    public void A_stored_MIME_type_that_fails_the_grammar_reads_as_octet_stream()
+    {
+        // A V1 blob from before the RFC 6838 check.
+        var header = System.Text.Encoding.UTF8.GetBytes("""{"name":"a.bin","mimeType":"a/b/c"}""");
+        var blob = new byte[4 + header.Length + 3];
+        BitConverter.GetBytes(header.Length).CopyTo(blob, 0);
+        header.CopyTo(blob, 4);
+
+        var asset = Asset.FromStorageBytes(blob);
+
+        Assert.True(asset.HasValue);
+        Assert.Equal(Asset.MimeType.OctetStream, asset.MediaType);
+    }
 }

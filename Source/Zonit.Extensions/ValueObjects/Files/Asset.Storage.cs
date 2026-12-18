@@ -105,7 +105,8 @@ public readonly partial struct Asset
     /// <para>Reads what <see cref="ToStorageBytes"/> wrote: the stored <see cref="Sha256"/> is kept
     /// rather than recomputed, so do not feed it bytes from an untrusted source.</para>
     /// <para>A payload over <see cref="MaxSize"/> throws <see cref="ArgumentException"/>, like the
-    /// constructors; a blob that is not an asset at all reads as <see cref="Empty"/>.</para>
+    /// constructors; a blob that is not an asset at all reads as <see cref="Empty"/>. A stored MIME type
+    /// that no longer passes <see cref="MimeType"/>'s rules reads as <see cref="MimeType.OctetStream"/>.</para>
     /// </remarks>
     public static Asset FromStorageBytes(byte[]? bytes)
     {
@@ -141,6 +142,10 @@ public readonly partial struct Asset
         // Legacy JSON format (V1-V3) - first 4 bytes are header length
         return FromStorageBytesLegacy(bytes);
     }
+
+    /// <summary>A stored MIME type: kept when it is still valid, <see cref="MimeType.OctetStream"/> otherwise.</summary>
+    private static MimeType StoredMimeType(string? value)
+        => MimeType.TryCreate(value, out var mime) ? mime : MimeType.OctetStream;
 
     /// <summary>
     /// A file name read back from storage: kept when it is still valid, sanitized otherwise, so a
@@ -193,7 +198,7 @@ public readonly partial struct Asset
         offset += 2;
         if (bytes.Length < offset + mimeTypeLength)
             return Empty;
-        var mimeType = new MimeType(Encoding.UTF8.GetString(bytes, offset, mimeTypeLength));
+        var mimeType = StoredMimeType(Encoding.UTF8.GetString(bytes, offset, mimeTypeLength));
         offset += mimeTypeLength;
 
         // OriginalName
@@ -259,7 +264,7 @@ public readonly partial struct Asset
             return new Asset(
                 data: data,
                 originalName: StoredFileName(headerV3.OriginalName),
-                mimeType: new MimeType(headerV3.MimeType),
+                mimeType: StoredMimeType(headerV3.MimeType),
                 signature: signature,
                 id: headerV3.Id,
                 createdAt: headerV3.CreatedAt,
@@ -276,7 +281,7 @@ public readonly partial struct Asset
             return new Asset(
                 data: data,
                 originalName: StoredFileName(headerV2.OriginalName),
-                legacyMimeType: new MimeType(headerV2.MimeType),
+                legacyMimeType: StoredMimeType(headerV2.MimeType),
                 id: headerV2.Id,
                 createdAt: headerV2.CreatedAt
             );
@@ -290,7 +295,7 @@ public readonly partial struct Asset
             return new Asset(
                 data: data,
                 originalName: StoredFileName(legacyHeader.Name),
-                legacyMimeType: new MimeType(legacyHeader.MimeType),
+                legacyMimeType: StoredMimeType(legacyHeader.MimeType),
                 id: Guid.NewGuid(),
                 createdAt: DateTime.UtcNow
             );
