@@ -7,10 +7,22 @@ public class ZoneTests
     [InlineData("UTC")]
     [InlineData("UTC+2")]
     [InlineData("-05:00")]
-    [InlineData("America/Argentina/ComodRivadavia")]
     public void Accepts_ids_and_offsets(string value)
     {
         Assert.True(Zone.TryCreate(value, out var zone));
+        Assert.True(zone.Value.Length <= Zone.MaxLength);
+    }
+
+    [Fact]
+    public void The_longest_known_id_fits_MaxLength()
+    {
+        // A deprecated alias that only some tz databases still ship (Windows does; Ubuntu's tzdata does
+        // not), so the check runs only where the id exists.
+        const string longest = "America/Argentina/ComodRivadavia";
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById(longest, out _))
+            return;
+
+        Assert.True(Zone.TryCreate(longest, out var zone));
         Assert.True(zone.Value.Length <= Zone.MaxLength);
     }
 
