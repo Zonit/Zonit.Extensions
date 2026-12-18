@@ -72,23 +72,23 @@ public sealed class ThemeSettingsModel
     // Typography
     [Required]
     [Display(Name = "Font Family", Description = "Main font for all text")]
-    public FontFamily FontFamily { get; set; } = FontFamily.Inter;
+    public ThemeFontFamily FontFamily { get; set; } = ThemeFontFamily.Inter;
 
     [Required]
     [Display(Name = "Font Scale", Description = "Overall text size scale")]
-    public FontScale FontScale { get; set; } = FontScale.Normal;
+    public ThemeFontScale FontScale { get; set; } = ThemeFontScale.Normal;
 
     // Style
     [Required]
     [Display(Name = "Roundness", Description = "Corner rounding intensity")]
-    public Roundness Roundness { get; set; } = Roundness.Medium;
+    public ThemeRoundness Roundness { get; set; } = ThemeRoundness.Medium;
 
     [Required]
     [Display(Name = "Shadow", Description = "Shadow intensity for elevated elements")]
-    public Shadow Shadow { get; set; } = Shadow.Small;
+    public ThemeShadow Shadow { get; set; } = ThemeShadow.Small;
 }
 
-public enum FontFamily { Inter, Roboto, OpenSans, Poppins, Montserrat, Nunito, PlusJakartaSans }
-public enum FontScale  { Small, Normal, Large }
-public enum Roundness  { None, Small, Medium, Large }
-public enum Shadow     { None, Small, Medium, Large }
+public enum ThemeFontFamily { Inter, Roboto, OpenSans, Poppins, Montserrat, Nunito, PlusJakartaSans }
+public enum ThemeFontScale  { Small, Normal, Large }
+public enum ThemeRoundness  { None, Small, Medium, Large }
+public enum ThemeShadow     { None, Small, Medium, Large }
