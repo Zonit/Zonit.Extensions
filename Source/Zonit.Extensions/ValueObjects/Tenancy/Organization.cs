@@ -13,7 +13,7 @@ namespace Zonit.Extensions;
 /// <para>Same identity-snapshot pattern as the actor VO: Id is the stable key,
 /// <see cref="Name"/> and <see cref="Slug"/> are a lightweight snapshot
 /// hydrated by <c>Zonit.Database</c> when the consumer opts-in
-/// (<c>repo.Extension(x =&gt; x.Organization).GetAsync()</c>).
+/// (<c>repo.Extension(x =&gt; x.Organization).FirstOrDefaultAsync()</c>).
 /// Entities persist only the Id; the snapshot is re-materialized on read.</para>
 ///
 /// <para>For full operational data (billing, plan, members count, settings) use
