@@ -692,7 +692,7 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// </summary>
     /// <remarks>On success takes ownership of <paramref name="data"/> like
     /// <see cref="Asset(byte[], string?, MimeType?)"/>: the array is kept, not copied.</remarks>
-    public static bool TryCreate(byte[]? data, string? name, [NotNullWhen(true)] out Asset result)
+    public static bool TryCreate(byte[]? data, string? name, out Asset result)
     {
         result = Empty;
 
@@ -717,7 +717,7 @@ public readonly partial struct Asset : IEquatable<Asset>
     /// <summary>
     /// Tries to create Asset from stream.
     /// </summary>
-    public static bool TryCreate(Stream? stream, string? name, [NotNullWhen(true)] out Asset result)
+    public static bool TryCreate(Stream? stream, string? name, out Asset result)
     {
         result = Empty;
 

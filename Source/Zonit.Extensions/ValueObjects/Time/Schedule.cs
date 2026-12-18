@@ -898,7 +898,7 @@ public readonly record struct Schedule : IEquatable<Schedule>
     /// Tries to parse a schedule from a cron-like string.
     /// Format: "second minute hour dayOfMonth month dayOfWeek" (* = any)
     /// </summary>
-    public static bool TryParse(string? input, [NotNullWhen(true)] out Schedule result)
+    public static bool TryParse(string? input, out Schedule result)
     {
         result = Empty;
 

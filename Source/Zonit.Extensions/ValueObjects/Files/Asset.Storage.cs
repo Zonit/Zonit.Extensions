@@ -164,7 +164,7 @@ public readonly partial struct Asset
         if (bytes.Length < 6 || bytes[4] != (byte)'{')
             return false;
 
-        var headerLength = BitConverter.ToInt32(bytes, 0);
+        var headerLength = BinaryPrimitives.ReadInt32LittleEndian(bytes);
         return headerLength >= 2
             && headerLength <= bytes.Length - 4
             && bytes[4 + headerLength - 1] == (byte)'}';
@@ -245,7 +245,7 @@ public readonly partial struct Asset
         if (bytes is null || bytes.Length < 4)
             return Empty;
 
-        var headerLength = BitConverter.ToInt32(bytes, 0);
+        var headerLength = BinaryPrimitives.ReadInt32LittleEndian(bytes);
         if (headerLength <= 0 || bytes.Length < 4 + headerLength)
             return Empty;
 
@@ -309,10 +309,14 @@ public readonly partial struct Asset
     /// <summary>
     /// Validates asset against allowed MIME types.
     /// </summary>
-    public bool IsAllowedType(params MimeType[] allowedTypes)
+    public bool IsAllowedType(params ReadOnlySpan<MimeType> allowedTypes)
     {
-        var mediaType = MediaType;
-        return allowedTypes.Any(t => t == mediaType);
+        foreach (var type in allowedTypes)
+        {
+            if (type == MediaType)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>

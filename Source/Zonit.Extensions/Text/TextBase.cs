@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 
 namespace Zonit.Extensions.Text;
 
@@ -90,9 +90,9 @@ public abstract partial class TextBase<T>(string text) where T : TextBase<T>
     }
     #endregion
 
-    [GeneratedRegex("<.*?>", RegexOptions.Compiled)]
+    [GeneratedRegex("<.*?>")]
     private static partial Regex HtmlTagRegex();
 
-    [GeneratedRegex(@"[^\w\s]", RegexOptions.Compiled)]
+    [GeneratedRegex(@"[^\w\s]")]
     private static partial Regex SpecialCharRegex();
 }

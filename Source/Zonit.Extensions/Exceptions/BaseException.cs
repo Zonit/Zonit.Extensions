@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 
 namespace Zonit.Extensions;
@@ -49,9 +49,9 @@ public abstract class BaseException : Exception
         {
             try
             {
-                return string.Format(template, parameters);
+                return string.Format(System.Globalization.CultureInfo.InvariantCulture, template, parameters);
             }
-            catch
+            catch (FormatException)
             {
                 // If formatting fails, return template without formatting
                 return template;
@@ -66,7 +66,7 @@ public abstract class BaseException : Exception
 /// Use this for modules with multiple error types.
 /// </summary>
 public abstract class BaseException<TErrorCode> : BaseException
-    where TErrorCode : Enum
+    where TErrorCode : struct, Enum
 {
     /// <summary>
     /// Error code as enum (e.g., WalletErrorCode.NotFound)
