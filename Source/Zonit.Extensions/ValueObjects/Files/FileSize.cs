@@ -375,8 +375,12 @@ public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, I
 
         s = s.Trim().ToUpperInvariant();
 
+        // The culture that formatted the text reads it back: ToString uses CurrentCulture when no
+        // provider is given, with group separators ("1,234,567 B") and a culture decimal ("1,5 KB").
+        provider ??= CultureInfo.CurrentCulture;
+
         // Try direct number (bytes)
-        if (long.TryParse(s, NumberStyles.Integer, provider, out var bytes))
+        if (long.TryParse(s, NumberStyles.Integer | NumberStyles.AllowThousands, provider, out var bytes))
         {
             if (bytes >= 0)
             {
@@ -393,11 +397,15 @@ public readonly struct FileSize : IEquatable<FileSize>, IComparable<FileSize>, I
             if (s.EndsWith(unit, StringComparison.Ordinal))
             {
                 var numberPart = s[..^unit.Length].Trim();
-                if (double.TryParse(numberPart, NumberStyles.Float, provider ?? CultureInfo.InvariantCulture, out var value) && value >= 0)
+                if (decimal.TryParse(numberPart, NumberStyles.Number, provider, out var value) && value >= 0)
                 {
-                    result = new FileSize((long)(value * multiplier));
+                    var total = value * multiplier;
+                    if (total > long.MaxValue)
+                        return false;
+                    result = new FileSize((long)total);
                     return true;
                 }
+                return false;
             }
         }
 
