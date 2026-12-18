@@ -683,6 +683,9 @@ public static class WebsiteServiceCollectionExtensions
         branch.UseAuthorization();
         if (site.AntiForgery) branch.UseAntiforgery();
 
+        // After antiforgery and routing: a stale-tab POST to a page gets 303 to the page, not a bare 400.
+        if (site.StalePostRedirect) branch.Use(Zonit.Extensions.Website.Middlewares.StalePostRedirect.Invoke);
+
         // Zonit hydrators — order matters:
         //   Cookies   → snapshot of Request.Cookies into the scoped repository so
         //               ICookieProvider.Get(...) works without an extra round-trip

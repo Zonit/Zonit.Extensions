@@ -15,14 +15,60 @@ namespace Zonit.Extensions.Tests.Website;
 /// </summary>
 public partial class AntiforgeryTests
 {
-    private static Task<WebsiteTestHost> StartAsync(bool antiForgery, string directory = "/") => WebsiteTestHost.StartAsync(
+    // The stale-post redirect is off here so a rejection is visible as the framework's 400; the
+    // redirect has its own tests below.
+    private static Task<WebsiteTestHost> StartAsync(bool antiForgery, string directory = "/", bool stalePostRedirect = false) => WebsiteTestHost.StartAsync(
         website: w => w.AddArea<TestPagesArea>(),
         directory: directory,
         site: o =>
         {
             o.AddArea<TestPagesArea>();
             o.AntiForgery = antiForgery;
+            o.StalePostRedirect = stalePostRedirect;
         });
+
+    // ── Stale tab: a refused post becomes 303 to the page ──
+
+    [Fact]
+    public async Task A_post_with_a_stale_token_is_redirected_to_the_page()
+    {
+        await using var host = await StartAsync(antiForgery: true, stalePostRedirect: true);
+        var form = await GetFormAsync(host, FormPage.Path);
+
+        using var response = await PostAsync(host, FormPage.Path + "?tab=1", form with { Token = null }, fetchSite: "same-origin");
+
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+        Assert.Equal(FormPage.Path + "?tab=1", response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task A_post_naming_a_form_the_page_no_longer_renders_is_redirected()
+    {
+        await using var host = await StartAsync(antiForgery: true, stalePostRedirect: true);
+        var form = await GetFormAsync(host, FormPage.Path);
+
+        var request = new HttpRequestMessage(HttpMethod.Post, FormPage.Path)
+        {
+            Content = new FormUrlEncodedContent([new("_handler", "gone"), new("__RequestVerificationToken", form.Token!)]),
+        };
+        request.Headers.Add("Cookie", form.Cookie!);
+        request.Headers.Add("Sec-Fetch-Site", "same-origin");
+        request.Headers.Add("Origin", "http://localhost");
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_valid_post_is_untouched()
+    {
+        await using var host = await StartAsync(antiForgery: true, stalePostRedirect: true);
+        var form = await GetFormAsync(host, FormPage.Path);
+
+        using var response = await PostAsync(host, FormPage.Path, form, fetchSite: "same-origin");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 
     // ── SiteOptions.AntiForgery = true (the default): the token decides ──
 

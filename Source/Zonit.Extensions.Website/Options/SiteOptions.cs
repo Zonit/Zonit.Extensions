@@ -270,6 +270,13 @@ public class SiteOptions
     public bool AntiForgery { get; set; } = true;
 
     /// <summary>
+    /// A form POST to a page that answers 400 — a stale tab whose antiforgery token no longer fits,
+    /// or whose form is no longer rendered — is answered with 303 to the same page (or to the
+    /// <c>Location</c> the page set) instead of the framework's bare 400 text. On by default.
+    /// </summary>
+    public bool StalePostRedirect { get; set; } = true;
+
+    /// <summary>
     /// Adds baseline security response headers to every response from this Site:
     /// <c>X-Content-Type-Options: nosniff</c>, <c>X-Frame-Options: SAMEORIGIN</c>,
     /// <c>X-XSS-Protection: 1; mode=block</c>, <c>Referrer-Policy: strict-origin-when-cross-origin</c>,
