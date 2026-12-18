@@ -22,10 +22,11 @@ namespace Zonit.Extensions;
 ///         get dropped.</item>
 ///   <item>If only a single separator type is present, it is taken as the decimal
 ///         point regardless of which character it is.</item>
-///   <item>Multiple occurrences of a single separator (<c>"1.234.567"</c>) are treated
-///         as thousand separators except the last one, which is the decimal point.
-///         The grammar matches the conventions used by both <c>en-US</c> and
-///         <c>pl-PL</c> users.</item>
+///   <item>A separator that occurs more than once (<c>"1.234.567"</c>, <c>"1,000,000"</c>)
+///         is a thousand separator, and the number has no fraction. Thousand separators
+///         must split the integer part into groups of three digits.</item>
+///   <item>A trailing separator (<c>"1.5."</c>) and a repeated separator mixed with the
+///         other one (<c>"1.000,000.5"</c>) are rejected.</item>
 /// </list>
 ///
 /// <para>The output is always Invariant-culture-shaped: a single optional sign, digits,
@@ -50,6 +51,8 @@ namespace Zonit.Extensions;
 ///   <item><term><c>"1.234,56"</c> / <c>"1,234.56"</c></term><description><c>1234.56</c></description></item>
 ///   <item><term><c>"1.234"</c> / <c>"1,234"</c></term><description><c>1.234</c> (NOT 1234 — see ambiguity note)</description></item>
 ///   <item><term><c>"-19,99"</c></term><description><c>-19.99</c></description></item>
+///   <item><term><c>"1,000,000"</c> / <c>"1.000.000"</c></term><description><c>1000000</c></description></item>
+///   <item><term><c>"1.5."</c> / <c>"1.5.2"</c></term><description>rejected</description></item>
 /// </list>
 ///
 /// <para><b>Input length is hard-capped at <see cref="MaxInputLength"/> characters.</b>
@@ -126,18 +129,10 @@ internal static class NumericInputNormalizer
 
         var trimmed = buffer[..len];
 
-        // Locate the last occurrence of either separator — that is the decimal point
-        // in human-typed numbers. Everything before it is "integer part with optional
-        // thousand separators" which we strip wholesale.
-        int lastSep = -1;
-        for (int i = trimmed.Length - 1; i >= 0; i--)
-        {
-            if (trimmed[i] == '.' || trimmed[i] == ',')
-            {
-                lastSep = i;
-                break;
-            }
-        }
+        // Locate the last occurrence of either separator. It is the decimal point only when it
+        // occurs once; a separator that repeats ("1,000,000", "1.000.000") is a group separator
+        // and the number has no fraction.
+        int lastSep = trimmed.LastIndexOfAny('.', ',');
 
         if (lastSep < 0)
         {
@@ -146,27 +141,86 @@ internal static class NumericInputNormalizer
             return true;
         }
 
+        // "1.5." / "12," — a trailing separator is a typo, not a number.
+        if (lastSep == trimmed.Length - 1)
+            return false;
+
+        char last = trimmed[lastSep];
+        char other = last == '.' ? ',' : '.';
+        bool lastRepeats = trimmed[..lastSep].Contains(last);
+        bool hasOther = trimmed.Contains(other);
+
+        char group;
+        int decimalPoint;
+        if (lastRepeats)
+        {
+            // "1.000,000.5" mixes both separators with a repeated "decimal point": ambiguous.
+            if (hasOther)
+                return false;
+            group = last;
+            decimalPoint = -1;
+        }
+        else
+        {
+            group = other;
+            decimalPoint = lastSep;
+        }
+
+        // Group separators must split the integer part into whole thousands ("1,234,567"), so a
+        // typo such as "1.5.2" is rejected instead of being read as 152.
+        int integerEnd = decimalPoint < 0 ? trimmed.Length : decimalPoint;
+        if (!HasValidGroups(trimmed[..integerEnd], group))
+            return false;
+
         // Build "<digits-without-separators>.<fractional-digits>" in the second half of the
         // scratch buffer, which is guaranteed to be at least as long as the trimmed input.
         Span<char> output = scratch.Slice(input.Length, trimmed.Length);
         int o = 0;
-        for (int i = 0; i < lastSep; i++)
+        for (int i = 0; i < integerEnd; i++)
         {
             var c = trimmed[i];
-            if (c == '.' || c == ',') continue; // drop thousand separators
+            if (c == group) continue; // drop thousand separators
             output[o++] = c;
         }
 
-        // Fractional part follows only if there is at least one digit after the
-        // decimal point; otherwise we leave the value as the integer part.
-        if (lastSep < trimmed.Length - 1)
+        if (decimalPoint >= 0)
         {
             output[o++] = '.';
-            for (int i = lastSep + 1; i < trimmed.Length; i++)
+            for (int i = decimalPoint + 1; i < trimmed.Length; i++)
                 output[o++] = trimmed[i];
         }
 
         normalized = output[..o].ToString();
         return true;
+    }
+
+    /// <summary>
+    /// True when every group separator in <paramref name="integerPart"/> is followed by exactly
+    /// three digits and the leading group has one to three digits (after an optional sign).
+    /// An integer part without the separator is always valid.
+    /// </summary>
+    private static bool HasValidGroups(ReadOnlySpan<char> integerPart, char group)
+    {
+        int first = integerPart.IndexOf(group);
+        if (first < 0)
+            return true;
+
+        var lead = integerPart[..first];
+        if (lead is ['-' or '+', ..])
+            lead = lead[1..];
+        if (lead.Length is 0 or > 3)
+            return false;
+
+        var rest = integerPart[(first + 1)..];
+        while (true)
+        {
+            int next = rest.IndexOf(group);
+            var segment = next < 0 ? rest : rest[..next];
+            if (segment.Length != 3)
+                return false;
+            if (next < 0)
+                return true;
+            rest = rest[(next + 1)..];
+        }
     }
 }
