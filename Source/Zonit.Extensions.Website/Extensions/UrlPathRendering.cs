@@ -22,7 +22,7 @@ namespace Zonit.Extensions.Website;
 /// the URL <em>relative</em>, so the browser resolves it against the active
 /// <c>&lt;base href&gt;</c>: <c>href="components"</c> + <c>base="/dashboard/"</c>
 /// → <c>/dashboard/components</c>. The framework's NavMenu / breadcrumb renderers
-/// funnel every <see cref="UrlPath"/> through <see cref="ToHref"/> so consumers
+/// funnel every <see cref="UrlPath"/> through <see cref="ToHref(UrlPath)"/> so consumers
 /// never have to remember this gotcha per-area.</para>
 /// </remarks>
 public static class UrlPathRendering
@@ -39,7 +39,7 @@ public static class UrlPathRendering
     /// <para>This is the renderer's counterpart to <see cref="UrlPath.ToAbsolutePath"/>:
     /// where <see cref="UrlPath.ToAbsolutePath"/> guarantees a rooted form for
     /// scenarios that need an absolute path (cross-mount redirects, server-side
-    /// <c>Location:</c> headers), <see cref="ToHref"/> guarantees a relative form
+    /// <c>Location:</c> headers), <see cref="ToHref(UrlPath)"/> guarantees a relative form
     /// for scenarios that want path-base resolution to kick in.</para>
     ///
     /// <para><b>The site root is a special case.</b> Stripping the slash off <c>"/"</c> leaves
@@ -62,6 +62,17 @@ public static class UrlPathRendering
 
         var relative = raw[0] == '/' ? raw[1..] : raw;
         return FirstSegmentHasColon(relative) ? "./" + relative : relative;
+    }
+
+    /// <summary>A route string (<c>"/terms"</c>) as an <c>href</c>, exactly as <see cref="ToHref(UrlPath)"/>.</summary>
+    /// <remarks>
+    /// An extension on <see cref="UrlPath"/> is not found on a <see cref="string"/>: receiver lookup does
+    /// not apply user-defined conversions. This saves every page a <c>((UrlPath)Route).ToHref()</c>.
+    /// </remarks>
+    extension(string route)
+    {
+        /// <summary>The route without its leading slash, relative to <c>&lt;base href&gt;</c>.</summary>
+        public string ToHref() => ((UrlPath)route).ToHref();
     }
 
     private static bool FirstSegmentHasColon(string relative)

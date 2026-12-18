@@ -15,7 +15,7 @@ namespace Zonit.Extensions.Website;
 ///
 /// <para>An external destination is emitted verbatim. An in-site one is emitted <em>relative</em>
 /// so it resolves against the active <c>&lt;base href&gt;</c> — which is what carries both the
-/// mount and the culture prefix. See <see cref="UrlPathRendering.ToHref"/>.</para>
+/// mount and the culture prefix. See <see cref="UrlPathRendering.ToHref(UrlPath)"/>.</para>
 /// </remarks>
 public static class NavigationRendering
 {
