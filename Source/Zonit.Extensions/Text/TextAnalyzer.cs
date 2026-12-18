@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 
 namespace Zonit.Extensions.Text;
 
@@ -10,9 +10,8 @@ public sealed partial class TextAnalyzer(string text) : TextBase<TextAnalyzer>(t
     protected override TextAnalyzer Create(string text) => new(text);
 
     /// <summary>
-    /// Oblicza przybliżony czas czytania tekstu (zakłada średnią prędkość 200 słów/min).
+    /// Approximate reading time, at 200 words per minute plus half a second per punctuation mark.
     /// </summary>
-    /// <returns>Przybliżony czas czytania.</returns>
     public TimeSpan ReadingTime
     {
         get {
@@ -24,7 +23,7 @@ public sealed partial class TextAnalyzer(string text) : TextBase<TextAnalyzer>(t
             int wordCount = Text.Split(Separators, SplitOptions).Length;
             double minutes = wordCount / (double)wordsPerMinute;
 
-            // Typowe znaki interpunkcyjne, które mogą spowalniać czytanie
+            // Punctuation slows reading down.
             int punctuationMarks = Text.Count(c => c == '.' || c == ',' || c == ';' || c == ':' || c == '!' || c == '?');
             double additionalSeconds = punctuationMarks * 0.5;
 
@@ -60,11 +59,10 @@ public sealed partial class TextAnalyzer(string text) : TextBase<TextAnalyzer>(t
         var words = Text.Split(Separators, SplitOptions);
         int total = 0;
 
-        // Dodano polskie samogłoski: ąęółśźćń
-        var vowelRegex = new Regex("[aeiouyAEIOUYąęółśźćńĄĘÓŁŚŹĆŃ]+");
+        // Each run of vowels is one syllable. Polish ą, ę and ó are vowels; ł, ś, ź, ć and ń are not.
         foreach (var word in words)
         {
-            int count = vowelRegex.Matches(word).Count;
+            int count = VowelRunRegex().Count(word);
             total += Math.Max(1, count);
         }
 
@@ -76,8 +74,7 @@ public sealed partial class TextAnalyzer(string text) : TextBase<TextAnalyzer>(t
     #region Advanced Analysis
 
     /// <summary>
-    /// Wskaźnik czytelności tekstu za pomocą wskaźnika Flesch-Kincaid.
-    /// Wyższe wartości (bliżej 100) oznaczają łatwiejszy tekst, niższe trudniejszy.
+    /// Flesch reading-ease score from 0 to 100: higher is easier to read. Text without words scores 0.
     /// </summary>
     public double ReadabilityScore
     {
@@ -87,19 +84,22 @@ public sealed partial class TextAnalyzer(string text) : TextBase<TextAnalyzer>(t
                 return 0;
 
             int totalWords = Text.Split(Separators, SplitOptions).Length;
-            int totalSentences = Math.Max(1, SentenceRegex().Matches(Text).Count);
+            if (totalWords == 0)
+                return 0; // "..." has no words: the formula would divide by zero and return NaN.
+
+            int totalSentences = Math.Max(1, SentenceRegex().Count(Text));
             int totalSyllables = EstimateSyllables();
 
-            // Formuła Flesch Reading-Ease
+            // Flesch reading ease.
             double score = 206.835 - 1.015 * (totalWords / (double)totalSentences) - 84.6 * (totalSyllables / (double)totalWords);
 
-            // Ograniczamy wynik do zakresu 0-100
+            // Clamp to 0-100.
             return Math.Max(0, Math.Min(100, score));
         }
     }
 
     /// <summary>
-    /// Wskaźnik złożoności słownictwa na podstawie długości słów.
+    /// Vocabulary complexity from 0 to 100, from the unique-word ratio and word lengths.
     /// </summary>
     public double VocabularyComplexity
     {
@@ -117,16 +117,16 @@ public sealed partial class TextAnalyzer(string text) : TextBase<TextAnalyzer>(t
                 StringComparer.OrdinalIgnoreCase
             );
 
-            // Stosunek unikalnych słów do wszystkich słów
+            // Unique words over all words.
             double uniqueRatio = uniqueWords.Count / (double)words.Length;
 
-            // Średnia długość słów
+            // Average word length.
             double avgWordLength = words.Average(w => w.Length);
 
-            // Procent długich słów (powyżej 6 znaków)
+            // Share of long words (over 6 characters).
             double longWordsPercent = words.Count(w => w.Length > 6) / (double)words.Length;
 
-            // Łączony wskaźnik złożoności (0-100)
+            // Combined score, 0-100.
             return Math.Min(100, (uniqueRatio * 33) + (avgWordLength * 3) + (longWordsPercent * 40));
         }
     }
@@ -135,4 +135,7 @@ public sealed partial class TextAnalyzer(string text) : TextBase<TextAnalyzer>(t
 
     [GeneratedRegex(@"[.!?]+(?=\s+|$)")]
     private static partial Regex SentenceRegex();
+
+    [GeneratedRegex("[aeiouyąęóAEIOUYĄĘÓ]+")]
+    private static partial Regex VowelRunRegex();
 }
