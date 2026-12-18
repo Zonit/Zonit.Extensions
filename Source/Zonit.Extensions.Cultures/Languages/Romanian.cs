@@ -1,6 +1,6 @@
 namespace Zonit.Extensions.Cultures.Languages;
 
-internal class Romanian : LanguageModel
+internal sealed class Romanian : LanguageModel
 {
     public override string Code => "ro-ro";
     public override string EnglishName => "Romanian";

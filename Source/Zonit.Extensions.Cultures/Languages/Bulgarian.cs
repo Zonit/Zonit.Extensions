@@ -1,6 +1,6 @@
 namespace Zonit.Extensions.Cultures.Languages;
 
-internal class Bulgarian : LanguageModel
+internal sealed class Bulgarian : LanguageModel
 {
     public override string Code => "bg-bg";
     public override string EnglishName => "Bulgarian";

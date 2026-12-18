@@ -1,6 +1,6 @@
 namespace Zonit.Extensions.Cultures.Languages;
 
-internal class Greek : LanguageModel
+internal sealed class Greek : LanguageModel
 {
     public override string Code => "el-gr";
     public override string EnglishName => "Greek";

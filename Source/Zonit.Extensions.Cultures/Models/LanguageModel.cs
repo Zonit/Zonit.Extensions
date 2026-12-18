@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 
 namespace Zonit.Extensions.Cultures;
 
@@ -28,9 +28,8 @@ public abstract class LanguageModel
     public abstract string EnglishName { get; }
 
     /// <summary>
-    /// The name of the language in its own script / locale (e.g. <c>"Polski"</c>,
-    /// <c>"العربية"</c>). Defaults to <see cref="EnglishName"/> when not overridden —
-    /// safe fallback for languages where the two are identical.
+    /// The name of the language in its own script / locale (e.g. <c>"polski"</c>,
+    /// <c>"العربية"</c>). Every built-in sets it; defaults to <see cref="EnglishName"/>.
     /// </summary>
     public virtual string NativeName => EnglishName;
 
@@ -54,9 +53,7 @@ public abstract class LanguageModel
     /// requests without forcing the consumer to register one model per region.
     /// </summary>
     /// <remarks>
-    /// Resolution order in <c>LanguageService</c> is: exact <see cref="Code"/> match
-    /// first, then primary-subtag (the prefix before the hyphen), then anything in
-    /// <see cref="AlternativeCodes"/>. Keep entries lowercased and BCP-47-shaped.
+    /// Resolved exactly like <see cref="Code"/>. Keep entries lowercased and BCP-47-shaped.
     /// </remarks>
     public virtual IReadOnlyList<string> AlternativeCodes => Array.Empty<string>();
 }

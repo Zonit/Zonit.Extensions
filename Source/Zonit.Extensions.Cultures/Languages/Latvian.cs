@@ -1,6 +1,6 @@
 namespace Zonit.Extensions.Cultures.Languages;
 
-internal class Latvian : LanguageModel
+internal sealed class Latvian : LanguageModel
 {
     public override string Code => "lv-lv";
     public override string EnglishName => "Latvian";

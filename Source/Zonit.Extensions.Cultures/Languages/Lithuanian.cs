@@ -1,6 +1,6 @@
 namespace Zonit.Extensions.Cultures.Languages;
 
-internal class Lithuanian : LanguageModel
+internal sealed class Lithuanian : LanguageModel
 {
     public override string Code => "lt-lt";
     public override string EnglishName => "Lithuanian";

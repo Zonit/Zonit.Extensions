@@ -1,6 +1,6 @@
 namespace Zonit.Extensions.Cultures.Languages;
 
-internal class Bengali : LanguageModel
+internal sealed class Bengali : LanguageModel
 {
     public override string Code => "bn-bd";
     public override string EnglishName => "Bengali";

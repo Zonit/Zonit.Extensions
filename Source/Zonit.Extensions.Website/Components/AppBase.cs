@@ -80,6 +80,12 @@ public abstract class AppBase : ComponentBase
     protected virtual string Lang => Culture.Current.ValueOrDefault ?? "en";
 
     /// <summary>
+    /// Value of the <c>dir</c> attribute on <c>&lt;html&gt;</c>: <c>"rtl"</c> for a right-to-left
+    /// culture (Arabic, Hebrew, Persian…), otherwise <see langword="null"/> and no attribute.
+    /// </summary>
+    protected virtual string? Dir => Culture.Current.ToCultureInfo()?.TextInfo.IsRightToLeft == true ? "rtl" : null;
+
+    /// <summary>
     /// Value of <c>&lt;base href&gt;</c>, always with a trailing slash.
     /// </summary>
     /// <remarks>
@@ -374,6 +380,7 @@ public abstract class AppBase : ComponentBase
 
         builder.OpenElement(1, "html");
         builder.AddAttribute(2, "lang", Lang);
+        builder.AddAttribute(2, "dir", Dir);
 
         builder.OpenElement(3, "head");
         BuildHead(builder, document, renderMode);

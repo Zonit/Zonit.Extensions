@@ -1,6 +1,6 @@
 namespace Zonit.Extensions.Cultures.Languages;
 
-internal class Maltese : LanguageModel
+internal sealed class Maltese : LanguageModel
 {
     public override string Code => "mt-mt";
     public override string EnglishName => "Maltese";

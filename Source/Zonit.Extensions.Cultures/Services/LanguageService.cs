@@ -1,12 +1,12 @@
-﻿using System.Collections.Frozen;
+using System.Collections.Frozen;
 using Zonit.Extensions.Cultures.Languages;
 
 namespace Zonit.Extensions.Cultures.Services;
 
 /// <summary>
-/// Resolves a culture code (BCP 47) to a <see cref="LanguageModel"/>. Lookup is O(1) on the
-/// exact code; a secondary O(1) index by the primary subtag (e.g. <c>en</c> → <c>en-us</c>)
-/// covers the common fallback case <c>en-gb</c> → <c>en-us</c>.
+/// Resolves a culture code (BCP 47) to a <see cref="LanguageModel"/>: one of the 25 built-ins by
+/// exact code or alias, otherwise a model described from the culture data, so a tag is never
+/// reported as a different language.
 /// </summary>
 /// <remarks>
 /// The built-in language registry is a <see cref="FrozenDictionary{TKey, TValue}"/> initialised
@@ -80,40 +80,40 @@ public sealed class LanguageService : ILanguageProvider
         return seed.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>Secondary index: primary subtag (<c>en</c>) → first registered model with that subtag.</summary>
-    private static readonly FrozenDictionary<string, LanguageModel> ByPrimarySubtag = BuildPrimarySubtagIndex();
-
-    private static FrozenDictionary<string, LanguageModel> BuildPrimarySubtagIndex()
-    {
-        var seed = new Dictionary<string, LanguageModel>(StringComparer.OrdinalIgnoreCase);
-        foreach (var model in Registry)
-        {
-            var code = model.Code;
-            var dash = code.IndexOf('-');
-            var primary = dash >= 0 ? code[..dash] : code;
-            seed.TryAdd(primary, model);
-        }
-        return seed.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
-    }
-
     /// <inheritdoc />
     public LanguageModel GetByCode(string code)
     {
         if (string.IsNullOrWhiteSpace(code))
             return ByCode[DefaultCode];
 
-        // 1. Exact match (e.g. "en-us").
+        // 1. Exact match or declared alias (e.g. "en-us").
         if (ByCode.TryGetValue(code, out var exact))
             return exact;
 
-        // 2. Primary subtag fallback (e.g. "en-gb" → first "en-*").
-        var dash = code.IndexOf('-');
-        var primary = dash >= 0 ? code.AsSpan(0, dash) : code.AsSpan();
-        // FrozenDictionary lookup over Span requires alternate lookup; allocate only here.
-        if (ByPrimarySubtag.TryGetValue(primary.ToString(), out var byPrimary))
-            return byPrimary;
+        // 2. A valid tag without a built-in model (uk-ua, pt-br, en-gb) is described from the
+        //    culture data rather than folded onto a neighbour: pt-br used to come back as
+        //    Portuguese (Portugal) and uk-ua as English.
+        if (Culture.TryCreate(code, out var culture))
+            return new CultureLanguageModel(culture);
 
-        // 3. Default fallback — always present.
+        // 3. Not a culture at all — the default model.
         return ByCode[DefaultCode];
+    }
+
+    /// <inheritdoc />
+    public bool TryGetByCode(string code, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out LanguageModel? model)
+    {
+        model = null;
+        return !string.IsNullOrWhiteSpace(code) && ByCode.TryGetValue(code, out model);
+    }
+
+    /// <summary>A language with no built-in model, described from ICU culture data.</summary>
+    private sealed class CultureLanguageModel(Culture culture) : LanguageModel
+    {
+        public override string Code => culture.Value.ToLowerInvariant();
+        public override string EnglishName => culture.EnglishName ?? culture.Value;
+        public override string NativeName => culture.NativeName ?? EnglishName;
+        public override string IconFlag => string.Empty;
+        public override bool IsRightToLeft => culture.ToCultureInfo()?.TextInfo.IsRightToLeft ?? false;
     }
 }

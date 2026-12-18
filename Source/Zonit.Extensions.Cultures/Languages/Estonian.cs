@@ -1,6 +1,6 @@
 namespace Zonit.Extensions.Cultures.Languages;
 
-internal class Estonian : LanguageModel
+internal sealed class Estonian : LanguageModel
 {
     public override string Code => "et-ee";
     public override string EnglishName => "Estonian";
