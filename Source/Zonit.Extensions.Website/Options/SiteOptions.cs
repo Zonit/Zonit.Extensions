@@ -245,6 +245,11 @@ public class SiteOptions
     /// Forwarded-headers middleware (<c>X-Forwarded-For</c> / <c>X-Forwarded-Proto</c>).
     /// Enable when running behind nginx / traefik / Aspire ingress.
     /// </summary>
+    /// <remarks>
+    /// The headers are trusted only from loopback and private networks (10/8, 172.16/12, 192.168/16,
+    /// fc00::/7). Add a proxy elsewhere, such as Cloudflare's ranges, with
+    /// <c>services.Configure&lt;ForwardedHeadersOptions&gt;(o =&gt; o.KnownIPNetworks.Add(IPNetwork.Parse("…")))</c>.
+    /// </remarks>
     public bool Proxy { get; set; } = false;
 
     /// <summary>

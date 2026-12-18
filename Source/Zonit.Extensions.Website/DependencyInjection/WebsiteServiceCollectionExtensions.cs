@@ -39,6 +39,18 @@ namespace Zonit.Extensions;
 public static class WebsiteServiceCollectionExtensions
 {
     /// <summary>
+    /// Proxies trusted for forwarded headers by default, on top of the framework's loopback: the
+    /// private IPv4 ranges (RFC 1918) and IPv6 unique-local addresses.
+    /// </summary>
+    internal static readonly System.Net.IPNetwork[] TrustedProxyNetworks =
+    [
+        System.Net.IPNetwork.Parse("10.0.0.0/8"),
+        System.Net.IPNetwork.Parse("172.16.0.0/12"),
+        System.Net.IPNetwork.Parse("192.168.0.0/16"),
+        System.Net.IPNetwork.Parse("fc00::/7"),
+    ];
+
+    /// <summary>
     /// Per-app marker placed onto <see cref="IApplicationBuilder.Properties"/> the first
     /// time the root mount (<see cref="SiteOptions.Directory"/> == <see cref="UrlPath.Empty"/>)
     /// is registered. Any subsequent non-root <c>UseWebsite</c> call after this flag is set
@@ -243,11 +255,19 @@ public static class WebsiteServiceCollectionExtensions
         services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
         services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 
+        // Trust X-Forwarded-For/-Proto only from a proxy on this machine or a private network (a
+        // container network, a load balancer in the VPC). Trusting every client let anyone spoof
+        // the client IP (rate limits, audit logs) and the HTTPS decision. A proxy elsewhere (e.g.
+        // Cloudflare) is added by the app:
+        //   services.Configure<ForwardedHeadersOptions>(o => o.KnownIPNetworks.Add(IPNetwork.Parse("…")));
         services.Configure<ForwardedHeadersOptions>(o =>
         {
             o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            o.KnownIPNetworks.Clear();
-            o.KnownProxies.Clear();
+            foreach (var network in TrustedProxyNetworks)
+            {
+                if (!o.KnownIPNetworks.Contains(network))
+                    o.KnownIPNetworks.Add(network);
+            }
         });
 
         // ─── Pure-service toggles (no middleware counterpart). ───
