@@ -12,7 +12,6 @@ settings as strongly-typed models. It is framework-agnostic — it depends only 
 ASP.NET Core reference. The HTTP glue (`TenantMiddleware`) lives in `Zonit.Extensions.Website` and
 is `internal`; see `.zonit/extensions/website/hosting.md`.
 
-Everything below is verified against **10.0.0-preview.11**.
 
 ## Read this before you write any code
 
@@ -390,8 +389,7 @@ public sealed class PricingSetting : Setting<PricingModel>
 }
 ```
 
-That is the whole setting. **No `Hydrate` override and no `JsonSerializerContext`** — those were
-required through preview.10 and are not any more.
+That is the whole setting. **No `Hydrate` override and no `JsonSerializerContext`.**
 
 | Requirement | Why |
 |---|---|
@@ -552,21 +550,3 @@ constructor: `Settings => _settings ??= new TenantSettings(this)`.
 - **No write path.** This package reads tenants. Persisting an edited setting is the host's job;
   `ITenantSettingsSerializer.Serialize` gives you the correct blob shape, but storing it is yours.
 - **`Templates` is advisory.** Nothing consumes it — it exists for admin UIs to offer presets.
-
-## Upgrading from 10.0.0-preview.10
-
-| Change | What to do |
-|---|---|
-| `Tenant.Solo` → `Tenant.Default`, `IsSolo` → `IsDefault` | Rename (the aliases are removed in 11.0). |
-| `Current` stays nullable | Unchanged from preview.10. `Initialize(null)` resets the scope. Settings never read it, so no null checks are needed for `Settings` / `GetSetting<T>()`. |
-| New `TenantResolution Resolution` on both interfaces | Implementers (test doubles, decorators) must add it. Multi-domain hosts should handle `Unknown`. |
-| `Setting<T>.Hydrate(string)` → `Hydrate(string, JsonSerializerOptions)`, and now `virtual` | Delete your override **and** your per-setting `JsonSerializerContext` — the generator emits the metadata. Keep them only for nested/collection models or custom JSON rules; if you keep the override, add the parameter. |
-| Settings are AOT-safe via generated metadata | Nothing to do — a module initializer registers it. Only models the generator cannot describe (ZONITTS0003) still need a context, and that context is picked up automatically too. |
-| Blob property matching is now case-insensitive | Nothing to do. Blobs that silently produced defaults now bind — verify you were not relying on the broken behaviour. |
-| Settings read `Tenants:{key}` from `IConfiguration` when no blob exists | Nothing to do unless you already have a `Tenants` config section meaning something else — rename it or set `o.ConfigurationSection`. |
-| A generated plugin accessor is a property, not a method | Drop the parentheses: `Settings.Pricing()` → `Settings.Pricing`. |
-| Unknown hosts log a `Warning` | Expect the new line in multi-site logs; it is pointing at a real misconfiguration. |
-| Unknown hosts return 404 by default in web hosts | Multi-site hosts that legitimately serve unknown domains must set `o.UnknownHost = UnknownHostBehavior.Continue`. Single-site hosts are unaffected. |
-| Registration of JSON contexts is automatic | Delete hand-written `AddJsonContext(X.Default)` chains. Keep one only to pin precedence when two assemblies describe the same model. |
-| New `ZONITTS0003` warning | Add the named `[JsonSerializable]` entry, or `<NoWarn>` the id if the model is deliberately reflective. |
-| `Tenant.Id` is now `required Guid?` | Set it explicitly. A real tenant gets its store's id; a tenant with no identity gets `null`. Replace any `Guid.Empty` you were using as "no id". `SettingHydrationFailure.TenantId` and `TenantSnapshot.Id` are `Guid?` to match. |

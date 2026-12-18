@@ -33,8 +33,7 @@ IOrganizationSource   ──►   WorkspaceRepository        ──►   IWorksp
 - **Everything on `OrganizationModel` is serialized into the prerendered HTML** by the Website hydration
   bridge — including `TaxIdentification`, `Email` and the postal address, for every organization the user
   can switch into.
-- **`SwitchOrganizationAsync` returns `Task<bool>` as of 10.0.0-preview.10** (it returned `Task`). `false`
-  means denied, and denied is now a no-op — it used to wipe the current workspace.
+- **`SwitchOrganizationAsync` returns `Task<bool>`.** `false` means denied, and a denied switch changes nothing.
 
 ## What `AddZonitOrganizations()` registers
 
@@ -359,21 +358,6 @@ framework reads them** — no policy, no `[RequirePermission]`, no `AuthorizeVie
 runs off the `Identity` your `IAuthSource` returns (see `.zonit/extensions/auth/auth.md`). If permissions
 differ per organization, re-issue the identity when the workspace changes; filling in these two arrays
 alone changes nothing.
-
-## Removed in 10.0.0-preview.10
-
-| Removed | Replacement |
-| --- | --- |
-| `IOrganizationProvider` (`GetOrganizationAsync`, `GetUserOrganizationAsync`, `GetUserOrganizationsAsync`) | none — those lookups belong in your own data layer; the framework only needs `IOrganizationSource` |
-| `IOrganizationManager.GetAsync(Guid)` | none — same |
-| `IOrganizationEntity` | none — it was an unused marker; put `Guid OrganizationId` on your entity and filter with `IWorkspaceProvider.Organization` |
-| `Zonit.Extensions.Organizations.Entities.Organization` | the `Zonit.Extensions.Organization` value object, or your own entity |
-| `<ZonitOrganizationsExtension />` component | `<WebsiteHydrator />` from `Zonit.Extensions.Website`, placed once in `App.razor` |
-| `OrganizationsMiddleware` | never existed as a public type; `UseWebsite<TApp>()` installs the real one |
-| `IsPermission(...)` / `IsRole(...)` on the provider | `Zonit.Extensions.Auth` |
-
-Also changed: `IWorkspaceManager.SwitchOrganizationAsync` is `Task<bool>` (binary-breaking — recompile), and
-a denied switch no longer clears the workspace.
 
 ## Known limitations
 
