@@ -175,7 +175,7 @@ public abstract class AppBase : ComponentBase
                     scope => RootSpecifier(scope.Key, @base),
                     scope => (IReadOnlyDictionary<string, string>)Rewrite(scope.Value, @base)!,
                     StringComparer.Ordinal),
-                Rewrite(map.Integrity, @base));
+                RootIntegrity(map.Integrity, @base));
         }, Assets);
     }
 
@@ -243,6 +243,17 @@ public abstract class AppBase : ComponentBase
             imports.TryAdd(relative, RootSpecifier(relative, @base));
         }
     }
+
+    /// <summary>
+    /// Integrity values are hash expressions (<c>sha256-…</c>), not URLs: only the keys are rooted.
+    /// Rooting the values made every one <c>/sha256-…</c>, which browsers ignore, so modules loaded
+    /// without Subresource Integrity, silently (#44).
+    /// </summary>
+    internal static Dictionary<string, string>? RootIntegrity(IReadOnlyDictionary<string, string>? integrity, string @base)
+        => integrity?.ToDictionary(
+            entry => RootSpecifier(entry.Key, @base),
+            entry => entry.Value,
+            StringComparer.Ordinal);
 
     private static Dictionary<string, string>? Rewrite(IReadOnlyDictionary<string, string>? entries, string @base)
         => entries?.ToDictionary(

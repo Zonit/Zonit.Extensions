@@ -62,6 +62,19 @@ public partial class ImportMapTests
         return map.RootElement.GetProperty("imports").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("/admin")]
+    public void Integrity_keys_are_rooted_and_values_stay_hash_expressions(string @base)
+    {
+        var rooted = Zonit.Extensions.Website.AppBase.RootIntegrity(
+            new Dictionary<string, string> { ["./_content/Lib/lib.abc123.js"] = "sha256-pHQf0123" }, @base)!;
+
+        var (key, value) = Assert.Single(rooted);
+        Assert.Equal(@base + "/_content/Lib/lib.abc123.js", key);
+        Assert.Equal("sha256-pHQf0123", value);
+    }
+
     [GeneratedRegex("<script type=\"importmap\">(.*?)</script>", RegexOptions.Singleline)]
     private static partial Regex ImportMap();
 }
