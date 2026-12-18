@@ -592,7 +592,7 @@ public sealed class ViewModelMetadataGenerator : IIncrementalGenerator
             sb.Append("static (vm, v) => vm.").Append(member).Append(" = (").Append(p.TypeFullName).Append(")v!");
             if (p.AutoSaveDelayMs is int delay)
             {
-                sb.Append(", new global::Zonit.Extensions.Website.AutoSaveAttribute(").Append(delay).Append(")");
+                sb.Append(", new global::Zonit.Extensions.Website.AutoSaveAttribute(").Append(delay).Append(')');
             }
             sb.AppendLine("),");
         }

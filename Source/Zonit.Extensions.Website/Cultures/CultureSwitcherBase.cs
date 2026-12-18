@@ -249,5 +249,6 @@ public abstract class CultureSwitcherBase : ComponentBase, IDisposable
 
         State.OnChange -= HandleCultureChanged;
         _subscribed = false;
+        GC.SuppressFinalize(this);
     }
 }

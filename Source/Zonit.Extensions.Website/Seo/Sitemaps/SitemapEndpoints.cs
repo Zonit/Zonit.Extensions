@@ -170,10 +170,12 @@ public sealed class SitemapCache
     /// </remarks>
     public void Invalidate() => _entries.Clear();
 
+#pragma warning disable CA1001 // A cache entry lives as long as the cache; SemaphoreSlim without AvailableWaitHandle holds no OS handle.
     private sealed class Entry
     {
         private readonly SemaphoreSlim _gate = new(1, 1);
         private SitemapSet? _value;
+#pragma warning restore CA1001
         private DateTimeOffset _expires;
 
         public async Task<SitemapSet> GetAsync(

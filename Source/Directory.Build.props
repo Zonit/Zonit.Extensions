@@ -41,6 +41,14 @@
     -->
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
 
+    <!--
+      Analyzers: the recommended .NET rule set, tuned in the repo's .editorconfig, where every rule
+      that is turned down says why. IL2xxx/IL3xxx (trimming and AOT) are errors: the packages ship
+      with zero, and that is a contract.
+    -->
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);IL2026;IL2046;IL2057;IL2067;IL2070;IL2072;IL2075;IL2091;IL3050;IL3051</WarningsAsErrors>
+
     <!-- Build settings -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>

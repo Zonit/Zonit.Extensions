@@ -1,9 +1,9 @@
-﻿using Zonit.Extensions.Cultures.Models;
+using Zonit.Extensions.Cultures.Models;
 using Zonit.Extensions.Cultures.Repositories;
 
 namespace Zonit.Extensions.Cultures.Services;
 
-internal class TranslationService(TranslationRepository translationRepository) : ITranslationManager
+internal sealed class TranslationService(TranslationRepository translationRepository) : ITranslationManager
 {
     public void Add(Variable item)
         => translationRepository.Add(item);

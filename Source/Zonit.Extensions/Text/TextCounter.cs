@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 
 namespace Zonit.Extensions.Text;
 
@@ -45,13 +45,13 @@ public sealed partial class TextCounter(string text) : TextBase<TextCounter>(tex
     /// Liczba akapitów w tekście.
     /// </summary>
     public int Paragraphs
-         => ParagraphRegex().Matches(Text).Count + 1;
+         => ParagraphRegex().Count(Text) + 1;
 
     /// <summary>
     /// Liczba zdań w tekście.
     /// </summary>
     public int Sentences
-           => SentenceRegex().Matches(Text).Count;
+           => SentenceRegex().Count(Text);
 
     /// <summary>
     /// Średnia długość słowa w znakach.

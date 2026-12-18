@@ -184,7 +184,7 @@ public readonly struct Price : IEquatable<Price>, IComparable<Price>, IParsable<
     /// <summary>
     /// Returns the display value formatted with 2 decimal places.
     /// </summary>
-    public override string ToString() => DisplayValue.ToString("F2");
+    public override string ToString() => DisplayValue.ToString("F2", System.Globalization.CultureInfo.CurrentCulture);
 
     /// <summary>
     /// Returns the display value formatted with the specified format and culture.
@@ -226,9 +226,10 @@ public readonly struct Price : IEquatable<Price>, IComparable<Price>, IParsable<
         => DisplayValue.TryFormat(utf8Destination, out bytesWritten, format.IsEmpty ? "F2" : format, provider);
 
     /// <summary>
-    /// Returns the full precision value as string.
+    /// Returns the full precision value as machine-readable text: invariant culture, 8 decimals
+    /// (<c>"1234.56780000"</c>, never <c>"1234,56780000"</c>).
     /// </summary>
-    public string ToFullPrecisionString() => Value.ToString("F8");
+    public string ToFullPrecisionString() => Value.ToString("F8", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Creates a price from the specified value.

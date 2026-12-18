@@ -510,7 +510,7 @@ public sealed class SitemapPageGenerator : IIncrementalGenerator
                 .Append(Priority(page.Priority)).Append(", ")
                 .Append(Literal(page.LlmsDescription)).Append(", ")
                 .Append(Literal(page.LlmsTitle)).Append(", ")
-                .Append(Literal(page.LlmsSection)).Append(")")
+                .Append(Literal(page.LlmsSection)).Append(')')
                 .Append(Initializer(page)).Append(",\n");
         }
 

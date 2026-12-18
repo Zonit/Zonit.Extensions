@@ -244,7 +244,7 @@ public sealed class SitemapGenerator(
     /// <c>encoding="utf-16"</c> while being served as UTF-8 — a contradiction strict parsers
     /// reject and lenient ones resolve by guessing.
     /// </remarks>
-    private sealed class Utf8StringWriter(StringBuilder builder) : StringWriter(builder)
+    private sealed class Utf8StringWriter(StringBuilder builder) : StringWriter(builder, System.Globalization.CultureInfo.InvariantCulture)
     {
         public override Encoding Encoding => Encoding.UTF8;
     }
@@ -279,11 +279,13 @@ public sealed class SitemapGenerator(
     /// <summary>
     /// Accumulates URLs into one file, refusing the write that would breach either limit.
     /// </summary>
+#pragma warning disable CA1001 // The sink writes to an in-memory StringBuilder; disposing it releases nothing.
     private sealed class PartWriter
     {
         private readonly SitemapOptions _options;
         private readonly StringBuilder _text = new(64 * 1024);
         private readonly Utf8StringWriter _sink;
+#pragma warning restore CA1001
         private readonly XmlWriter _writer;
 
         public PartWriter(SitemapOptions options)

@@ -36,7 +36,7 @@ public sealed partial class TextAnalyzer(string text) : TextBase<TextAnalyzer>(t
         if (string.IsNullOrWhiteSpace(Text))
             return [];
 
-        string processedText = caseSensitive ? Text : Text.ToLower();
+        string processedText = caseSensitive ? Text : Text.ToLowerInvariant();
         string[] words = processedText.Split(Separators, SplitOptions);
 
         var wordOccurrences = new Dictionary<string, int>();
@@ -113,7 +113,7 @@ public sealed partial class TextAnalyzer(string text) : TextBase<TextAnalyzer>(t
                 return 0;
 
             var uniqueWords = new HashSet<string>(
-                words.Select(w => w.ToLower().Trim()),
+                words.Select(w => w.ToLowerInvariant().Trim()),
                 StringComparer.OrdinalIgnoreCase
             );
 

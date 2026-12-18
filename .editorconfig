@@ -1,0 +1,44 @@
+root = true
+
+# Zonit.Extensions: the recommended .NET analyzers (AnalysisLevel latest-recommended in
+# Source/Directory.Build.props). A rule turned down here says why; everything else is a warning
+# to fix.
+
+[*.cs]
+indent_style = space
+indent_size = 4
+charset = utf-8
+insert_final_newline = true
+
+# `public static readonly T Empty = default;` states the value object's contract on purpose.
+dotnet_diagnostic.CA1805.severity = none
+
+# Component members and public API that read instance state in derived types: making them static
+# would change the API, not the cost.
+dotnet_diagnostic.CA1822.severity = none
+
+# Logging is on cold paths (errors, startup); LoggerMessage source generation is used where a path
+# is hot. Kept visible as a suggestion.
+dotnet_diagnostic.CA1848.severity = suggestion
+dotnet_diagnostic.CA1873.severity = suggestion
+
+# Public names that are part of the shipped API (namespaces such as Shared, members such as Default,
+# type names ending in a type word). Renaming them would break every consumer for no behaviour.
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1720.severity = none
+
+# Static factories on generic value-object helpers (ValueObjectJsonConverter<T>) are the pattern.
+dotnet_diagnostic.CA1000.severity = none
+
+# Parameter names follow the domain, not the base signature, where the meaning is clearer.
+dotnet_diagnostic.CA1725.severity = suggestion
+
+# Return-type and constant-array micro-optimisations: worth taking where a path is hot, noise elsewhere.
+dotnet_diagnostic.CA1859.severity = suggestion
+dotnet_diagnostic.CA1861.severity = suggestion
+
+[Tests/**.cs]
+# Tests name things for readability and use framework plumbing directly.
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.BL0006.severity = none

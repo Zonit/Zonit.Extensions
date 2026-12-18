@@ -212,6 +212,11 @@ public readonly partial struct UserAgent : IEquatable<UserAgent>, IComparable<Us
     /// </summary>
     public int CompareTo(UserAgent other) => string.CompareOrdinal(Value, other.Value);
 
+    public static bool operator <(UserAgent left, UserAgent right) => left.CompareTo(right) < 0;
+    public static bool operator <=(UserAgent left, UserAgent right) => left.CompareTo(right) <= 0;
+    public static bool operator >(UserAgent left, UserAgent right) => left.CompareTo(right) > 0;
+    public static bool operator >=(UserAgent left, UserAgent right) => left.CompareTo(right) >= 0;
+
     /// <summary>Compares two user agents for equality (ordinal).</summary>
     public static bool operator ==(UserAgent left, UserAgent right) => left.Equals(right);
 

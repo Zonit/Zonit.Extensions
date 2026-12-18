@@ -465,8 +465,10 @@ public readonly partial struct Asset : IEquatable<Asset>
     private static string ComputeSha256(byte[] data)
         => data.Length > 0 ? Convert.ToBase64String(SHA256.HashData(data)) : string.Empty;
 
+#pragma warning disable CA5351 // MD5 is kept only as the obsolete, non-security Md5 property; Sha256 is the identity hash.
     private static string ComputeMd5(byte[] data)
         => data.Length > 0 ? Convert.ToBase64String(MD5.HashData(data)) : string.Empty;
+#pragma warning restore CA5351
 
     /// <summary>
     /// The MD5 of a payload, computed on first read. Two threads reading at once may both compute it;

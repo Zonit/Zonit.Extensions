@@ -250,6 +250,11 @@ public readonly struct UrlPath : IEquatable<UrlPath>, IComparable<UrlPath>, IPar
 
     public int CompareTo(UrlPath other) => string.CompareOrdinal(Value, other.Value);
 
+    public static bool operator <(UrlPath left, UrlPath right) => left.CompareTo(right) < 0;
+    public static bool operator <=(UrlPath left, UrlPath right) => left.CompareTo(right) <= 0;
+    public static bool operator >(UrlPath left, UrlPath right) => left.CompareTo(right) > 0;
+    public static bool operator >=(UrlPath left, UrlPath right) => left.CompareTo(right) >= 0;
+
     public static bool operator ==(UrlPath left, UrlPath right) => left.Equals(right);
     public static bool operator !=(UrlPath left, UrlPath right) => !left.Equals(right);
 

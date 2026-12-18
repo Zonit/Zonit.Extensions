@@ -333,7 +333,7 @@ public partial class ZonitTextField<T> : MudTextField<T>
 /// Catches all exceptions from Value Objects and displays user-friendly error messages.
 /// Throws ConversionException on validation failure - MudBlazor automatically displays it.
 /// </summary>
-internal partial class ValueObjectConverter<T, TValueObject> : IReversibleConverter<T?, string?>
+internal sealed partial class ValueObjectConverter<T, TValueObject> : IReversibleConverter<T?, string?>
     where TValueObject : struct
 {
     private readonly Func<TValueObject, string> _getValue;

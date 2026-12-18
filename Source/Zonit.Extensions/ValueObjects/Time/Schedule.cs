@@ -293,7 +293,7 @@ public readonly record struct Schedule : IEquatable<Schedule>
     {
         if (value == -1 || (value >= 1 && value <= 31))
             return (sbyte)value;
-        throw new ArgumentOutOfRangeException(nameof(DayOfMonth), value, "Value must be 1-31 or -1 (last day).");
+        throw new ArgumentOutOfRangeException(nameof(value), value, "DayOfMonth must be 1-31 or -1 (last day).");
     }
 
     #endregion

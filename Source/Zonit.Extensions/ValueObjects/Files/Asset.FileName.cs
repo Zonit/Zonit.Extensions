@@ -27,6 +27,7 @@ public readonly partial struct Asset
         /// Invalid characters for file names (based on Windows restrictions).
         /// </summary>
         private static readonly char[] InvalidChars = ['<', '>', ':', '"', '/', '\\', '|', '?', '*', '\0'];
+        private static readonly System.Buffers.SearchValues<char> InvalidCharSearch = System.Buffers.SearchValues.Create(InvalidChars);
 
         /// <summary>
         /// Empty file name instance.
@@ -86,7 +87,7 @@ public readonly partial struct Asset
             if (normalizedValue.Length > MaxLength)
                 throw new ArgumentException($"File name cannot exceed {MaxLength} characters.", nameof(value));
 
-            if (normalizedValue.IndexOfAny(InvalidChars) >= 0 || ContainsControlCharacter(normalizedValue))
+            if (normalizedValue.AsSpan().IndexOfAny(InvalidCharSearch) >= 0 || ContainsControlCharacter(normalizedValue))
                 throw new ArgumentException("File name contains invalid characters.", nameof(value));
 
             // "." and ".." are path segments: joined onto a directory they name the directory itself
