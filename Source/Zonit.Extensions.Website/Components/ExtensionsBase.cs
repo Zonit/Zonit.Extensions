@@ -237,10 +237,53 @@ public abstract class ExtensionsBase : Base
         => Culture.Translate(content, args).ToString();
 
     /// <summary>
-    /// Render translation as <see cref="MarkupString"/> for raw-HTML output in Razor markup.
+    /// The translation of <paramref name="content"/> as HTML. The template (the key and its
+    /// translations) is trusted markup; every argument is HTML-encoded, except a
+    /// <see cref="MarkupString"/>, which is inserted as it is.
     /// </summary>
-    public MarkupString TM(string content, params object[] args)
-        => new(Culture.Translate(content, args).Value);
+    /// <remarks>
+    /// <para>Arguments usually carry user data (an e-mail address, a name) into a sentence with
+    /// markup, so encoding them is what keeps a translated sentence from being an XSS sink.</para>
+    /// <code>
+    /// @TM("We sent a code to {0}.", email)                                   // email is encoded
+    /// @TM("Read the {0}terms{1}.", (MarkupString)"&lt;a href=\"terms\"&gt;", (MarkupString)"&lt;/a&gt;")
+    /// </code>
+    /// Numbers and dates are formatted with the current culture, as in <see cref="T"/>.
+    /// </remarks>
+    public MarkupString TM(string content, params object?[] args)
+    {
+        var template = Culture.Translate(content).Value;
+        if (args is null || args.Length == 0)
+            return new(template);
+
+        var culture = Culture.Current.ToCultureInfo() ?? System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            return new(string.Format(new HtmlArgumentFormatter(culture), template, args));
+        }
+        catch (FormatException)
+        {
+            return new(template);
+        }
+    }
+
+    /// <summary>Formats each argument with the culture, then HTML-encodes it (a MarkupString stays as it is).</summary>
+    private sealed class HtmlArgumentFormatter(System.Globalization.CultureInfo culture) : IFormatProvider, ICustomFormatter
+    {
+        private static readonly System.Text.Encodings.Web.HtmlEncoder Encoder =
+            System.Text.Encodings.Web.HtmlEncoder.Create(System.Text.Unicode.UnicodeRanges.All);
+
+        public object? GetFormat(Type? formatType)
+            => formatType == typeof(ICustomFormatter) ? this : culture.GetFormat(formatType);
+
+        public string Format(string? format, object? arg, IFormatProvider? formatProvider) => arg switch
+        {
+            null => string.Empty,
+            MarkupString markup => markup.Value,
+            IFormattable formattable => Encoder.Encode(formattable.ToString(format, culture)),
+            _ => Encoder.Encode(arg.ToString() ?? string.Empty),
+        };
+    }
 
     /// <summary>
     /// Returns the <see cref="Translation"/> value object directly, for call sites that want
