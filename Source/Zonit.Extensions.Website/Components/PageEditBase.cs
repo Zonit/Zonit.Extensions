@@ -429,6 +429,10 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
             try
             {
                 await Task.Delay(delay, save.Token);
+
+                // The delay can finish just before a newer change cancels it; its continuation then
+                // still runs on the dispatcher after that change. The newer save owns the field now.
+                save.Token.ThrowIfCancellationRequested();
                 await AutoSaveAsync(fieldName, oldValue, currentValue, save.Token);
 
                 if (IsPending(fieldName, save))
