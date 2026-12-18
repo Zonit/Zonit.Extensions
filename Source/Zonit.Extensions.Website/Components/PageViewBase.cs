@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
@@ -70,6 +70,51 @@ public class PageViewBase<[DynamicallyAccessedMembers(
     private PersistingComponentStateSubscription? _persistingSubscription;
     private string StateKey => $"{GetType().Name}_Model";
 
+    // Parameters the page was last loaded for: an interactive /items/1 -> /items/2 reuses the
+    // component and only sets new parameters, so the data must be loaded again.
+    private Dictionary<string, object?>? _parameters;
+    private bool _parametersChanged;
+    private bool _initialized;
+    private object? _loadKey;
+
+    /// <summary>
+    /// What the loaded data depends on. When it changes between parameter sets, <see cref="LoadAsync"/>
+    /// runs again. <see langword="null"/> (the default) compares the page's own, non-cascading parameters:
+    /// route parameters and anything passed as an attribute. Override it for data that depends on
+    /// cascading values such as <c>[SupplyParameterFromQuery]</c>, e.g. <c>(Page, Sort)</c>.
+    /// </summary>
+    protected virtual object? LoadKey => null;
+
+    /// <inheritdoc />
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        var snapshot = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var parameter in parameters)
+        {
+            if (!parameter.Cascading)
+                snapshot[parameter.Name] = parameter.Value;
+        }
+
+        _parametersChanged |= _parameters is not null && !SameParameters(_parameters, snapshot);
+        _parameters = snapshot;
+
+        return base.SetParametersAsync(parameters);
+    }
+
+    private static bool SameParameters(Dictionary<string, object?> previous, Dictionary<string, object?> current)
+    {
+        if (previous.Count != current.Count)
+            return false;
+
+        foreach (var (name, value) in current)
+        {
+            if (!previous.TryGetValue(name, out var old) || !Equals(old, value))
+                return false;
+        }
+
+        return true;
+    }
+
     protected override async Task OnInitializedAsync(CancellationToken cancellationToken)
     {
         await base.OnInitializedAsync(cancellationToken);
@@ -83,7 +128,7 @@ public class PageViewBase<[DynamicallyAccessedMembers(
         // Zarejestruj persystencję tylko gdy potrzebna
         if (PersistentModel)
         {
-            // ExtensionsBase.OnRefreshChangeAsync woła OnInitializedAsync ponownie przy
+            // ExtensionsBase.OnRefreshAsync woła OnInitializedAsync ponownie przy
             // każdej zmianie Workspace/Catalog/Tenant. Bez zwolnienia poprzedniego uchwytu
             // każde odświeżenie zostawiałoby kolejny żywy callback persystencji na czas
             // życia obwodu — model byłby serializowany N razy w fazie persist.
@@ -107,12 +152,23 @@ public class PageViewBase<[DynamicallyAccessedMembers(
     {
         await base.OnParametersSetAsync(cancellationToken);
 
-        // Ładuj dane tylko gdy model jest null (nie został odzyskany z persystencji)
-        // lub gdy persystencja jest wyłączona
-        if (!PersistentModel && Model == null)
+        // The first parameter set follows OnInitializedAsync, which has just loaded (or restored)
+        // the model: loading here too would query the backend twice.
+        if (!_initialized)
         {
-            await LoadDataAsync(cancellationToken);
+            _initialized = true;
+            _loadKey = LoadKey;
+            _parametersChanged = false;
+            return;
         }
+
+        var key = LoadKey;
+        var changed = key is null && _loadKey is null ? _parametersChanged : !Equals(key, _loadKey);
+        _loadKey = key;
+        _parametersChanged = false;
+
+        if (changed)
+            await LoadDataAsync(cancellationToken);
     }
 
     /// <summary>
@@ -167,15 +223,9 @@ public class PageViewBase<[DynamicallyAccessedMembers(
     /// Publiczna metoda do odświeżenia danych — dla przeładowań inicjowanych przez samą stronę.
     /// </summary>
     /// <remarks>
-    /// Odświeżenia wywołane zdarzeniami dostawców (Workspace / Catalog / Tenant) obsługuje
-    /// <c>ExtensionsBase.OnRefreshChangeAsync</c>, które ponownie uruchamia
-    /// <see cref="OnInitializedAsync(CancellationToken)"/>, a więc i <c>LoadAsync</c>.
-    /// Ta klasa celowo <em>nie</em> nadpisuje już <c>OnRefreshChangeAsync</c>: poprzednia
-    /// wersja wołała najpierw <c>base</c> (czyli <c>OnInitializedAsync</c> → ładowanie),
-    /// a zaraz potem <see cref="RefreshAsync"/> (drugie ładowanie). Ponieważ <c>base</c>
-    /// jest <c>async void</c> i wraca przy pierwszym <c>await</c>, strażnik
-    /// <c>if (IsLoading) return;</c> zwykle jeszcze nie widział podniesionej flagi
-    /// i backend dostawał dwa zapytania na jedną zmianę.
+    /// Refreshes caused by provider events (workspace, catalog, tenant, identity) go through
+    /// <c>ExtensionsBase.OnRefreshAsync</c>, which re-runs
+    /// <see cref="OnInitializedAsync(CancellationToken)"/>, and so <c>LoadAsync</c>.
     /// </remarks>
     protected async Task RefreshAsync(CancellationToken cancellationToken = default)
         => await LoadDataAsync(cancellationToken);
