@@ -20,10 +20,10 @@ IOrganizationSource   ──►   WorkspaceRepository        ──►   IWorksp
 
 ## Read this first
 
-- **A Website host must not call `AddOrganizationsExtension()` and must not add middleware.**
+- **A Website host must not call `AddZonitOrganizations()` and must not add middleware.**
   `AddWebsite()` already calls it, and `UseWebsite<TApp>()` installs `WorkspaceMiddleware` — which is
   `internal`, so `app.UseMiddleware<WorkspaceMiddleware>()` does not even compile.
-- **Registration order decides whether your source is used at all.** `AddOrganizationsExtension()`
+- **Registration order decides whether your source is used at all.** `AddZonitOrganizations()`
   registers `NullOrganizationSource` through `TryAddScoped`. Register yours with `AddScoped`, never
   `TryAddScoped`, or you sit on the null source forever: empty workspace, empty list, every switch denied,
   no exception, no log line.
@@ -36,7 +36,7 @@ IOrganizationSource   ──►   WorkspaceRepository        ──►   IWorksp
 - **`SwitchOrganizationAsync` returns `Task<bool>` as of 10.0.0-preview.10** (it returned `Task`). `false`
   means denied, and denied is now a no-op — it used to wipe the current workspace.
 
-## What `AddOrganizationsExtension()` registers
+## What `AddZonitOrganizations()` registers
 
 | Service | Implementation | Lifetime | How |
 | --- | --- | --- | --- |
@@ -54,12 +54,12 @@ builder.Services.AddWebsite();      // registers Organizations + Auth + Cultures
 
 // ── Console / worker host ───────────────────────────────────────────────────
 services.AddScoped<IOrganizationSource, AcmeOrganizationSource>();
-services.AddOrganizationsExtension();
+services.AddZonitOrganizations();
 ```
 
 ```csharp
 // ── The silent failure ──────────────────────────────────────────────────────
-services.AddOrganizationsExtension();                                 // NullOrganizationSource lands here
+services.AddZonitOrganizations();                                 // NullOrganizationSource lands here
 services.TryAddScoped<IOrganizationSource, AcmeOrganizationSource>(); // no-op: the null source wins
 ```
 
@@ -67,7 +67,7 @@ Order between `AddScoped` and `AddWebsite()` does not matter — `TryAdd*` skips
 already there, and a later `AddScoped` wins the last-registration-wins resolve. Only `TryAddScoped`
 (or `TryAddEnumerable`) for your own source is broken.
 
-Namespaces: `AddOrganizationsExtension()` and the `Organization` value object are in `Zonit.Extensions`;
+Namespaces: `AddZonitOrganizations()` and the `Organization` value object are in `Zonit.Extensions`;
 `IOrganizationSource`, `IWorkspaceManager`, `IWorkspaceProvider`, `WorkspaceModel`, `OrganizationModel` and
 `StateModel` are in `Zonit.Extensions.Organizations`.
 

@@ -213,7 +213,7 @@ endpoint route builder and `UsePathBase` has already stripped the prefix.
 
 Calling any of these again after `AddWebsite` is a double-registration bug, not a no-op safety net:
 
-- the five domain cores: `AddCulturesExtension()`, `AddAuthExtension()`, `AddOrganizationsExtension()`, `AddProjectsExtension()`, `AddTenantsExtension()`
+- the five domain cores: `AddZonitCultures()`, `AddZonitAuth()`, `AddZonitOrganizations()`, `AddZonitProjects()`, `AddZonitTenants()`
 - the UI providers: `AddNavigationsExtension()`, `AddBreadcrumbsExtension()`, `AddToastsExtension()`, `AddCookiesExtension()`, `AddLayoutsExtension()`
 - `AddAuthorization()`, the permission/role authorization handlers, `PermissionPolicyProvider` (installed with `Replace`), `AddCascadingAuthenticationState()`, the scoped `AuthenticationStateProvider`
 - `AddAntiforgery()`, `AddProblemDetails()`, `AddHsts(...)`, `AddResponseCompression(...)` (zstd → Brotli → gzip, each at its fastest level), `Configure<ForwardedHeadersOptions>`, `Configure<WebEncoderOptions>(UnicodeRanges.All)`

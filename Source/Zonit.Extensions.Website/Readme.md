@@ -46,9 +46,9 @@ app.UseWebsite<App>("/", o =>
 app.Run();
 ```
 
-**`AddWebsite()` already registers the five domain cores** — `AddCulturesExtension()`,
-`AddAuthExtension()`, `AddOrganizationsExtension()`, `AddProjectsExtension()`,
-`AddTenantsExtension()` — plus navigation, breadcrumbs, toasts, cookies and layouts. Calling any of
+**`AddWebsite()` already registers the five domain cores** — `AddZonitCultures()`,
+`AddZonitAuth()`, `AddZonitOrganizations()`, `AddZonitProjects()`,
+`AddZonitTenants()` — plus navigation, breadcrumbs, toasts, cookies and layouts. Calling any of
 them yourself is a double registration, not a requirement.
 
 **`AddWebsite()` does not load configuration.** If you use

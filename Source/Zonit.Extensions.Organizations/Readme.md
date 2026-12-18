@@ -21,12 +21,12 @@ dotnet add package Zonit.Extensions.Organizations
 - **`IWorkspaceProvider`** — read surface for UI and domain code: the active organization as the
   [`Organization`](../Zonit.Extensions/Readme.md) value object, `Organization.Empty` when none is selected.
 
-`AddOrganizationsExtension()` registers exactly three scoped services — `IWorkspaceManager`,
+`AddZonitOrganizations()` registers exactly three scoped services — `IWorkspaceManager`,
 `IWorkspaceProvider` and a `NullOrganizationSource` safety net — and nothing else.
 
 ## Setup
 
-In a Website host, register only your source: `AddWebsite()` already calls `AddOrganizationsExtension()`
+In a Website host, register only your source: `AddWebsite()` already calls `AddZonitOrganizations()`
 and `UseWebsite<TApp>()` installs the middleware.
 
 ```csharp
@@ -38,7 +38,7 @@ Anywhere else (console, worker, tests) wire it yourself and drive the manager on
 
 ```csharp
 services.AddScoped<IOrganizationSource, AcmeOrganizationSource>();
-services.AddOrganizationsExtension();
+services.AddZonitOrganizations();
 
 await using var scope = provider.CreateAsyncScope();
 var manager = scope.ServiceProvider.GetRequiredService<IWorkspaceManager>();

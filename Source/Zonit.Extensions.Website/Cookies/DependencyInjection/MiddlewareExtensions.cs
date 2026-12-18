@@ -1,11 +1,11 @@
-﻿using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Builder;
 using Zonit.Extensions.Website.Cookies.Middlewares;
 
 namespace Zonit.Extensions;
 
-public static class MiddlewareCookiesExtensions
+internal static class MiddlewareCookiesExtensions
 {
-    public static IApplicationBuilder UseCookiesExtension(this IApplicationBuilder builder)
+    internal static IApplicationBuilder UseCookiesExtension(this IApplicationBuilder builder)
     {
         builder.UseMiddleware<CookieMiddleware>();
 

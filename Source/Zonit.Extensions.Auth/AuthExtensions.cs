@@ -5,7 +5,7 @@ namespace Zonit.Extensions.Auth;
 /// </summary>
 public static class AuthExtensions
 {
-    /// <summary>Name of the ASP.NET Core authentication scheme registered by <c>AddAuthExtension</c>.</summary>
+    /// <summary>Name of the ASP.NET Core authentication scheme registered by <c>AddZonitAuth</c>.</summary>
     public const string SchemeName = "Zonit";
 
     /// <summary>Cookie name used to carry the opaque session token.</summary>

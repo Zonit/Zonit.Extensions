@@ -43,17 +43,17 @@ dotnet add package Zonit.Extensions.Tenants
 ## Setup
 
 ```csharp
-using Zonit.Extensions;            // AddTenantsExtension() — namespace Zonit.Extensions
+using Zonit.Extensions;            // AddZonitTenants() — namespace Zonit.Extensions
 using Zonit.Extensions.Tenants;    // ITenantProvider, ITenantSource, Tenant
 
 builder.Services.AddScoped<ITenantSource, MyTenantSource>();   // multi-site only
 
-// AddWebsite() already calls AddTenantsExtension(). Call it directly only in non-web hosts,
+// AddWebsite() already calls AddZonitTenants(). Call it directly only in non-web hosts,
 // or to change ConfigurationSection / ReloadOnChange — JSON metadata needs no wiring.
-builder.Services.AddTenantsExtension();
+builder.Services.AddZonitTenants();
 ```
 
-`AddTenantsExtension()` `TryAdd`s two scoped services (`ITenantRepository`, `ITenantProvider`)
+`AddZonitTenants()` `TryAdd`s two scoped services (`ITenantRepository`, `ITenantProvider`)
 plus the singleton `ITenantSettingsSerializer`, and is idempotent — every call contributes to the
 same options instance, so a host and an area can each register their own context.
 
@@ -242,7 +242,7 @@ whole and the diagnostic says so.
 Without either, the model hydrates reflectively — correct on a JIT host, and a clear
 `InvalidOperationException` naming the model under AOT.
 
-`AddTenantsExtension(o => o.AddJsonContext(...))` still exists, and is the way to pin precedence
+`AddZonitTenants(o => o.AddJsonContext(...))` still exists, and is the way to pin precedence
 when two assemblies describe the same model: what a host registers by hand is consulted before
 anything the generator registered.
 

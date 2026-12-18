@@ -1,5 +1,5 @@
 ---
-description: "What AddAuthExtension registers, implementing the IAuthSource adapter, and how sign-in and sign-out actually work in a Website host."
+description: "What AddZonitAuth registers, implementing the IAuthSource adapter, and how sign-in and sign-out actually work in a Website host."
 globs: "**/*AuthSource.cs"
 ---
 
@@ -18,10 +18,10 @@ Everything web — the `"Zonit"` cookie scheme, `SessionMiddleware`, `[RequirePe
 
 | Trap | Reality |
 |---|---|
-| "I need to call `AddAuthExtension()` in my web app" | `AddWebsite()` already calls it. Calling it again is harmless (all `TryAdd`) but signals a misunderstanding. |
-| "If I forget to register `IAuthSource` it will fail at startup" | It will not. `AddAuthExtension()` `TryAdd`s an internal `NullAuthSource` that answers `Identity.Empty` / `null` to everything. The app boots and every request is anonymous. **No exception, no warning, no log.** |
+| "I need to call `AddZonitAuth()` in my web app" | `AddWebsite()` already calls it. Calling it again is harmless (all `TryAdd`) but signals a misunderstanding. |
+| "If I forget to register `IAuthSource` it will fail at startup" | It will not. `AddZonitAuth()` `TryAdd`s an internal `NullAuthSource` that answers `Identity.Empty` / `null` to everything. The app boots and every request is anonymous. **No exception, no warning, no log.** |
 | "Registering `IAuthSource` also covers `IUserDirectory`" | It does not — they are two separate DI keys. Register your class under both or `IUserDirectory` silently stays `NullAuthSource`. |
-| "I'll use `TryAddScoped<IAuthSource, MyAuthSource>()` to be safe" | Verified: after `AddWebsite()` / `AddAuthExtension()` this is a **silent no-op** and you stay anonymous. Use `AddScoped` (last registration wins), or register before. |
+| "I'll use `TryAddScoped<IAuthSource, MyAuthSource>()` to be safe" | Verified: after `AddWebsite()` / `AddZonitAuth()` this is a **silent no-op** and you stay anonymous. Use `AddScoped` (last registration wins), or register before. |
 | `if (auth.Current != null)` | Compiles and is **always true**. `Identity` is a `readonly struct`. Test `auth.Current.HasValue` or `auth.IsAuthenticated`. |
 | "`HasPermission` with an empty token is safe" | `me.HasPermission("")` returns **`true`** — an empty `Permission` is universally allowed. Never feed it an unvalidated string. |
 | "I'll build the VOs straight from my DB strings" | `new Permission(x)` / `new Role(x)` / `new Title(x)` **throw** `ArgumentException` on malformed or over-long input, and the implicit `string` → VO conversions throw too. One bad row 500s the request. Use `TryCreate`. |
@@ -29,7 +29,7 @@ Everything web — the `"Zonit"` cookie scheme, `SessionMiddleware`, `[RequirePe
 | `HttpContext.SignInAsync("Zonit", principal)` | **Throws.** See "Sign-in and sign-out" below. |
 | `IHostedService` taking `IAuthenticatedProvider` | Fails at startup — both the provider and the repository are **scoped**. Verified: `Cannot resolve scoped service 'Zonit.Extensions.Auth.IAuthenticatedProvider' from root provider.` Create a scope inside the service. |
 
-## What `AddAuthExtension()` actually registers
+## What `AddZonitAuth()` actually registers
 
 Exactly five services, all `TryAdd`. Verified by dumping the `IServiceCollection`:
 
@@ -48,9 +48,9 @@ It registers **no** authentication scheme, **no** middleware, **no** `IAuthoriza
 and Tenants. In a web host you only ever write your own `IAuthSource` registration.
 
 ```csharp
-using Zonit.Extensions;   // AddAuthExtension lives in namespace Zonit.Extensions
+using Zonit.Extensions;   // AddZonitAuth lives in namespace Zonit.Extensions
 
-builder.Services.AddAuthExtension();   // console / worker / MAUI / WASM host
+builder.Services.AddZonitAuth();   // console / worker / MAUI / WASM host
 ```
 
 ## The contract you implement: `IAuthSource`
@@ -562,7 +562,7 @@ Resolving `IAuthenticatedProvider` from the **root** provider throws — it is s
 
 | Type | Namespace |
 |---|---|
-| `AddAuthExtension` | `Zonit.Extensions` |
+| `AddZonitAuth` | `Zonit.Extensions` |
 | `IAuthSource`, `IUserDirectory`, `IAuthenticatedProvider`, `UserModel`, `CredentialModel`, `AuthExtensions`, `IUserEntity` | `Zonit.Extensions.Auth` |
 | `IAuthenticatedRepository` | `Zonit.Extensions.Auth.Repositories` |
 | `Identity`, `Permission`, `Role`, `Title` | `Zonit.Extensions` (package `Zonit.Extensions`) |

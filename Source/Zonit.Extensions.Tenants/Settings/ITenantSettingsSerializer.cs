@@ -40,7 +40,7 @@ public interface ITenantSettingsSerializer
     /// <exception cref="InvalidOperationException">
     /// No JSON metadata is registered for <typeparamref name="TModel"/> and reflection-based
     /// serialization is disabled (Native AOT / trimming). Register a context covering the model
-    /// with <c>AddTenantsExtension(o =&gt; o.AddJsonContext(…))</c>.
+    /// with <c>AddZonitTenants(o =&gt; o.AddJsonContext(…))</c>.
     /// </exception>
     string Serialize<TModel>(TModel model) where TModel : class;
 }

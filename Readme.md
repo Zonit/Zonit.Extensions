@@ -61,7 +61,7 @@ using Zonit.Extensions.Auth;        // IAuthSource
 var builder = WebApplication.CreateBuilder(args);
 
 // One call. AddWebsite() already registers Auth, Cultures, Organizations,
-// Projects and Tenants - do NOT call AddAuthExtension() etc. as well.
+// Projects and Tenants - do NOT call AddZonitAuth() etc. as well.
 builder.Services.AddWebsite();
 
 // The adapters you implement. Use AddScoped, never TryAddScoped: each core

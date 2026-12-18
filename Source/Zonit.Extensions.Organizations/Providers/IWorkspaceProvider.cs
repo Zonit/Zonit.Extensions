@@ -1,4 +1,4 @@
-﻿namespace Zonit.Extensions.Organizations;
+namespace Zonit.Extensions.Organizations;
 
 /// <summary>
 /// Read-only API exposing the user's currently selected workspace organization as an
@@ -7,7 +7,7 @@
 /// <remarks>
 /// <para>Authorization checks (permissions / roles) are NOT part of this contract — those
 /// belong to the standard ASP.NET Core authorization stack registered by
-/// <c>AddAuthExtension()</c> (see <c>RequirePermissionAttribute</c>, <c>IAuthorizationService</c>).
+/// <c>AddZonitAuth()</c> (see <c>RequirePermissionAttribute</c>, <c>IAuthorizationService</c>).
 /// Mixing both led to dual-source-of-truth bugs and hardcoded "developer" bypasses in the
 /// previous implementation.</para>
 /// </remarks>

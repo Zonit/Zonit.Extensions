@@ -46,7 +46,7 @@ internal sealed class TenantSettingsSerializer(TenantSettingsOptions options) : 
                 $"No JSON metadata is registered for tenant setting model '{typeof(TModel)}', and reflection-based " +
                 "serialization is disabled in this build (Native AOT or trimming). Add " +
                 $"[JsonSerializable(typeof({typeof(TModel).Name}))] to a JsonSerializerContext and register it with " +
-                "AddTenantsExtension(o => o.AddJsonContext(YourContext.Default)).");
+                "AddZonitTenants(o => o.AddJsonContext(YourContext.Default)).");
         }
 
         return JsonSerializer.Serialize(model, Options);

@@ -5,7 +5,7 @@ namespace Zonit.Extensions.Organizations;
 /// </summary>
 /// <remarks>
 /// <para>The library auto-registers a <c>NullOrganizationSource</c> via
-/// <c>AddOrganizationsExtension()</c>; a host that does <b>not</b> register its
+/// <c>AddZonitOrganizations()</c>; a host that does <b>not</b> register its
 /// own implementation simply shows an empty workspace list (no exceptions).</para>
 /// </remarks>
 public interface IOrganizationSource

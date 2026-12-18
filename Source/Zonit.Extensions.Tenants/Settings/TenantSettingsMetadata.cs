@@ -9,7 +9,7 @@ namespace Zonit.Extensions.Tenants.Settings;
 /// </summary>
 /// <remarks>
 /// <para><b>Why a static registry rather than a DI registration.</b> The metadata the generator
-/// emits lives in the <i>consumer's</i> assembly, and <c>AddTenantsExtension()</c> is compiled into
+/// emits lives in the <i>consumer's</i> assembly, and <c>AddZonitTenants()</c> is compiled into
 /// this one — it cannot name a type that does not exist yet. Something has to carry the reference
 /// across that gap, and the only thing that runs without being called is a module initializer. The
 /// generator emits one per assembly that declares a <c>Setting&lt;T&gt;</c>; it calls
@@ -26,7 +26,7 @@ namespace Zonit.Extensions.Tenants.Settings;
 /// consulting the registry at lookup time instead.</para>
 ///
 /// <para><b>Manual registration still works</b> and takes precedence:
-/// <c>AddTenantsExtension(o =&gt; o.AddJsonContext(MyContext.Default))</c> is folded in ahead of
+/// <c>AddZonitTenants(o =&gt; o.AddJsonContext(MyContext.Default))</c> is folded in ahead of
 /// anything here, which is how a hand-written context overrides a generated description.</para>
 /// </remarks>
 public static class TenantSettingsMetadata

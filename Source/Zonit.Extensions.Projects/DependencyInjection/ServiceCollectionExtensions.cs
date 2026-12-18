@@ -1,14 +1,14 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Zonit.Extensions.Projects;
 using Zonit.Extensions.Projects.Repositories;
 using Zonit.Extensions.Projects.Services;
 
-namespace Zonit.Extensions;
+namespace Microsoft.Extensions.DependencyInjection;
 
-public static class ServiceCollectionExtensions
+public static class ZonitProjectsServiceCollectionExtensions
 {
-    public static IServiceCollection AddProjectsExtension(this IServiceCollection services)
+    public static IServiceCollection AddZonitProjects(this IServiceCollection services)
     {
         services.TryAddScoped<ICatalogManager, CatalogRepository>();
         services.TryAddScoped<ICatalogProvider, CatalogService>();

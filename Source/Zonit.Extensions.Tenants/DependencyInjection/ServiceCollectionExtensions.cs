@@ -5,7 +5,7 @@ using Zonit.Extensions.Tenants.Repositories;
 using Zonit.Extensions.Tenants.Services;
 using Zonit.Extensions.Tenants.Settings;
 
-namespace Zonit.Extensions;
+namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// DI surface for <see cref="Zonit.Extensions.Tenants"/>. Registers the scoped
@@ -13,7 +13,7 @@ namespace Zonit.Extensions;
 /// is expected to register their own <see cref="ITenantSource"/> implementation
 /// (data source) — without it the providers stay empty.
 /// </summary>
-public static class TenantsServiceCollectionExtensions
+public static class ZonitTenantsServiceCollectionExtensions
 {
     /// <summary>
     /// Registers the per-scope tenant state machine. Idempotent (TryAdd-based) so
@@ -30,8 +30,8 @@ public static class TenantsServiceCollectionExtensions
     /// component's data load twice per render pass. Leaving the seam unregistered lets the
     /// middleware's own null check do the job it documents.</para>
     /// </remarks>
-    public static IServiceCollection AddTenantsExtension(this IServiceCollection services)
-        => services.AddTenantsExtension(static _ => { });
+    public static IServiceCollection AddZonitTenants(this IServiceCollection services)
+        => services.AddZonitTenants(static _ => { });
 
     /// <summary>
     /// Registers the per-scope tenant state machine and configures the JSON contract every
@@ -41,7 +41,7 @@ public static class TenantsServiceCollectionExtensions
     /// <para>The usual call registers the application's existing source-generated context so
     /// hydration needs no reflection:</para>
     /// <code>
-    /// builder.Services.AddTenantsExtension(o => o.AddJsonContext(AppJsonContext.Default));
+    /// builder.Services.AddZonitTenants(o => o.AddJsonContext(AppJsonContext.Default));
     /// </code>
     /// <para>Registering nothing is supported and is the right choice for an app that does not
     /// publish with Native AOT or trimming — settings then hydrate reflectively, which needs no
@@ -56,7 +56,7 @@ public static class TenantsServiceCollectionExtensions
     /// </remarks>
     /// <param name="services">The service collection.</param>
     /// <param name="configure">Adds JSON metadata sources for setting models.</param>
-    public static IServiceCollection AddTenantsExtension(
+    public static IServiceCollection AddZonitTenants(
         this IServiceCollection services,
         Action<TenantSettingsOptions> configure)
     {
@@ -66,7 +66,7 @@ public static class TenantsServiceCollectionExtensions
         // The options object is registered as a singleton *instance* and mutated in place rather
         // than composed through IConfigureOptions<>, because it has to be reachable from this
         // method on every call — an area that adds its context after the host already called
-        // AddTenantsExtension must contribute to the same instance, not to a second one that
+        // AddZonitTenants must contribute to the same instance, not to a second one that
         // TryAddSingleton would silently discard.
         var options = (TenantSettingsOptions?)services
             .FirstOrDefault(d => d.ServiceType == typeof(TenantSettingsOptions) && !d.IsKeyedService)?.ImplementationInstance;

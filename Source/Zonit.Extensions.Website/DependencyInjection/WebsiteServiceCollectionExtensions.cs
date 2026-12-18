@@ -167,11 +167,11 @@ public static class WebsiteServiceCollectionExtensions
         services.AddSitemap();
 
         // Domain cores (idempotent — TryAdd-based + Null*Source safety net inside).
-        services.AddCulturesExtension();
-        services.AddAuthExtension();
-        services.AddOrganizationsExtension();
-        services.AddProjectsExtension();
-        services.AddTenantsExtension();
+        services.AddZonitCultures();
+        services.AddZonitAuth();
+        services.AddZonitOrganizations();
+        services.AddZonitProjects();
+        services.AddZonitTenants();
 
         // ASP.NET auth scheme (only if the consumer hasn't already brought their own).
         if (!services.Any(x => x.ServiceType == typeof(IAuthenticationSchemeProvider)))

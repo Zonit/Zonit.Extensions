@@ -1,11 +1,11 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Zonit.Extensions.Website;
 using Zonit.Extensions.Website.Toasts.Services;
 
 namespace Zonit.Extensions;
 
-public static class ServiceCollectionToastsExtensions
+internal static class ServiceCollectionToastsExtensions
 {
     /// <summary>
     /// Registers <see cref="IToastProvider"/> as a scoped service. Scoped lifetime
@@ -13,7 +13,7 @@ public static class ServiceCollectionToastsExtensions
     /// so a single toast-host component can render all notifications raised
     /// anywhere in the page.
     /// </summary>
-    public static IServiceCollection AddToastsExtension(this IServiceCollection services)
+    internal static IServiceCollection AddToastsExtension(this IServiceCollection services)
     {
         services.TryAddScoped<IToastProvider, ToastService>();
 

@@ -62,7 +62,7 @@ public class SettingsGeneratorTests
 
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddTenantsExtension();
+        services.AddZonitTenants();
         var provider = services.BuildServiceProvider().CreateScope().ServiceProvider.GetRequiredService<ITenantProvider>();
 
         Assert.Equal("base", provider.GetSetting<ShapedSetting>().Value.Inherited);

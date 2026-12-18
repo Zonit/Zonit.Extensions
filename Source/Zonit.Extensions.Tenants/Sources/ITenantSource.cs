@@ -16,7 +16,7 @@ namespace Zonit.Extensions.Tenants;
 /// <para><b>Optional.</b> Register nothing and the seam stays unresolved:
 /// <c>TenantMiddleware</c> sees no source, seeds <see cref="Tenant.Solo"/> directly, and the
 /// host runs in single-tenant mode with one state change per scope. (Through 10.0.0-preview.9
-/// <c>AddTenantsExtension()</c> auto-wired a null-returning stub here instead, which turned
+/// <c>AddZonitTenants()</c> auto-wired a null-returning stub here instead, which turned
 /// every solo request into a pointless async round trip <i>and</i> a double state change.)</para>
 /// </remarks>
 public interface ITenantSource

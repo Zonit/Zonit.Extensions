@@ -5,7 +5,7 @@ namespace Zonit.Extensions.Projects;
 /// </summary>
 /// <remarks>
 /// <para>The library auto-registers a <c>NullProjectSource</c> via
-/// <c>AddProjectsExtension()</c>; a host that does <b>not</b> register its own
+/// <c>AddZonitProjects()</c>; a host that does <b>not</b> register its own
 /// implementation simply shows an empty catalog (no exceptions).</para>
 /// </remarks>
 public interface IProjectSource

@@ -11,7 +11,7 @@ namespace Zonit.Extensions.Tenants.Repositories;
 /// <remarks>
 /// <see cref="ITenantSource"/> is an <b>optional</b> constructor dependency: a single-site host
 /// registers none, and the DI container then supplies the parameter's default. The repository
-/// must stay resolvable in that shape because <c>AddTenantsExtension()</c> registers
+/// must stay resolvable in that shape because <c>AddZonitTenants()</c> registers
 /// <see cref="ITenantRepository"/> unconditionally.
 /// </remarks>
 internal sealed partial class TenantRepository(

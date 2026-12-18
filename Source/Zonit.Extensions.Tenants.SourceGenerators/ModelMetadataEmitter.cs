@@ -219,7 +219,7 @@ internal static class ModelMetadataEmitter
     /// </summary>
     /// <remarks>
     /// <para><b>Why a module initializer.</b> The metadata lives here, in the consumer's assembly;
-    /// <c>AddTenantsExtension()</c> is compiled into <c>Zonit.Extensions.Tenants</c> and cannot
+    /// <c>AddZonitTenants()</c> is compiled into <c>Zonit.Extensions.Tenants</c> and cannot
     /// name a type that does not exist at its compile time. A module initializer is the only thing
     /// that runs without anyone calling it, and it runs before any other code in this assembly —
     /// so by the time a <c>Setting&lt;T&gt;</c> declared here can possibly be read, the metadata

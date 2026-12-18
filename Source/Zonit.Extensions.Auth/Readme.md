@@ -15,7 +15,7 @@ and are wired by `AddWebsite()`.
 dotnet add package Zonit.Extensions.Auth
 ```
 
-## What `AddAuthExtension()` registers
+## What `AddZonitAuth()` registers
 
 Five services, all via `TryAdd`, so it is idempotent and every slot is overridable:
 
@@ -33,8 +33,8 @@ policy provider. There is no `UseAuthExtension()`.
 `Zonit.Extensions.Website.AddWebsite()` already calls this, so a web host does not call it again.
 
 ```csharp
-using Zonit.Extensions;                    // AddAuthExtension
-builder.Services.AddAuthExtension();       // console / worker / MAUI / WASM host
+using Zonit.Extensions;                    // AddZonitAuth
+builder.Services.AddZonitAuth();       // console / worker / MAUI / WASM host
 ```
 
 > Because the fallback exists, a host that never registers an `IAuthSource` boots normally and is
@@ -198,7 +198,7 @@ singleton `IHostedService` must create a scope.
 
 | Type | Namespace |
 |---|---|
-| `AddAuthExtension` | `Zonit.Extensions` |
+| `AddZonitAuth` | `Zonit.Extensions` |
 | `IAuthSource`, `IUserDirectory`, `IAuthenticatedProvider`, `UserModel`, `CredentialModel`, `AuthExtensions` | `Zonit.Extensions.Auth` |
 | `IAuthenticatedRepository` | `Zonit.Extensions.Auth.Repositories` |
 | `Identity`, `Permission`, `Role`, `Title` | `Zonit.Extensions` |

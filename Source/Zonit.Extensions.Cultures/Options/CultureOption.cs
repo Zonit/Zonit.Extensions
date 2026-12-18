@@ -1,4 +1,4 @@
-﻿using Zonit.Extensions.Cultures.Repositories;
+using Zonit.Extensions.Cultures.Repositories;
 
 namespace Zonit.Extensions.Cultures.Options;
 
@@ -29,7 +29,7 @@ public class CultureOption
     /// <remarks>
     /// <para>A <c>"Culture:SupportedCultures"</c> section <b>replaces</b> this list rather than
     /// extending it — configure <c>[ "en-us", "pl-pl" ]</c> and exactly those two remain. That
-    /// takes a deliberate step in <c>AddCulturesExtension</c>, because <c>ConfigurationBinder</c>
+    /// takes a deliberate step in <c>AddZonitCultures</c>, because <c>ConfigurationBinder</c>
     /// appends to an already-populated collection; without it the same section would produce 27
     /// entries with two duplicates. An absent or empty section keeps the defaults, so there is no
     /// way to configure an allow-list nothing can match.</para>
@@ -80,7 +80,7 @@ public class CultureOption
     /// the framework reads the result: it is development tooling, so the host opts in.</para>
     ///
     /// <para>Enable it where you actually want the report, typically Development:
-    /// <c>services.AddCulturesExtension(o => o.TrackMissingTranslations = env.IsDevelopment());</c>
+    /// <c>services.AddZonitCultures(o => o.TrackMissingTranslations = env.IsDevelopment());</c>
     /// Even when enabled the store is capped — see <see cref="MaxTrackedMissingTranslations"/>.</para>
     /// </remarks>
     public bool TrackMissingTranslations { get; set; }

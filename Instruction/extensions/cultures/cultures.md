@@ -14,7 +14,7 @@ all live in `Zonit.Extensions.Website`.
 
 | Trap | What actually happens |
 | --- | --- |
-| Re-registering in a Website host | `AddWebsite()` already calls `AddCulturesExtension()` and `UseWebsite<TApp>()` already installs `CultureMiddleware`. Do not add either again. |
+| Re-registering in a Website host | `AddWebsite()` already calls `AddZonitCultures()` and `UseWebsite<TApp>()` already installs `CultureMiddleware`. Do not add either again. |
 | `<ZonitCulturesExtension />` | **Deleted.** The replacement is one `<WebsiteHydrator />` in `App.razor` (needs `@using Zonit.Extensions.Website.Hydration`), which drives every state bridge including culture. The old name survives only as a `PersistentComponentState` key. |
 | `Current.Value == "pl-pl"` | Always `false`. `Culture` canonicalises through `CultureInfo.Name`, so `Current.Value` is `"pl-PL"` while every config value, cookie and URL prefix is lowercase. Compare with `OrdinalIgnoreCase`, or compare the VOs (`Current == (Culture)"pl-pl"` — `Culture.Equals` is already case-insensitive). |
 | Translation keys | The key **is the English source string**, and lookup is `StringComparer.Ordinal`. `Translate("save")` does not find a `"Save"` entry. |
@@ -28,19 +28,19 @@ all live in `Zonit.Extensions.Website`.
 ### Website host — nothing to do
 
 ```csharp
-builder.Services.AddWebsite();                        // already calls AddCulturesExtension()
+builder.Services.AddWebsite();                        // already calls AddZonitCultures()
 
 var app = builder.Build();
 app.UseWebsite<App>("/", o => o.AddArea<HomeArea>()); // already installs CultureMiddleware
 ```
 
-To configure it, call `AddCulturesExtension` with a delegate **anywhere** in `Program.cs` — the
+To configure it, call `AddZonitCultures` with a delegate **anywhere** in `Program.cs` — the
 delegate is applied as `PostConfigure`, so it wins regardless of ordering, and every service
 registration inside is `TryAdd`, so nothing is duplicated:
 
 ```csharp
 builder.Services.AddWebsite();
-builder.Services.AddCulturesExtension(o =>
+builder.Services.AddZonitCultures(o =>
 {
     o.DefaultCulture    = "pl-pl";
     o.SupportedCultures = ["pl-pl", "en-us"];
@@ -62,7 +62,7 @@ using Zonit.Extensions;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.AddCulturesExtension(o =>
+builder.Services.AddZonitCultures(o =>
 {
     o.DefaultCulture            = "pl-pl";
     o.DefaultTimeZone           = "Europe/Warsaw";
@@ -76,10 +76,10 @@ builder.Services.AddHostedService<TranslationSeed>();
 There is no middleware and no automatic detection here — culture is set programmatically through
 `ICultureManager`.
 
-> `AddCulturesExtension` binds the `"Culture"` section when the container has an `IConfiguration`
+> `AddZonitCultures` binds the `"Culture"` section when the container has an `IConfiguration`
 > and skips the binding when it does not — deliberately **not** via `BindConfiguration("Culture")`,
 > which would resolve `IConfiguration` with `GetRequiredService` and make configuration a hard
-> requirement of a host-agnostic package. A bare `new ServiceCollection().AddCulturesExtension(o => …)`
+> requirement of a host-agnostic package. A bare `new ServiceCollection().AddZonitCultures(o => …)`
 > therefore works: you get the defaults plus the delegate. The decision is made at resolve time, so
 > it does not matter whether the host registers its `IConfiguration` before or after this call.
 
@@ -112,7 +112,7 @@ because it is not what `ConfigurationBinder` does on its own: binding a collecti
 holds items appends to it (deliberate framework behaviour — "binding to array has to preserve
 already initialized arrays with values"), so the naive implementation would hand you 19 entries,
 the 17 defaults plus two duplicates, and a host could add a language but never remove one.
-`AddCulturesExtension` blanks the defaults before binding whenever the section defines the key.
+`AddZonitCultures` blanks the defaults before binding whenever the section defines the key.
 
 - Key absent → the 17 defaults.
 - `"SupportedCultures": []`, or entries that are not scalars → the 17 defaults. An allow-list
@@ -362,7 +362,7 @@ Recording is off by default and bounded, because the keys are whatever string re
 user names, exception messages, per-row labels — in a process-wide singleton.
 
 ```csharp
-services.AddCulturesExtension(o =>
+services.AddZonitCultures(o =>
 {
     o.TrackMissingTranslations      = env.IsDevelopment();
     o.MaxTrackedMissingTranslations = 5000;
@@ -407,7 +407,7 @@ is the translation). Nothing in the framework reads this repository — it exist
 - **You cannot add a language.** `LanguageService`'s registry is a `private static FrozenDictionary`
   with no registration hook. Adding a tag to `SupportedCultures` gets you translations, but its
   `LanguageModel` silently resolves to English. To fix the picker you must replace the whole
-  `ILanguageProvider` — register your own **before** `AddCulturesExtension()` / `AddWebsite()`, since
+  `ILanguageProvider` — register your own **before** `AddZonitCultures()` / `AddWebsite()`, since
   the framework uses `TryAddSingleton`.
 - **`Culture` accepts more than you expect.** `CultureInfo` on ICU builds happily constructs
   unregistered tags, so `Culture.TryCreate("zz")` returns `true`. `SupportedCultures` is the real

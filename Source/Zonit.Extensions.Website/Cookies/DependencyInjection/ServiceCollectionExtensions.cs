@@ -1,13 +1,13 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Zonit.Extensions.Website;
 using Zonit.Extensions.Website.Cookies.Services;
 using Zonit.Extensions.Website.Cookies.Repositories;
 
 namespace Zonit.Extensions;
 
-public static class ServiceCollectionCookiesExtensions
+internal static class ServiceCollectionCookiesExtensions
 {
-    public static IServiceCollection AddCookiesExtension(this IServiceCollection services)
+    internal static IServiceCollection AddCookiesExtension(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();
 

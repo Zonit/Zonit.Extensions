@@ -39,7 +39,7 @@ internal static class SessionAuthenticationSetup
         // The live circuits an invalidation re-checks at once (this node only).
         services.TryAddSingleton<CircuitSessionRegistry>();
 
-        // Replace the no-op AddAuthExtension() registers — but not an app's own implementation.
+        // Replace the no-op AddZonitAuth() registers — but not an app's own implementation.
         var existing = services.FirstOrDefault(d => d.ServiceType == typeof(IAuthSessionCache) && !d.IsKeyedService);
         if (existing is null
             || existing.ImplementationInstance is NullAuthSessionCache

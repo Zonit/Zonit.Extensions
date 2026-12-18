@@ -564,7 +564,7 @@ public class SessionIdentityCacheTests
     public void AddWebsite_replaces_the_no_op_invalidation_even_after_AddAuthExtension()
     {
         var services = new ServiceCollection();
-        services.AddAuthExtension();
+        services.AddZonitAuth();
         using (var auth = services.BuildServiceProvider())
             Assert.IsType<NullAuthSessionCache>(auth.GetRequiredService<IAuthSessionCache>());
 

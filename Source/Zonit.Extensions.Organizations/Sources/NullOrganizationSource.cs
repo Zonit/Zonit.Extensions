@@ -3,7 +3,7 @@ namespace Zonit.Extensions.Organizations;
 /// <summary>
 /// Safe-default <see cref="IOrganizationSource"/>: empty workspace, no orgs,
 /// switches always fail with <see langword="null"/>. Registered via <c>TryAdd*</c>
-/// in <c>AddOrganizationsExtension()</c>.
+/// in <c>AddZonitOrganizations()</c>.
 /// </summary>
 internal sealed class NullOrganizationSource : IOrganizationSource
 {

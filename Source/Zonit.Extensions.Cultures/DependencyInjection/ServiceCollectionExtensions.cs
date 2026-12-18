@@ -8,9 +8,9 @@ using Zonit.Extensions.Cultures.Options;
 using Zonit.Extensions.Cultures.Repositories;
 using Zonit.Extensions.Cultures.Services;
 
-namespace Zonit.Extensions;
+namespace Microsoft.Extensions.DependencyInjection;
 
-public static class ServiceCollectionExtensions
+public static class ZonitCulturesServiceCollectionExtensions
 {
     /// <summary>
     /// Configuration section bound onto <see cref="CultureOption"/> when the host has an
@@ -36,7 +36,7 @@ public static class ServiceCollectionExtensions
     /// Code configuration, applied as a post-configure step so it wins over the bound
     /// <c>"Culture"</c> section.
     /// </param>
-    public static IServiceCollection AddCulturesExtension(
+    public static IServiceCollection AddZonitCultures(
         this IServiceCollection services,
         Action<CultureOption>? options = null)
     {
@@ -45,7 +45,7 @@ public static class ServiceCollectionExtensions
         // Deliberately NOT OptionsBuilder.BindConfiguration("Culture"): that helper resolves
         // IConfiguration with GetRequiredService, which turns configuration into a hard
         // requirement of a package whose whole point is being host-agnostic. A bare
-        // `new ServiceCollection().AddCulturesExtension(o => …)` then dies with
+        // `new ServiceCollection().AddZonitCultures(o => …)` then dies with
         // "No service for type 'IConfiguration' has been registered" the moment anything reads
         // IOptions<CultureOption> — and everything here does. The two descriptors below keep
         // the exact same behaviour when configuration IS present (bind + reload) and degrade to
@@ -94,7 +94,7 @@ public static class ServiceCollectionExtensions
     /// <remarks>
     /// A named type rather than an inline delegate so the registration can go through
     /// <c>TryAddEnumerable</c> and stay idempotent across repeated
-    /// <c>AddCulturesExtension()</c> calls (<c>AddWebsite</c> makes one of them).
+    /// <c>AddZonitCultures()</c> calls (<c>AddWebsite</c> makes one of them).
     /// </remarks>
     private sealed class CultureOptionConfiguration(IServiceProvider services)
         : IConfigureOptions<CultureOption>

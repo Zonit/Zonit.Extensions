@@ -11,7 +11,7 @@ public class TranslationTests
     private static IServiceProvider Scope(Action<Zonit.Extensions.Cultures.Options.CultureOption>? options = null)
     {
         var services = new ServiceCollection();
-        services.AddCulturesExtension(options);
+        services.AddZonitCultures(options);
         return services.BuildServiceProvider().CreateScope().ServiceProvider;
     }
 

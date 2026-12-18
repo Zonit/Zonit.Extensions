@@ -88,7 +88,7 @@ public sealed class TenantSettingsOptions
     /// <remarks>
     /// <para>Call it with the context an application already has:</para>
     /// <code>
-    /// builder.Services.AddTenantsExtension(o => o.AddJsonContext(AppJsonContext.Default));
+    /// builder.Services.AddZonitTenants(o => o.AddJsonContext(AppJsonContext.Default));
     /// </code>
     /// <para>Adding <c>[JsonSerializable(typeof(MyModel))]</c> to that context is the whole
     /// per-setting cost. Registering nothing is also valid — see

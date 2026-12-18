@@ -18,7 +18,7 @@ Everything below is verified against **10.0.0-preview.11**.
 
 | Trap | Reality |
 |---|---|
-| Calling `AddTenantsExtension()` after `AddWebsite()` | `AddWebsite()` already calls it. Call it again only to change `ConfigurationSection` / `ReloadOnChange`; JSON metadata registers itself. |
+| Calling `AddZonitTenants()` after `AddWebsite()` | `AddWebsite()` already calls it. Call it again only to change `ConfigurationSection` / `ReloadOnChange`; JSON metadata registers itself. |
 | `GetRequiredService<ITenantSource>()` | Throws in a single-site host. The package registers **no** `ITenantSource`. Use `GetService<ITenantSource>()` and handle `null`. |
 | Expecting the framework to match `Tenant.Domain` | It never matches on it. You get the raw `HttpRequest.Host.Host` and own case, aliases, `www.`, punycode — and all caching. |
 | `if (Tenants.Current is null)` | Correct — `Current` **is** nullable. But settings never go through it, so you rarely need the check. Read `Resolution` for *why* it is null. |
@@ -31,21 +31,21 @@ Everything below is verified against **10.0.0-preview.11**.
 
 ## Setup
 
-`AddTenantsExtension()` lives in namespace `Zonit.Extensions` (not `…Tenants`). It `TryAdd`s two
+`AddZonitTenants()` lives in namespace `Zonit.Extensions` (not `…Tenants`). It `TryAdd`s two
 scoped services (`ITenantRepository` → `TenantRepository`, `ITenantProvider` → `TenantService`) and
 two singletons (`ITenantSettingsSerializer`, the internal configuration source). All
 implementations are `internal`.
 
 ```csharp
-using Zonit.Extensions;            // AddTenantsExtension()
+using Zonit.Extensions;            // AddZonitTenants()
 using Zonit.Extensions.Tenants;    // ITenantProvider, ITenantSource, Tenant
 
-// Multi-site web host — AddWebsite() already calls AddTenantsExtension(),
+// Multi-site web host — AddWebsite() already calls AddZonitTenants(),
 // so the only line you add is your data adapter.
 builder.Services.AddScoped<ITenantSource, SqlTenantSource>();
 
 // JSON metadata for setting models needs NO registration — see "AOT and trimming".
-builder.Services.AddTenantsExtension();
+builder.Services.AddZonitTenants();
 ```
 
 Registration order does not matter for `ITenantSource` — nothing `TryAdd`s it. It *does* matter if
@@ -436,7 +436,7 @@ matters: assemblies load lazily, so an app whose layout reads a built-in setting
 touches a plugin builds its options first — verified, a snapshot taken there misses the plugin
 permanently and silently downgrades it to reflection.
 
-`AddTenantsExtension(o => o.AddJsonContext(...))` still exists and is consulted **before** anything
+`AddZonitTenants(o => o.AddJsonContext(...))` still exists and is consulted **before** anything
 the generator registered, which is how you pin precedence if two assemblies describe one model.
 
 **Covered:** properties whose type is a scalar (`string`, numerics, `bool`, `char`, `Guid`,

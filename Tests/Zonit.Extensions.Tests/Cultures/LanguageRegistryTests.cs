@@ -6,7 +6,7 @@ namespace Zonit.Extensions.Tests.Cultures;
 public class LanguageRegistryTests
 {
     private static ILanguageProvider Languages()
-        => new ServiceCollection().AddCulturesExtension().BuildServiceProvider().GetRequiredService<ILanguageProvider>();
+        => new ServiceCollection().AddZonitCultures().BuildServiceProvider().GetRequiredService<ILanguageProvider>();
 
     [Theory]
     [InlineData("uk-ua", "Ukrainian")]

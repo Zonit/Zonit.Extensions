@@ -42,7 +42,7 @@ Options are bound from the configuration section named `Culture`:
 ```
 
 ```csharp
-builder.Services.AddCulturesExtension(o =>
+builder.Services.AddZonitCultures(o =>
 {
     o.DefaultCulture    = "pl-pl";
     o.SupportedCultures = ["pl-pl", "en-us"];
@@ -52,16 +52,16 @@ builder.Services.AddCulturesExtension(o =>
 The optional delegate is applied with `PostConfigure`, so **anything you set in code wins over
 `appsettings.json`**, regardless of registration order. `IConfiguration` is optional: without one in
 the container you get the defaults plus whatever the delegate sets, so a bare
-`new ServiceCollection().AddCulturesExtension()` works in console apps and unit tests.
+`new ServiceCollection().AddZonitCultures()` works in console apps and unit tests.
 
 `SupportedCultures` in configuration **replaces** the built-in list instead of extending it — the
 JSON above leaves exactly `pl-pl` and `en-us`, not those two appended to the 17 defaults. Omit the
 key (or give it `[]`) to keep all 17. Narrowing the list does not adjust `DefaultCulture`: leave a
 default outside the list and every request silently falls back to `en-us`.
 
-Using **Zonit.Extensions.Website**? `AddWebsite()` already calls `AddCulturesExtension()` and
+Using **Zonit.Extensions.Website**? `AddWebsite()` already calls `AddZonitCultures()` and
 `UseWebsite<TApp>()` already installs the culture middleware and the prerender → circuit state bridge.
-Call `AddCulturesExtension(o => …)` only to configure it, and do not add any middleware or bridge
+Call `AddZonitCultures(o => …)` only to configure it, and do not add any middleware or bridge
 component yourself — the old `<ZonitCulturesExtension />` component no longer exists, and the single
 `<WebsiteHydrator />` in `App.razor` covers culture along with every other piece of scoped state.
 
@@ -140,7 +140,7 @@ Recording unresolved keys is **opt-in and capped**, because the keys are arbitra
 arguments:
 
 ```csharp
-services.AddCulturesExtension(o =>
+services.AddZonitCultures(o =>
 {
     o.TrackMissingTranslations      = env.IsDevelopment();
     o.MaxTrackedMissingTranslations = 5000;   // default 1000
@@ -158,7 +158,7 @@ Each is a `LanguageModel` with `Code`, `EnglishName` and an inline SVG `IconFlag
 `IsRightToLeft` and `AlternativeCodes` exist as extension points but no built-in populates them
 (`NativeName` always equals `EnglishName`, Arabic reports LTR) and `LanguageService` never reads
 `AlternativeCodes`. The registry is a private static `FrozenDictionary` with no registration hook: to
-add a language, register your own `ILanguageProvider` before `AddCulturesExtension()`.
+add a language, register your own `ILanguageProvider` before `AddZonitCultures()`.
 
 ## Lifetimes
 

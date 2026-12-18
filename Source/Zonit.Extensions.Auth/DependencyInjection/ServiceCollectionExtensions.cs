@@ -4,14 +4,14 @@ using Zonit.Extensions.Auth;
 using Zonit.Extensions.Auth.Repositories;
 using Zonit.Extensions.Auth.Services;
 
-namespace Zonit.Extensions;
+namespace Microsoft.Extensions.DependencyInjection;
 
-public static class ServiceCollectionExtensions
+public static class ZonitAuthServiceCollectionExtensions
 {
     /// <summary>
     /// Registers the framework-agnostic Auth core: the scoped
     /// <see cref="IAuthenticatedRepository"/> / <see cref="IAuthenticatedProvider"/> pair
-    /// that carries the current <see cref="Identity"/> through a unit of work
+    /// that carries the current <see cref="Zonit.Extensions.Identity"/> through a unit of work
     /// (request / circuit / job).
     /// </summary>
     /// <remarks>
@@ -25,7 +25,7 @@ public static class ServiceCollectionExtensions
     /// <para>Idempotent — every registration uses <c>TryAdd</c> so callers can layer their
     /// own implementations on top without worrying about ordering.</para>
     /// </remarks>
-    public static IServiceCollection AddAuthExtension(this IServiceCollection services)
+    public static IServiceCollection AddZonitAuth(this IServiceCollection services)
     {
         services.TryAddScoped<IAuthenticatedRepository, AuthenticatedRepository>();
         services.TryAddScoped<IAuthenticatedProvider, AuthenticatedService>();

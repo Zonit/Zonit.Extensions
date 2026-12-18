@@ -134,11 +134,11 @@ If you want strict rejection instead of a silently truncated label, validate ins
 ## Registration: `AddScoped`, never `TryAdd`
 
 ```csharp
-services.AddWebsite();                                     // already calls AddProjectsExtension()
+services.AddWebsite();                                     // already calls AddZonitProjects()
 services.AddScoped<IProjectSource, AppProjectSource>();    // AddScoped, never TryAdd
 ```
 
-`AddProjectsExtension()` `TryAdd`s an internal `NullProjectSource` as a safety net, so
+`AddZonitProjects()` `TryAdd`s an internal `NullProjectSource` as a safety net, so
 `TryAddScoped<IProjectSource, AppProjectSource>()` **loses to it** and your app silently shows no
 project, no list, and refuses every switch — with no exception and no log line. `AddScoped` appends and
 wins regardless of ordering.
@@ -146,11 +146,11 @@ wins regardless of ordering.
 Without `Zonit.Extensions.Website`:
 
 ```csharp
-services.AddProjectsExtension();                           // TryAdds NullProjectSource
+services.AddZonitProjects();                           // TryAdds NullProjectSource
 services.AddScoped<IProjectSource, AppProjectSource>();
 ```
 
-`AddProjectsExtension()` is the package's only DI entry point. There is no options overload and no
+`AddZonitProjects()` is the package's only DI entry point. There is no options overload and no
 `AddProjectSource<T>()` helper.
 
 ## Reading the catalog
@@ -300,7 +300,7 @@ did nothing.
 
 With `Zonit.Extensions.Website` there is nothing to wire:
 
-- `AddWebsite()` calls `AddProjectsExtension()` and registers `CatalogStateBridge`.
+- `AddWebsite()` calls `AddZonitProjects()` and registers `CatalogStateBridge`.
 - `UseWebsite<TApp>(...)` installs the internal `ProjectMiddleware`, after `WorkspaceMiddleware`.
 - The middleware calls `InitializeAsync(HttpContext.RequestAborted)` **once per scope**, and only when
   the request is authenticated (`IAuthenticatedRepository.Current.HasValue`) and `State is null`. Static

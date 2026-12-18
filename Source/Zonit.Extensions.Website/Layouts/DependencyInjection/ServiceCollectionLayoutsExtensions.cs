@@ -12,7 +12,7 @@ namespace Zonit.Extensions;
 /// DI surface for the string-keyed layout system
 /// (<c>LayoutKeyAttribute</c>, <c>NoLayoutAttribute</c>, <c>ILayoutContext</c>, <c>ILayoutRegistry</c>).
 /// </summary>
-public static class ServiceCollectionLayoutsExtensions
+internal static class ServiceCollectionLayoutsExtensions
 {
     /// <summary>
     /// Wires the layout subsystem. Idempotent — safe to call multiple times. Invoked
@@ -26,7 +26,7 @@ public static class ServiceCollectionLayoutsExtensions
     /// can overwrite the binding later with their own minimal layout — last writer wins
     /// (see <see cref="ILayoutRegistry.Register"/>).</para>
     /// </remarks>
-    public static IServiceCollection AddLayoutsExtension(this IServiceCollection services)
+    internal static IServiceCollection AddLayoutsExtension(this IServiceCollection services)
     {
         // Factory consumes all LayoutSeed singletons collected via AddWebsiteLayout<T>(...)
         // and materialises them into the runtime map exactly once on first resolve.

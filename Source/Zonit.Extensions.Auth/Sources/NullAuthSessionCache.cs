@@ -2,7 +2,7 @@ namespace Zonit.Extensions.Auth;
 
 /// <summary>
 /// <see cref="IAuthSessionCache"/> for hosts without a token cache: every call completes
-/// immediately. <c>AddAuthExtension()</c> registers it; <c>AddWebsite()</c> replaces it with the
+/// immediately. <c>AddZonitAuth()</c> registers it; <c>AddWebsite()</c> replaces it with the
 /// in-memory implementation.
 /// </summary>
 public sealed class NullAuthSessionCache : IAuthSessionCache

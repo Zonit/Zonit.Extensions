@@ -17,7 +17,7 @@ public class TenantConfigurationTests
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddLogging();
-        services.AddTenantsExtension();
+        services.AddZonitTenants();
         return services.BuildServiceProvider().CreateScope().ServiceProvider.GetRequiredService<ITenantProvider>();
     }
 
@@ -44,7 +44,7 @@ public class TenantConfigurationTests
         var services = new ServiceCollection();
         services.AddKeyedSingleton("other", new TenantSettingsOptions());
 
-        services.AddTenantsExtension();
+        services.AddZonitTenants();
 
         Assert.Contains(services, d => d.ServiceType == typeof(TenantSettingsOptions) && !d.IsKeyedService);
     }

@@ -25,16 +25,16 @@ separate catalog entity.
   `CatalogModel? Catalog`, `IReadOnlyCollection<ProjectModel>? Projects`, `StateModel? State`
   (`null` = this scope was never hydrated) and `OnChange`.
 - **`IProjectSource`** — the one contract your app implements.
-- `AddProjectsExtension()` — the package's only DI entry point. All registrations are scoped.
+- `AddZonitProjects()` — the package's only DI entry point. All registrations are scoped.
 
 ## Setup
 
 ```csharp
-builder.Services.AddWebsite();                                   // already calls AddProjectsExtension()
+builder.Services.AddWebsite();                                   // already calls AddZonitProjects()
 builder.Services.AddScoped<IProjectSource, AppProjectSource>();  // AddScoped, never TryAdd
 ```
 
-`AddProjectsExtension()` `TryAdd`s an internal null source as a safety net, so registering yours with
+`AddZonitProjects()` `TryAdd`s an internal null source as a safety net, so registering yours with
 `TryAddScoped` loses to it and the app silently shows no project at all.
 
 In a `Zonit.Extensions.Website` host, `UseWebsite<TApp>(...)` hydrates each authenticated request and

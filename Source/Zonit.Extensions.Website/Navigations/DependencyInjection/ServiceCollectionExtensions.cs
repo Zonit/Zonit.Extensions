@@ -5,7 +5,7 @@ using Zonit.Extensions.Website.Navigations.Services;
 
 namespace Zonit.Extensions;
 
-public static class ServiceCollectionNavigationsExtensions
+internal static class ServiceCollectionNavigationsExtensions
 {
     /// <summary>
     /// Registers the navigation store (singleton) and the Site-aware
@@ -33,7 +33,7 @@ public static class ServiceCollectionNavigationsExtensions
     /// per-area contributions (<c>IWebsiteArea.Navigation</c>) and per-Site filtering both need
     /// <c>AddWebsite()</c>, because that is what registers the areas and the Site marker.</para>
     /// </remarks>
-    public static IServiceCollection AddNavigationsExtension(this IServiceCollection services)
+    internal static IServiceCollection AddNavigationsExtension(this IServiceCollection services)
     {
         services.TryAddSingleton<NavigationRegistry>();
 

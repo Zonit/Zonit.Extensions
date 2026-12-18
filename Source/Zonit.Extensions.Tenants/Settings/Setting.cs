@@ -161,7 +161,7 @@ public abstract class Setting<T> : ISetting<T>, ISettingHydrator where T : class
                 $"No JSON metadata is registered for tenant setting model '{typeof(T)}', and reflection-based " +
                 "serialization is disabled in this build (Native AOT or trimming). Add " +
                 $"[JsonSerializable(typeof({typeof(T).Name}))] to a JsonSerializerContext and register it with " +
-                "AddTenantsExtension(o => o.AddJsonContext(YourContext.Default)), or override Hydrate on the setting.");
+                "AddZonitTenants(o => o.AddJsonContext(YourContext.Default)), or override Hydrate on the setting.");
         }
 
         return JsonSerializer.Deserialize<T>(json);

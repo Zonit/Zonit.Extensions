@@ -607,7 +607,7 @@ public class CircuitAuthenticationTests
     [Fact]
     public void Repository_notifies_on_snapshot_change_not_only_on_a_new_id()
     {
-        using var services = new ServiceCollection().AddAuthExtension().BuildServiceProvider();
+        using var services = new ServiceCollection().AddZonitAuth().BuildServiceProvider();
         var repository = services.GetRequiredService<IAuthenticatedRepository>();
         var changes = 0;
         repository.OnChange += () => changes++;
