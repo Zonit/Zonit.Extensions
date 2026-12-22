@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
+using Zonit.Extensions.Auth.Settings;
 using Zonit.Extensions.Website.Sitemaps;
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
@@ -425,6 +426,9 @@ public static class WebsiteServiceCollectionExtensions
         where TApp : IComponent
     {
         ArgumentNullException.ThrowIfNull(site);
+
+        // Two plugins that store different settings under one key would overwrite each other's values.
+        UserSettingsMetadata.Keys.ThrowIfConflicting();
 
         // "/" and "" both mean root — normalise to UrlPath.Empty so Directory.HasValue
         // unambiguously indicates a non-root mount.

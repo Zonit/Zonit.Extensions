@@ -18,7 +18,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Zonit.Extensions\Zonit.Extensions.csproj" />
     <ProjectReference Include="..\Zonit.Extensions.Cultures\Zonit.Extensions.Cultures.csproj" />
-    <ProjectReference Include="..\Zonit.Extensions.Auth\Zonit.Extensions.Auth.csproj" />
+    <!-- PrivateAssets="none": an app that references only Website still gets Auth's user settings generator. -->
+    <ProjectReference Include="..\Zonit.Extensions.Auth\Zonit.Extensions.Auth.csproj" PrivateAssets="none" />
     <ProjectReference Include="..\Zonit.Extensions.Organizations\Zonit.Extensions.Organizations.csproj" />
     <ProjectReference Include="..\Zonit.Extensions.Projects\Zonit.Extensions.Projects.csproj" />
     <ProjectReference Include="..\Zonit.Extensions.Tenants\Zonit.Extensions.Tenants.csproj" />

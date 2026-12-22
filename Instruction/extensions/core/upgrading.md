@@ -1,8 +1,12 @@
 ---
-description: "Upgrading to Zonit.Extensions 11.0.0-preview.3: renamed and removed APIs with the compiler error each gives, search-and-replace commands, and the behaviour changes to check (TM encoding, strict JSON, language detection, circuit cookies, forwarded headers)."
+description: "Upgrading to Zonit.Extensions 11.0 (preview.3 and later): renamed and removed APIs with the compiler error each gives, search-and-replace commands, and the behaviour changes to check (TM encoding, strict JSON, language detection, circuit cookies, forwarded headers)."
 ---
 
-# Upgrading to 11.0.0-preview.3
+# Upgrading to 11.0
+
+What each version brought is in `.zonit/extensions/core/changelog.md`. **From preview.3 to preview.4** one thing can
+break a build: a class that implements `IAuthenticatedProvider` (a test double) needs `GetSettingAsync`,
+`SetSettingAsync` and `ResetSettingAsync` (CS0535). The rest of this guide is for coming from 10.x or preview.1.
 
 11.x targets `net11.0` only. Apply table C until the build is clean, then walk table B: those changes
 compile and behave differently.

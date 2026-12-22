@@ -21,7 +21,7 @@ namespace Zonit.Extensions.Tenants.SourceGenerators;
 /// input the other generator would have needed is here.</para>
 ///
 /// <para><b>Scope, deliberately narrow.</b> Only flat models are handled: properties whose type is
-/// a scalar (covered by <c>TenantPrimitiveJsonResolver</c> in the runtime package), an enum, or a
+/// a scalar (covered by <c>PrimitiveJsonResolver</c> in the runtime package), an enum, or a
 /// nullable of either. That is what a settings model is — a POCO with <c>DataAnnotations</c> that
 /// an <c>EditForm</c> binds against. A model with a nested object, a collection or a dictionary is
 /// skipped entirely and reported as <c>ZONITTS0003</c>, which tells the author to supply a
@@ -49,7 +49,12 @@ internal static class ModelMetadataEmitter
         /// Inspects <paramref name="model"/> and returns metadata for it, or <see langword="null"/>
         /// when any settable property has a shape this emitter does not cover.
         /// </summary>
-        public static ModelInfo? From(INamedTypeSymbol model)
+        /// <param name="model">The model's symbol.</param>
+        /// <param name="supports">
+        /// Decides which property types are covered, for a caller that emits more of them itself (the
+        /// user settings generator). By default: scalars, enums and their nullables.
+        /// </param>
+        public static ModelInfo? From(INamedTypeSymbol model, System.Func<ITypeSymbol, bool>? supports = null)
         {
             // A parameterless constructor is required: Setting<T> is constrained `class, new()`
             // and "no override" is answered with new().
@@ -83,7 +88,7 @@ internal static class ModelMetadataEmitter
                     if (property.SetMethod is null || property.SetMethod.DeclaredAccessibility != Accessibility.Public)
                         return null;
 
-                    if (!IsSupported(property.Type, enums))
+                    if (!(supports?.Invoke(property.Type) ?? IsSupported(property.Type, enums)))
                         return null;
 
                     // FullyQualifiedFormat rather than a hand-prefixed "global::": it renders special
@@ -126,6 +131,12 @@ internal static class ModelMetadataEmitter
                 return true;
             }
 
+            return IsScalar(type);
+        }
+
+        /// <summary>Whether the runtime packages' <c>PrimitiveJsonResolver</c> describes this type.</summary>
+        internal static bool IsScalar(ITypeSymbol type)
+        {
             switch (type.SpecialType)
             {
                 case SpecialType.System_String:
@@ -253,7 +264,7 @@ internal static class ModelMetadataEmitter
         sb.AppendLine("}");
     }
 
-    private static void EmitModelFactory(StringBuilder sb, ModelInfo model)
+    internal static void EmitModelFactory(StringBuilder sb, ModelInfo model)
     {
         var type = $"global::{model.ModelFullName}";
 
@@ -377,6 +388,6 @@ internal static class ModelMetadataEmitter
     }
 
     /// <summary>A collision-free method name for a model's factory.</summary>
-    private static string FactoryName(string modelFullName)
+    internal static string FactoryName(string modelFullName)
         => "Create_" + modelFullName.Replace('.', '_').Replace('+', '_');
 }

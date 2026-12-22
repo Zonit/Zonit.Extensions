@@ -204,7 +204,7 @@ public abstract class ExtensionsBase : Base
             BreadcrumbsProvider.Initialize(null);
     }
 
-    private T GetService<T>() where T : class
+    private protected T GetService<T>() where T : class
         => ServiceProvider.GetRequiredService<T>();
 
     /// <summary>

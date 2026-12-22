@@ -1,4 +1,4 @@
-
+﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.13.35931.197
@@ -52,6 +52,8 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zonit.Extensions.Tests", "Tests\Zonit.Extensions.Tests\Zonit.Extensions.Tests.csproj", "{55D25124-7781-4038-9B0B-570697102094}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zonit.Extensions.Auth.SourceGenerators", "Source\Zonit.Extensions.Auth.SourceGenerators\Zonit.Extensions.Auth.SourceGenerators.csproj", "{7E3C8D24-B908-4684-94EB-2797A517D4E0}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -207,6 +209,18 @@ Global
 		{55D25124-7781-4038-9B0B-570697102094}.Release|x64.Build.0 = Release|Any CPU
 		{55D25124-7781-4038-9B0B-570697102094}.Release|x86.ActiveCfg = Release|Any CPU
 		{55D25124-7781-4038-9B0B-570697102094}.Release|x86.Build.0 = Release|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Debug|x64.Build.0 = Debug|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Debug|x86.Build.0 = Debug|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Release|x64.ActiveCfg = Release|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Release|x64.Build.0 = Release|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Release|x86.ActiveCfg = Release|Any CPU
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -227,6 +241,7 @@ Global
 		{E8DEB043-54D7-441B-9523-90E1421ED66B} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
 		{701CBC26-5A0A-46AC-8FD3-046F560A94A8} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
 		{55D25124-7781-4038-9B0B-570697102094} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{7E3C8D24-B908-4684-94EB-2797A517D4E0} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {19890891-B329-40B4-BE5A-94AA9E7B63E0}

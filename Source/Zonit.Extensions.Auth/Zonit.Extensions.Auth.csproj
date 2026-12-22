@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Framework-agnostic authentication core for Zonit applications. AddAuthExtension() registers the scoped IAuthenticatedProvider / IAuthenticatedRepository pair that carries the current Identity through a unit of work (request, Blazor circuit or background job), plus no-op defaults for the two consumer-implemented adapters: IAuthSource (token to Identity) and the optional IUserDirectory (UserModel lookups). Identity, Permission and Role come from Zonit.Extensions. No ASP.NET Core dependency - cookie hydration, the authentication scheme, authorization handlers and the Blazor AuthenticationStateProvider live in Zonit.Extensions.Website and are wired by AddWebsite().</Description>
+    <Description>Framework-agnostic authentication core for Zonit applications. AddZonitAuth() registers the scoped IAuthenticatedProvider / IAuthenticatedRepository pair that carries the current Identity through a unit of work (request, Blazor circuit or background job), plus no-op defaults for the two consumer-implemented adapters: IAuthSource (token to Identity) and the optional IUserDirectory (UserModel lookups). Identity, Permission and Role come from Zonit.Extensions. No ASP.NET Core dependency - cookie hydration, the authentication scheme, authorization handlers and the Blazor AuthenticationStateProvider live in Zonit.Extensions.Website and are wired by AddWebsite().</Description>
     <PackageTags>Zonit;Extensions;Auth;Authentication;Authorization;Identity;Permissions;Roles</PackageTags>
   </PropertyGroup>
 
@@ -14,5 +14,23 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Zonit.Extensions\Zonit.Extensions.csproj" />
+    <!--
+      Source generator for user settings: JSON metadata and keys of every [UserSetting] property and
+      IUserSetting model, and the compile errors for the ones that could not work. Packed as an analyzer.
+    -->
+    <ProjectReference Include="..\Zonit.Extensions.Auth.SourceGenerators\Zonit.Extensions.Auth.SourceGenerators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      UndefineProperties="PublishTrimmed;PublishAot;TargetFramework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Website's page classes load and save [UserSetting] properties through the scoped service. -->
+    <InternalsVisibleTo Include="Zonit.Extensions.Website" />
+    <InternalsVisibleTo Include="Zonit.Extensions.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\PrimitiveJsonResolver.cs" Link="Settings\PrimitiveJsonResolver.cs" />
   </ItemGroup>
 </Project>

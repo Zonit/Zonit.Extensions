@@ -17,6 +17,8 @@
     -->
     <OutputType>Exe</OutputType>
     <GenerateProgramFile>false</GenerateProgramFile>
+    <!-- UserSettingsTests declares a setting the generator cannot describe, on purpose. -->
+    <NoWarn>$(NoWarn);ZONITUS0004</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -49,6 +51,9 @@
     <!-- The settings generator runs on this assembly, as it does in a consumer: its models compile here. -->
     <ProjectReference Include="..\..\Source\Zonit.Extensions.Tenants.SourceGenerators\Zonit.Extensions.Tenants.SourceGenerators.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- Runs on this assembly like the tenant one, and is a library for its diagnostics tests. -->
+    <ProjectReference Include="..\..\Source\Zonit.Extensions.Auth.SourceGenerators\Zonit.Extensions.Auth.SourceGenerators.csproj"
+                      OutputItemType="Analyzer" Aliases="AuthAnalyzers" />
   </ItemGroup>
 
   <ItemGroup>

@@ -17,7 +17,7 @@ dotnet add package Zonit.Extensions.Auth
 
 ## What `AddZonitAuth()` registers
 
-Five services, all via `TryAdd`, so it is idempotent and every slot is overridable:
+Seven services, all via `TryAdd`, so it is idempotent and every slot is overridable:
 
 | Service | Implementation | Role |
 |---|---|---|
@@ -26,6 +26,8 @@ Five services, all via `TryAdd`, so it is idempotent and every slot is overridab
 | `IAuthSource` | internal `NullAuthSource` (scoped) | fallback: every token → `Identity.Empty` |
 | `IUserDirectory` | internal `NullAuthSource` (scoped) | fallback: every lookup → `null` |
 | `IAuthSessionCache` | `NullAuthSessionCache` (singleton) | no-op; `AddWebsite()` swaps in the session token cache |
+| `IUserSettingsSource` | internal `NullUserSettingsSource` (singleton) | fallback: stores no user settings |
+| `UserSettingsService` | internal (scoped) | reads and saves the user's settings |
 
 It registers **no** authentication scheme, **no** middleware, **no** authorization handlers and **no**
 policy provider. There is no `UseAuthExtension()`.
@@ -113,6 +115,35 @@ builder.Services.AddScoped<IUserDirectory>(sp => sp.GetRequiredService<MyAuthSou
 
 Use `AddScoped`, not `TryAddScoped`: after `AddWebsite()` the framework's fallback is already in the
 collection, so `TryAdd` is a silent no-op and you stay anonymous.
+
+## User settings
+
+Values remembered for each signed-in user. A page needs only the attribute:
+
+```csharp
+public sealed class ListViewModel
+{
+    [UserSetting("products.sort")]
+    public ProductSort Sort { get; set; } = ProductSort.Newest;   // loaded before LoadAsync, saved on change
+}
+```
+
+A service uses a model with a key:
+
+```csharp
+public sealed record ProductListSettings : IUserSetting
+{
+    public static string Key => "products.list";
+    public int PageSize { get; set; } = 20;
+}
+
+var list = await auth.GetSettingAsync<ProductListSettings>();
+list.PageSize = 50;
+await auth.SetSettingAsync(list);
+```
+
+The auth plug-in stores them by implementing `IUserSettingsSource`; without one every setting is its default. The
+rules are in the guide installed with the package, `.zonit/extensions/auth/user-settings.md`.
 
 ## Reading the current identity
 

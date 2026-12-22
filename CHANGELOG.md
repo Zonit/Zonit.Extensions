@@ -1,14 +1,46 @@
 ---
-description: "What changed in each release — read this before assuming an API exists, was renamed, or was removed."
+description: "What is new in each release, with its version, date and number of changes. Read it after an upgrade, and before assuming an API exists, was renamed or was removed."
 ---
 
-# Changelog
+# What is new
 
-Running index of what shipped, when. Newest first. Detailed migration notes for a release live in
+Every release with its version, date and number of changes, newest first. After an upgrade read the entries
+above the version you came from. Detailed migration notes for a release live in
 `Docs/RELEASE-NOTES-<version>.md`; this file is the index an assistant reads to answer "is this API
 new, renamed, or gone?".
 
 Every package in this repository versions together — there is no partial upgrade path.
+
+---
+
+## 11.0.0-preview.4 — 2026-12-22 — 9 changes
+
+User settings: a page remembers a user's choices with one attribute. From preview.3 only the first item can
+break a build.
+
+### Breaking — compile error
+
+- `IAuthenticatedProvider` has three new members (`GetSettingAsync`, `SetSettingAsync`, `ResetSettingAsync`): a class
+  of yours that implements it, usually a test double, has to add them (CS0535).
+
+### New
+
+- `[UserSetting]` on a view-model property of `PageViewBase<T>`/`PageEditBase<T>`: loaded for the signed-in user
+  before `LoadAsync`, saved when the user changes it. Guide: `.zonit/extensions/auth/user-settings.md`.
+- `IUserSetting`: a settings model with a key, read and saved with `Authenticated.GetSettingAsync<T>()`,
+  `SetSettingAsync(value)` and `ResetSettingAsync<T>()`.
+- `IUserSettingsSource`: what the auth plug-in implements to store them. Without it every setting is its default.
+- Build errors ZONITUS0001–0006 for a setting that could not work, and generated JSON metadata for Native AOT.
+- `PageViewBase.RefreshAsync()` has no parameter, so `@bind:after="RefreshAsync"` compiles.
+- The files for AI assistants (`CLAUDE.md`, the skill, `copilot-instructions.md`, `.zonit/index.md`) name the
+  installed version, its date and its number of changes, and point here.
+
+### Fixed
+
+- A page that was still loading when the organization, the project or the user changed kept the old data. It now
+  loads again when the running load ends.
+- A form posted to a static `PageEditBase` page without a `LoadAsync` lost its values before `SubmitAsync`.
+  `LoadAsync`, when not overridden, now leaves `Model` as it is.
 
 ---
 

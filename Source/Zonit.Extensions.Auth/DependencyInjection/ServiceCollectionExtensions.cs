@@ -41,6 +41,10 @@ public static class ZonitAuthServiceCollectionExtensions
         // Zonit.Extensions.Website, so the default is a no-op that AddWebsite() replaces —
         // an auth plug-in can call it unconditionally, from a web host or a worker.
         services.TryAddSingleton<IAuthSessionCache>(NullAuthSessionCache.Instance);
+
+        // The user's settings. Stored nowhere until the auth plug-in registers its IUserSettingsSource.
+        services.TryAddSingleton<IUserSettingsSource>(NullUserSettingsSource.Instance);
+        services.TryAddScoped<UserSettingsService>();
         return services;
     }
 }

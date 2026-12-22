@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
-namespace Zonit.Extensions.Tenants.Settings;
+namespace Zonit.Extensions.Json;
 
 /// <summary>
 /// Source-generated-equivalent metadata for the scalar types a setting model's properties can
@@ -21,9 +21,9 @@ namespace Zonit.Extensions.Tenants.Settings;
 /// <para>Everything below is a <see cref="JsonMetadataServices"/> built-in converter — no
 /// reflection, no <c>MakeGenericType</c>, nothing the trimmer cannot follow.</para>
 /// </remarks>
-internal sealed class TenantPrimitiveJsonResolver : IJsonTypeInfoResolver
+internal sealed class PrimitiveJsonResolver : IJsonTypeInfoResolver
 {
-    internal static readonly TenantPrimitiveJsonResolver Default = new();
+    internal static readonly PrimitiveJsonResolver Default = new();
 
     public JsonTypeInfo? GetTypeInfo(Type type, JsonSerializerOptions options)
     {

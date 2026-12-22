@@ -35,6 +35,10 @@
                       UndefineProperties="PublishTrimmed;PublishAot;TargetFramework" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\PrimitiveJsonResolver.cs" Link="Settings\PrimitiveJsonResolver.cs" />
+  </ItemGroup>
+
   <!--
     The generator DLL is packed into analyzers/dotnet/cs by the shared
     ZonitPackAnalyzerFromProjectReference target in ../Directory.Build.targets, which resolves

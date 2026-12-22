@@ -219,7 +219,7 @@
                            "website", "mudblazor" };
         string[] order = { "value-objects", "auth-value-objects", "money", "percent", "slug", "ip-address", "country",
                            "user-agent", "schedule", "assets", "binding", "exceptions", "observability",
-                           "auth", "appdata", "cultures", "organizations", "projects", "tenants",
+                           "auth", "user-settings", "appdata", "cultures", "organizations", "projects", "tenants",
                            "hosting", "areas", "pages", "layouts", "hydration", "permissions", "ui-services", "seo",
                            "document", "sitemaps", "aot", "mudblazor", "upgrading", "changelog" };
 
@@ -280,8 +280,27 @@
         }
         if (docs.Count == 0) { Changed = false; return true; }
 
+        // The newest entry of the changelog: "11.0.0-preview.4 — 2026-12-22 — 9 changes". It is written into every
+        // surface, so after an upgrade the assistant's own files say what is installed and where the news is.
+        string installed = "", news = "";
+        foreach (var d in docs)
+        {
+            if (d[1] != "changelog") continue;
+            foreach (string line in d[4].Split('\n'))
+            {
+                if (!line.StartsWith("## ", System.StringComparison.Ordinal)) continue;
+                installed = line.Substring(3).Trim();
+                break;
+            }
+            news = tree + "/" + d[0] + "/" + d[1] + ".md";
+            break;
+        }
+
         var sb = new System.Text.StringBuilder();
         sb.Append("## Zonit.Extensions (value objects, web kernel, multi-tenancy)" + NL + NL);
+        if (installed.Length > 0)
+            sb.Append("Installed: **" + installed + "**. What is new in each version: `" + news +
+                      "`. After an upgrade read it before writing code." + NL + NL);
         sb.Append("This repo builds on **Zonit.Extensions**. Two rules that cause most mistakes:" + NL + NL);
         sb.Append("1. **Value objects are strict.** Constructors and implicit string conversion THROW past " +
                   "`MaxLength` — there is no truncation. Use `TryCreate`/`Parse` for anything user-supplied. " +
@@ -347,6 +366,7 @@
               + "(Identity, Permission, Role, Title, Url, Slug, Asset, Money/Price, Percent, Schedule, Culture, Country, IpAddress, UserAgent) and their "
               + "strict creation rules; the Blazor/ASP.NET Core web kernel (AddWebsite, UseWebsite, areas, "
               + "layouts, PageBase/PageViewBase/PageEditBase, navigation, breadcrumbs, toasts, cookies); "
+              + "remembering a user's choices with [UserSetting]; "
               + "authorization with [RequirePermission]; translations; workspaces, projects and tenants; "
               + "and what is genuinely trim/AOT-safe.";
             string skill =
@@ -362,7 +382,12 @@
               + "objects are strict (constructors throw past `MaxLength`; use `TryCreate` for user input; "
               + "they are structs, so test `HasValue`, not `!= null`), and the host wires itself "
               + "(`AddWebsite()` already registers Auth/Cultures/Organizations/Projects/Tenants and "
-              + "`UseWebsite<TApp>()` installs the middleware — do not add them again).";
+              + "`UseWebsite<TApp>()` installs the middleware — do not add them again). To remember what a user "
+              + "chose on a page (filter, sort, page size, theme), put `[UserSetting]` on the view-model property "
+              + "(`" + tree + "/auth/user-settings.md`)."
+              + (installed.Length > 0
+                    ? NL + NL + "Installed: **" + installed + "**. After an upgrade read what is new: `" + news + "`."
+                    : "");
             ch |= Inject(System.IO.Path.Combine(ProjectRoot, "CLAUDE.md"), pointer,
                 "# CLAUDE.md" + NL + NL + "Guidance for Claude Code in this repository.");
         }

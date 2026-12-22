@@ -23,4 +23,30 @@ public interface IAuthenticatedProvider
     /// pattern used by the other Zonit providers (workspace / catalog / culture).
     /// </summary>
     event Action? OnChange;
+
+    /// <summary>
+    /// The user's <typeparamref name="TSetting"/>, or a new one with its defaults when nothing is stored or
+    /// nobody is signed in. Never <see langword="null"/>. Changing the returned object stores nothing until
+    /// <see cref="SetSettingAsync{TSetting}"/>.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// var list = await Authenticated.GetSettingAsync&lt;ProductListSettings&gt;();
+    /// list.PageSize = 50;
+    /// await Authenticated.SetSettingAsync(list);
+    /// </code>
+    /// </example>
+    ValueTask<TSetting> GetSettingAsync<TSetting>(CancellationToken cancellationToken = default)
+        where TSetting : class, IUserSetting, new();
+
+    /// <summary>
+    /// Stores <paramref name="setting"/> for the user. Does nothing when nobody is signed in.
+    /// </summary>
+    /// <exception cref="ArgumentException">The setting takes more than 4000 characters of JSON.</exception>
+    ValueTask SetSettingAsync<TSetting>(TSetting setting, CancellationToken cancellationToken = default)
+        where TSetting : class, IUserSetting, new();
+
+    /// <summary>Removes the stored <typeparamref name="TSetting"/>, so the user is back to the defaults.</summary>
+    ValueTask ResetSettingAsync<TSetting>(CancellationToken cancellationToken = default)
+        where TSetting : class, IUserSetting, new();
 }

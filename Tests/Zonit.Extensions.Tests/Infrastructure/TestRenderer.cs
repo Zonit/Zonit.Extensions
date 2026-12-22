@@ -9,12 +9,14 @@ namespace Zonit.Extensions.Tests.Infrastructure;
 /// A bare Blazor renderer for component tests: renders a root component, records the exceptions
 /// the renderer would surface (an ErrorBoundary or the circuit) and keeps the scoped services.
 /// </summary>
-internal sealed class TestRenderer(IServiceProvider services)
+internal sealed class TestRenderer(IServiceProvider services, bool interactive = false)
     : Renderer(services, NullLoggerFactory.Instance)
 {
     public IServiceProvider Services { get; } = services;
 
     public List<Exception> Errors { get; } = [];
+
+    protected override RendererInfo RendererInfo { get; } = new("Test", interactive);
 
     public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
 

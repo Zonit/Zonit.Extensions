@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using Zonit.Extensions.Json;
 
 namespace Zonit.Extensions.Tenants.Settings;
 
@@ -138,7 +139,7 @@ public sealed class TenantSettingsOptions
             .. _resolvers,
             TenantSettingsMetadata.Live,
             TenantsJsonContext.Default,
-            TenantPrimitiveJsonResolver.Default,
+            PrimitiveJsonResolver.Default,
         ];
 
         var options = new JsonSerializerOptions

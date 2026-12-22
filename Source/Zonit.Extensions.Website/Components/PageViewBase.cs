@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using Zonit.Extensions.Auth.Services;
+using Zonit.Extensions.Auth.Settings;
 
 namespace Zonit.Extensions.Website;
 
@@ -50,7 +52,7 @@ public class PageViewBase<[DynamicallyAccessedMembers(
         DynamicallyAccessedMemberTypes.PublicProperties
       | DynamicallyAccessedMemberTypes.PublicFields
       | DynamicallyAccessedMemberTypes.PublicConstructors)] TViewModel>
-    : PageBase where TViewModel : class
+    : PageBase, IHandleEvent where TViewModel : class
 {
     /// <summary>
     /// Model danych do wyświetlenia
@@ -125,6 +127,8 @@ public class PageViewBase<[DynamicallyAccessedMembers(
 
         ThrowIfCancellationRequested(cancellationToken);
 
+        InitializeUserSettings();
+
         // Zarejestruj persystencję tylko gdy potrzebna
         if (PersistentModel)
         {
@@ -139,6 +143,8 @@ public class PageViewBase<[DynamicallyAccessedMembers(
             if (TryTakeModelFromState(out var restored))
             {
                 Model = restored;
+                if (restored is not null)
+                    _userSettings?.Adopt(restored);
                 // Nie ładuj danych ponownie jeśli już odzyskano z persystencji
                 return;
             }
@@ -172,51 +178,96 @@ public class PageViewBase<[DynamicallyAccessedMembers(
     }
 
     /// <summary>
-    /// Metoda do nadpisania - tutaj kod który musi się wykonać by pojawiły się dane na stronie
+    /// Loads the page's data. The result becomes <see cref="Model"/>; <see langword="null"/> means there is
+    /// nothing to show. Not overridden, it leaves <see cref="Model"/> as it is.
     /// </summary>
-    protected virtual async Task<TViewModel?> LoadAsync(CancellationToken cancellationToken)
-        => await Task.FromResult(default(TViewModel));
+    /// <remarks>
+    /// When the view model has <c>[UserSetting]</c> properties, <see cref="Model"/> is not
+    /// <see langword="null"/> here: it holds the user's settings, so the query can use them. Fill it and
+    /// return it, or return a new model, which then gets the same settings.
+    /// </remarks>
+    protected virtual Task<TViewModel?> LoadAsync(CancellationToken cancellationToken)
+        => Task.FromResult(Model);
 
-    /// <summary>
-    /// Ładuje dane i aktualizuje stan
-    /// </summary>
+    private bool _loadAgain;
+
     private async Task LoadDataAsync(CancellationToken cancellationToken = default)
     {
-        // Sprawdź czy to nie jest prerendering, który zostanie anulowany
+        // A prerender that is being cancelled loads nothing.
         if (cancellationToken.IsCancellationRequested)
             return;
 
-        if(IsLoading)
+        // One load at a time, because a page usually has one database context. A change that arrives
+        // meanwhile (another organization, a sign-in) loads again when this one ends.
+        if (IsLoading)
+        {
+            _loadAgain = true;
             return;
+        }
 
         IsLoading = true;
         StateHasChanged();
 
         try
         {
-            ThrowIfCancellationRequested(cancellationToken);
-            Model = await LoadAsync(cancellationToken);
+            do
+            {
+                _loadAgain = false;
+                try
+                {
+                    await LoadModelAsync(cancellationToken);
+                }
+                catch (OperationCanceledException) when (_loadAgain && !IsDisposed)
+                {
+                    // Cancelled by the change that asked for the next load.
+                }
+
+                cancellationToken = ComponentToken;
+            }
+            while (_loadAgain && !IsDisposed);
         }
         catch (OperationCanceledException)
         {
-            // Nie rzucaj wyjątku jeśli to anulowanie podczas przejścia render modes
+            // The switch from prerendering to the interactive page cancels the load.
             if (!IsDisposed)
                 throw;
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Błąd podczas ładowania danych dla {ComponentType}: {Message}",
-                GetType().Name, ex.Message);
+            Logger.LogError(ex, "Loading the data of {ComponentType} failed: {Message}", GetType().Name, ex.Message);
             throw;
         }
         finally
         {
-            if (!cancellationToken.IsCancellationRequested && !IsDisposed)
+            if (!IsDisposed)
             {
                 IsLoading = false;
                 StateHasChanged();
             }
         }
+    }
+
+    private async Task LoadModelAsync(CancellationToken cancellationToken)
+    {
+        ThrowIfCancellationRequested(cancellationToken);
+
+        if (_userSettings is null || IsFormPost)
+        {
+            Model = await LoadAsync(cancellationToken);
+            return;
+        }
+
+        // LoadAsync finds the user's settings in Model.
+        _userSettings.SaveChanges(Model); // the change that caused this load, before the model is replaced
+        var model = Model ?? Activator.CreateInstance<TViewModel>();
+        await _userSettings.PrepareAsync(model, isNew: Model is null, cancellationToken);
+        Model = model;
+        OnUserSettingsLoaded();
+
+        var loaded = await LoadAsync(cancellationToken);
+        if (loaded is not null && Model is not null && !ReferenceEquals(loaded, Model))
+            _userSettings.Copy(Model, loaded);
+        Model = loaded;
     }
 
     /// <summary>
@@ -227,8 +278,79 @@ public class PageViewBase<[DynamicallyAccessedMembers(
     /// <c>ExtensionsBase.OnRefreshAsync</c>, which re-runs
     /// <see cref="OnInitializedAsync(CancellationToken)"/>, and so <c>LoadAsync</c>.
     /// </remarks>
-    protected async Task RefreshAsync(CancellationToken cancellationToken = default)
+    protected async Task RefreshAsync(CancellationToken cancellationToken)
         => await LoadDataAsync(cancellationToken);
+
+    /// <summary>
+    /// Loads the model again. Without a parameter so it can be bound directly:
+    /// <c>@bind="Model.Sort" @bind:after="RefreshAsync"</c>.
+    /// </summary>
+    protected Task RefreshAsync() => RefreshAsync(ComponentToken);
+
+    // ---- [UserSetting] properties of the view model ----
+
+    private PageUserSettings? _userSettings;
+
+    /// <summary>Whether <see cref="Model"/> holds the values of a submitted form, which no setting may replace.</summary>
+    private protected virtual bool IsFormPost => false;
+
+    /// <summary>Runs after the stored settings were written into <see cref="Model"/>.</summary>
+    private protected virtual void OnUserSettingsLoaded()
+    {
+    }
+
+    /// <summary>Gives <paramref name="next"/>, which is about to replace <see cref="Model"/>, the current settings.</summary>
+    private protected void KeepUserSettings(TViewModel next)
+    {
+        if (Model is not null)
+            _userSettings?.Copy(Model, next);
+    }
+
+    private void InitializeUserSettings()
+    {
+        if (_userSettings is not null)
+            return;
+
+        var members = UserSettingMember.Of(typeof(TViewModel));
+        if (members.Length == 0)
+            return;
+
+        // Reading Authenticated subscribes the page: a sign-in or sign-out loads the other user's settings.
+        _ = Authenticated;
+        _userSettings = new(GetService<UserSettingsService>(), members, static () => Activator.CreateInstance<TViewModel>());
+    }
+
+    // ComponentBase's own handling, with a look at the settings after the handler ran: @bind on any element or
+    // component of the page ends up here, so nothing has to be called to save a change. (The base
+    // implementation is explicit, so it cannot be called.)
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg)
+    {
+        var task = callback.InvokeAsync(arg);
+        var isRunning = task.Status is not (TaskStatus.RanToCompletion or TaskStatus.Canceled);
+
+        _userSettings?.SaveChanges(Model);
+        StateHasChanged();
+
+        return isRunning ? CompleteEventAsync(task) : Task.CompletedTask;
+    }
+
+    private async Task CompleteEventAsync(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch
+        {
+            if (task.IsCanceled)
+                return;
+
+            throw;
+        }
+
+        _userSettings?.SaveChanges(Model);
+        StateHasChanged();
+    }
 
     /// <summary>Zapisuje aktualny <see cref="Model"/> w <see cref="PersistentComponentState"/>.</summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode",
@@ -273,6 +395,9 @@ public class PageViewBase<[DynamicallyAccessedMembers(
     {
         if (disposing)
         {
+            if (!IsDisposed)
+                _userSettings?.SaveChanges(Model);
+
             if (_persistingSubscription != null)
             {
                 _persistingSubscription?.Dispose();

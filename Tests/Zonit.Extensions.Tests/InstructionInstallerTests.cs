@@ -89,4 +89,24 @@ public sealed class InstructionInstallerTests : IDisposable
         Assert.True(File.Exists(Path.Combine(rules, "zonit-ext-core-gamma.mdc")));
         Assert.False(File.Exists(Path.Combine(rules, "zonit-ext-core-beta.mdc")));
     }
+
+    [Fact]
+    public void The_assistant_files_name_the_installed_version_and_where_its_news_are()
+    {
+        Directory.CreateDirectory(Path.Combine(_workspace, ".git"));
+        Directory.CreateDirectory(Path.Combine(_workspace, ".claude"));
+        var docs = Docs("alpha");
+        var changelog = Path.Combine(docs, "changelog.md");
+
+        File.WriteAllText(changelog, "---\ndescription: \"News\"\n---\n\n# What is new\n\n## 11.0.1 — 2027-01-02 — 3 changes\n\n- one\n\n## 11.0.0 — 2026-12-30 — 1 change\n");
+        Install(_workspace, docs);
+
+        foreach (var file in new[] { "CLAUDE.md", ".zonit/index.md", ".claude/skills/zonit-extensions/SKILL.md" })
+        {
+            var text = File.ReadAllText(Path.Combine(_workspace, file));
+            Assert.Contains("**11.0.1 — 2027-01-02 — 3 changes**", text);
+            Assert.Contains("`.zonit/extensions/core/changelog.md`", text);
+            Assert.DoesNotContain("11.0.0", text);
+        }
+    }
 }

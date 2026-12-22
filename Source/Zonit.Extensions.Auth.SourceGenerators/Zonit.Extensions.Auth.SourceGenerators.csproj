@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Roslyn source generators must target netstandard2.0 and C# latest. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <!-- Shipped inside Zonit.Extensions.Auth.nupkg as an analyzer. -->
+    <IsPackable>false</IsPackable>
+    <IsTrimmable>false</IsTrimmable>
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableConfigurationBindingGenerator>false</EnableConfigurationBindingGenerator>
+    <PublishTrimmed>false</PublishTrimmed>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The description of a JSON model is the one the tenant settings use. -->
+    <Compile Include="..\Zonit.Extensions.Tenants.SourceGenerators\ModelMetadataEmitter.cs" Link="ModelMetadataEmitter.cs" />
+    <Compile Include="..\Zonit.Extensions.Tenants.SourceGenerators\IsExternalInit.cs" Link="IsExternalInit.cs" />
+    <Compile Include="..\Zonit.Extensions.Website.SourceGenerators\GeneratorModels.cs" Link="GeneratorModels.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Release tracking for the ZONITUS#### diagnostics (RS2008): also the list to <NoWarn> one by id. -->
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+</Project>

@@ -1,5 +1,5 @@
 ---
-description: "PageBase / PageViewBase<T> / PageEditBase<T>: injected providers, cancellation, EditForm wiring and auto-save."
+description: "PageBase / PageViewBase<T> / PageEditBase<T>: injected providers, cancellation, EditForm wiring, auto-save, and [UserSetting] for values the page remembers per user."
 globs: "**/*.razor"
 ---
 
@@ -192,7 +192,8 @@ protected bool IsLoading { get; }                     // private setter
 protected virtual bool PersistentModel { get; } = true;
 
 protected virtual Task<TViewModel?> LoadAsync(CancellationToken cancellationToken);
-protected Task RefreshAsync(CancellationToken cancellationToken = default);
+protected Task RefreshAsync();                        // @bind:after="RefreshAsync"
+protected Task RefreshAsync(CancellationToken cancellationToken);
 ```
 
 ```razor
@@ -252,8 +253,22 @@ rather than twice.
   When it is `false`, `OnParametersSetAsync` loads whenever `Model` is `null`, so the page
   re-loads on parameter changes too.
 
-`IsLoading` is guarded: a second load started while one is in flight returns immediately, so
-`RefreshAsync` cannot stack loads.
+**One load at a time.** A refresh asked for while the page is loading (a second click, another organization, a
+sign-in) runs once more when the current load ends, so the page always ends with the newest data.
+
+**Not overridden, `LoadAsync` keeps `Model` as it is**; returning `null` clears it.
+
+**Remember the user's choices** (filter, sort, page size): put `[UserSetting]` on the view-model property. The page
+loads it before `LoadAsync` and saves it when it changes, with no other code. See
+`.zonit/extensions/auth/user-settings.md`.
+
+```csharp
+public sealed class ListViewModel
+{
+    [UserSetting("orders.sort")]
+    public OrderSort Sort { get; set; } = OrderSort.Newest;
+}
+```
 
 ## `PageEditBase<T>` — forms
 

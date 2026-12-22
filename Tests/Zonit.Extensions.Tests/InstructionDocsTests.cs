@@ -83,6 +83,21 @@ public class InstructionDocsTests
             Assert.Contains(Path.GetFileNameWithoutExtension(file), order);
     }
 
+    /// <summary>The installer copies this heading into the consumers' assistant files, so it has to be true.</summary>
+    [Fact]
+    public void Changelog_StartsWithThisVersionAndCountsItsChanges()
+    {
+        var version = XDocument.Load(Path.Combine(Root, "Source", "Directory.Packages.props")).Descendants("Version").Single().Value;
+        var changelog = File.ReadAllText(Path.Combine(Root, "CHANGELOG.md")).Replace("\r\n", "\n");
+
+        var entry = Regex.Match(changelog, @"^## (?<heading>.+)\n(?<body>(?:.*\n)*?)(?=## |\z)", RegexOptions.Multiline);
+        var heading = Regex.Match(entry.Groups["heading"].Value, @"^(?<version>\S+) — \d{4}-\d{2}-\d{2} — (?<count>\d+) changes?$");
+
+        Assert.True(heading.Success, $"'{entry.Groups["heading"].Value}' is not 'version — date — N changes'.");
+        Assert.Equal(version, heading.Groups["version"].Value);
+        Assert.Equal(int.Parse(heading.Groups["count"].Value), Regex.Count(entry.Groups["body"].Value, "^- ", RegexOptions.Multiline));
+    }
+
     [Fact]
     public void Installer_IsWellFormed()
     {

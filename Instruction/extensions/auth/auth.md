@@ -31,15 +31,17 @@ Everything web — the `"Zonit"` cookie scheme, `SessionMiddleware`, `[RequirePe
 
 ## What `AddZonitAuth()` actually registers
 
-Exactly five services, all `TryAdd`. Verified by dumping the `IServiceCollection`:
+Seven services, all `TryAdd`:
 
 | Service | Implementation | Lifetime | Role |
 |---|---|---|---|
 | `IAuthenticatedRepository` | `AuthenticatedRepository` (internal) | scoped | write side — `Initialize(identity)` |
-| `IAuthenticatedProvider` | `AuthenticatedService` (internal) | scoped | read side — `Current`, `IsAuthenticated`, `OnChange` |
+| `IAuthenticatedProvider` | `AuthenticatedService` (internal) | scoped | read side — `Current`, `IsAuthenticated`, `OnChange`, and the user's settings (`GetSettingAsync`, see `.zonit/extensions/auth/user-settings.md`) |
 | `IAuthSource` | `NullAuthSource` (internal) | scoped | fallback: every token → `Identity.Empty` |
 | `IUserDirectory` | `NullAuthSource` (internal) | scoped | fallback: every lookup → `null` |
 | `IAuthSessionCache` | `NullAuthSessionCache` | singleton | no-op; `AddWebsite()` replaces it with the token cache |
+| `IUserSettingsSource` | `NullUserSettingsSource` (internal) | singleton | fallback: stores nothing, every setting is its default |
+| `UserSettingsService` | internal | scoped | reads and saves the settings for the provider and the page classes |
 
 It registers **no** authentication scheme, **no** middleware, **no** `IAuthorizationHandler`, **no**
 `IAuthorizationPolicyProvider`, and nothing Blazor. There is no `UseAuthExtension()` counterpart.
@@ -563,7 +565,7 @@ Resolving `IAuthenticatedProvider` from the **root** provider throws — it is s
 | Type | Namespace |
 |---|---|
 | `AddZonitAuth` | `Zonit.Extensions` |
-| `IAuthSource`, `IUserDirectory`, `IAuthenticatedProvider`, `UserModel`, `CredentialModel`, `AuthExtensions`, `IUserEntity` | `Zonit.Extensions.Auth` |
+| `IAuthSource`, `IUserDirectory`, `IUserSettingsSource`, `IAuthenticatedProvider`, `IUserSetting`, `[UserSetting]`, `UserModel`, `CredentialModel`, `AuthExtensions`, `IUserEntity` | `Zonit.Extensions.Auth` |
 | `IAuthenticatedRepository` | `Zonit.Extensions.Auth.Repositories` |
 | `Identity`, `Permission`, `Role`, `Title` | `Zonit.Extensions` (package `Zonit.Extensions`) |
 | `IdentityClaimsBuilder`, `RequirePermissionAttribute`, `RequireRoleAttribute`, `AuthenticationSchemeService` | `Zonit.Extensions.Website.Authentication` (package `Zonit.Extensions.Website`) |

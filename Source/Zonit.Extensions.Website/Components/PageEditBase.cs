@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
@@ -88,6 +89,15 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
         InitializeEditContext();
         base.OnParametersSet();
     }
+
+    // A submitted static form arrives in Model: the stored settings must not replace what was posted.
+    private protected override bool IsFormPost
+        => !RendererInfo.IsInteractive
+           && GetService<IHttpContextAccessor>().HttpContext is { } http
+           && HttpMethods.IsPost(http.Request.Method);
+
+    // The first change of a remembered field reports the stored value as its old value.
+    private protected override void OnUserSettingsLoaded() => SeedFieldValues();
 
     private void InitializeEditContext()
     {
@@ -294,9 +304,12 @@ public abstract class PageEditBase<[DynamicallyAccessedMembers(
         }
     }
 
+    /// <summary>Starts the form over with a new model. <c>[UserSetting]</c> properties keep their values.</summary>
     public void ResetModel()
     {
-        Model = new TViewModel();
+        var model = new TViewModel();
+        KeepUserSettings(model);
+        Model = model;
 
         if (EditContext is not null)
         {
